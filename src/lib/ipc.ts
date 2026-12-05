@@ -1,0 +1,71 @@
+import { invoke } from "@tauri-apps/api/core";
+import {
+  ActivePopupPayload,
+  AppSettings,
+  BootstrapData,
+  DailyStats,
+  LicenseView,
+  ReminderTask,
+  SchedulerSnapshot,
+} from "../types";
+
+export const isTauriRuntime = (): boolean =>
+  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+export const api = {
+  getBootstrapData: () => invoke<BootstrapData>("get_bootstrap_data"),
+
+  updateSettings: (newSettings: AppSettings) =>
+    invoke<AppSettings>("update_settings", { newSettings }),
+
+  saveTask: (task: ReminderTask) =>
+    invoke<ReminderTask[]>("save_task", { task }),
+
+  deleteTask: (taskId: string) =>
+    invoke<ReminderTask[]>("delete_task", { taskId }),
+
+  setDndMinutes: (minutes: number | null) =>
+    invoke<SchedulerSnapshot>("set_dnd_minutes", { minutes }),
+
+  triggerTaskNow: (taskId: string, modeOverride?: string | null) =>
+    invoke<void>("trigger_task_now", {
+      taskId,
+      modeOverride: modeOverride ?? null,
+    }),
+
+  getActivePopup: () => invoke<ActivePopupPayload | null>("get_active_popup"),
+
+  consumeProTrial: () => invoke<LicenseView>("consume_pro_trial"),
+
+  completePopupAction: (params: {
+    taskId: string;
+    action: "complete" | "snooze" | "skip";
+    snoozeMinutes?: number;
+    waterMlAdded?: number;
+    trainedSeconds?: number;
+  }) =>
+    invoke<void>("complete_popup_action", {
+      taskId: params.taskId,
+      action: params.action,
+      snoozeMinutes: params.snoozeMinutes ?? null,
+      waterMlAdded: params.waterMlAdded ?? null,
+      trainedSeconds: params.trainedSeconds ?? null,
+    }),
+
+  quickLogWater: (ml: number) => invoke<DailyStats>("quick_log_water", { ml }),
+
+  setHudSize: (width: number, height: number) =>
+    invoke<void>("set_hud_size", { width, height }),
+
+  openDashboardFromHud: () => invoke<void>("open_dashboard_from_hud"),
+
+  activateProLicense: (licenseKey: string, email?: string) =>
+    invoke<LicenseView>("activate_pro_license", {
+      licenseKey,
+      email: email ?? null,
+    }),
+
+  deactivateProLicense: () => invoke<LicenseView>("deactivate_pro_license"),
+
+  exportBackupJson: () => invoke<string>("export_backup_json"),
+};

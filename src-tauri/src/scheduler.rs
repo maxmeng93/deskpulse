@@ -1,0 +1,449 @@
+use crate::models::{ReminderTask, RuntimeTaskStatus, SchedulerSnapshot, TriggerConfig};
+use chrono::{Datelike, DateTime, Local, NaiveTime, TimeZone, Timelike};
+use std::collections::HashMap;
+
+#[derive(Debug, Clone)]
+struct TaskTimerEntry {
+    next_fire_ts: Option<i64>,
+    snoozed: bool,
+    last_fixed_minute_key: Option<String>,
+}
+
+pub struct SchedulerEngine {
+    entries: HashMap<String, TaskTimerEntry>,
+    pub dnd_until_ts: Option<i64>,
+    last_tick_ts: i64,
+    was_user_idle: bool,
+}
+
+impl SchedulerEngine {
+    pub fn new(now_ts: i64, tasks: &[ReminderTask]) -> Self {
+        let mut engine = Self {
+            entries: HashMap::new(),
+            dnd_until_ts: None,
+            last_tick_ts: now_ts,
+            was_user_idle: false,
+        };
+        engine.sync_tasks(now_ts, tasks);
+        engine
+    }
+
+    pub fn sync_tasks(&mut self, now_ts: i64, tasks: &[ReminderTask]) {
+        let active_ids: std::collections::HashSet<String> =
+            tasks.iter().map(|t| t.id.clone()).collect();
+        self.entries.retain(|id, _| active_ids.contains(id));
+
+        for task in tasks {
+            if !task.enabled {
+                self.entries.remove(&task.id);
+                continue;
+            }
+            if !self.entries.contains_key(&task.id) {
+                let next_ts = compute_initial_fire_ts(now_ts, &task.trigger);
+                self.entries.insert(
+                    task.id.clone(),
+                    TaskTimerEntry {
+                        next_fire_ts: next_ts,
+                        snoozed: false,
+                        last_fixed_minute_key: None,
+                    },
+                );
+            }
+        }
+    }
+
+    pub fn reschedule_task(&mut self, now_ts: i64, task: &ReminderTask) {
+        if !task.enabled {
+            self.entries.remove(&task.id);
+            return;
+        }
+        let next_ts = compute_initial_fire_ts(now_ts, &task.trigger);
+        self.entries.insert(
+            task.id.clone(),
+            TaskTimerEntry {
+                next_fire_ts: next_ts,
+                snoozed: false,
+                last_fixed_minute_key: None,
+            },
+        );
+    }
+
+    pub fn snooze_task(&mut self, now_ts: i64, task_id: &str, minutes: u32) {
+        let target = now_ts + (minutes as i64) * 60;
+        if let Some(entry) = self.entries.get_mut(task_id) {
+            entry.next_fire_ts = Some(target);
+            entry.snoozed = true;
+        } else {
+            self.entries.insert(
+                task_id.to_string(),
+                TaskTimerEntry {
+                    next_fire_ts: Some(target),
+                    snoozed: true,
+                    last_fixed_minute_key: None,
+                },
+            );
+        }
+    }
+
+    pub fn mark_completed_or_skipped(&mut self, now_ts: i64, task: &ReminderTask) -> bool {
+        // Returns true if task was a one-shot Countdown that should now be auto-disabled
+        match &task.trigger {
+            TriggerConfig::Interval { every_minutes, .. } => {
+                self.entries.insert(
+                    task.id.clone(),
+                    TaskTimerEntry {
+                        next_fire_ts: Some(now_ts + (*every_minutes as i64).max(1) * 60),
+                        snoozed: false,
+                        last_fixed_minute_key: None,
+                    },
+                );
+                false
+            }
+            TriggerConfig::FixedTime { times, weekdays } => {
+                let next_ts = compute_next_fixed_ts(now_ts + 60, times, weekdays);
+                self.entries.insert(
+                    task.id.clone(),
+                    TaskTimerEntry {
+                        next_fire_ts: next_ts,
+                        snoozed: false,
+                        last_fixed_minute_key: None,
+                    },
+                );
+                false
+            }
+            TriggerConfig::Countdown { .. } => {
+                self.entries.remove(&task.id);
+                true
+            }
+        }
+    }
+
+    pub fn set_dnd_minutes(&mut self, now_ts: i64, minutes: Option<u32>) {
+        self.dnd_until_ts = minutes.map(|m| now_ts + (m as i64) * 60);
+    }
+
+    /// Advances the scheduler by one tick. Returns the first due ReminderTask (if any) to display.
+    pub fn tick(
+        &mut self,
+        now_ts: i64,
+        tasks: &[ReminderTask],
+        system_idle_secs: u64,
+        idle_threshold_secs: u32,
+        smart_idle_enabled: bool,
+        fullscreen_busy: bool,
+    ) -> Option<ReminderTask> {
+        // 1. Detect laptop sleep / wake wall-clock jump (> 45s between 1s ticks)
+        let jump = now_ts - self.last_tick_ts;
+        self.last_tick_ts = now_ts;
+        if jump > 45 {
+            self.recalibrate_after_wake(now_ts, tasks);
+        }
+
+        // 2. Clear expired DND
+        if let Some(until) = self.dnd_until_ts {
+            if now_ts >= until {
+                self.dnd_until_ts = None;
+            }
+        }
+
+        // 3. Smart Idle Reset (Pro): if user has been away >= threshold, pause/reset sitting intervals
+        let is_idle_now = smart_idle_enabled && system_idle_secs >= (idle_threshold_secs as u64);
+        if is_idle_now {
+            self.was_user_idle = true;
+            for task in tasks {
+                if !task.enabled {
+                    continue;
+                }
+                if let TriggerConfig::Interval {
+                    every_minutes,
+                    reset_on_idle: true,
+                } = &task.trigger
+                {
+                    if let Some(entry) = self.entries.get_mut(&task.id) {
+                        if !entry.snoozed {
+                            entry.next_fire_ts =
+                                Some(now_ts + (*every_minutes as i64).max(1) * 60);
+                        }
+                    }
+                }
+            }
+            // Don't pop up reminders while nobody is at the computer!
+            return None;
+        } else if self.was_user_idle {
+            self.was_user_idle = false;
+        }
+
+        // 4. Refresh any FixedTime entries whose target passed while disabled/edited
+        let dnd_active = self.dnd_until_ts.map(|u| now_ts < u).unwrap_or(false);
+
+        for task in tasks {
+            if !task.enabled {
+                continue;
+            }
+            let Some(entry) = self.entries.get_mut(&task.id) else {
+                continue;
+            };
+            let Some(fire_ts) = entry.next_fire_ts else {
+                continue;
+            };
+
+            if now_ts >= fire_ts {
+                if dnd_active || fullscreen_busy {
+                    // Gently push back 5 minutes when in DND or fullscreen presentation
+                    entry.next_fire_ts = Some(now_ts + 300);
+                    entry.snoozed = true;
+                    continue;
+                }
+
+                // Prevent duplicate firing within same minute for FixedTime
+                let minute_key = Local
+                    .timestamp_opt(now_ts, 0)
+                    .single()
+                    .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
+                    .unwrap_or_default();
+
+                if let TriggerConfig::FixedTime { times, weekdays } = &task.trigger {
+                    if entry.last_fixed_minute_key.as_deref() == Some(minute_key.as_str()) {
+                        entry.next_fire_ts = compute_next_fixed_ts(now_ts + 60, times, weekdays);
+                        continue;
+                    }
+                    entry.last_fixed_minute_key = Some(minute_key);
+                    entry.next_fire_ts = compute_next_fixed_ts(now_ts + 60, times, weekdays);
+                    entry.snoozed = false;
+                } else if let TriggerConfig::Interval { every_minutes, .. } = &task.trigger {
+                    entry.next_fire_ts = Some(now_ts + (*every_minutes as i64).max(1) * 60);
+                    entry.snoozed = false;
+                } else {
+                    entry.next_fire_ts = None;
+                    entry.snoozed = false;
+                }
+
+                return Some(task.clone());
+            }
+        }
+
+        None
+    }
+
+    fn recalibrate_after_wake(&mut self, now_ts: i64, tasks: &[ReminderTask]) {
+        for task in tasks {
+            if !task.enabled {
+                continue;
+            }
+            let next_ts = compute_initial_fire_ts(now_ts, &task.trigger);
+            self.entries.insert(
+                task.id.clone(),
+                TaskTimerEntry {
+                    next_fire_ts: next_ts,
+                    snoozed: false,
+                    last_fixed_minute_key: None,
+                },
+            );
+        }
+    }
+
+    pub fn snapshot(
+        &self,
+        now_ts: i64,
+        tasks: &[ReminderTask],
+        system_idle_secs: u64,
+    ) -> SchedulerSnapshot {
+        let mut statuses = Vec::with_capacity(tasks.len());
+        let mut nearest: Option<(String, i64)> = None;
+
+        for task in tasks {
+            if !task.enabled {
+                statuses.push(RuntimeTaskStatus {
+                    task_id: task.id.clone(),
+                    seconds_remaining: None,
+                    next_fire_label: "已暂停".to_string(),
+                    snoozed: false,
+                });
+                continue;
+            }
+            if let Some(entry) = self.entries.get(&task.id) {
+                if let Some(fire_ts) = entry.next_fire_ts {
+                    let rem = (fire_ts - now_ts).max(0);
+                    let label = format_remaining_cn(rem);
+                    if nearest.as_ref().map(|(_, best)| rem < *best).unwrap_or(true) {
+                        nearest = Some((task.title.clone(), rem));
+                    }
+                    statuses.push(RuntimeTaskStatus {
+                        task_id: task.id.clone(),
+                        seconds_remaining: Some(rem),
+                        next_fire_label: label,
+                        snoozed: entry.snoozed,
+                    });
+                    continue;
+                }
+            }
+            statuses.push(RuntimeTaskStatus {
+                task_id: task.id.clone(),
+                seconds_remaining: None,
+                next_fire_label: "待定".to_string(),
+                snoozed: false,
+            });
+        }
+
+        let dnd_rem = self
+            .dnd_until_ts
+            .map(|u| (u - now_ts).max(0))
+            .filter(|r| *r > 0);
+
+        SchedulerSnapshot {
+            statuses,
+            nearest_task_title: nearest.as_ref().map(|(t, _)| t.clone()),
+            nearest_seconds: nearest.map(|(_, s)| s),
+            dnd_remaining_secs: dnd_rem,
+            system_idle_secs,
+        }
+    }
+}
+
+pub fn format_remaining_cn(secs: i64) -> String {
+    if secs < 60 {
+        format!("{secs}秒")
+    } else if secs < 3600 {
+        let m = secs / 60;
+        let s = secs % 60;
+        format!("{m:02}:{s:02}")
+    } else {
+        let h = secs / 3600;
+        let m = (secs % 3600) / 60;
+        format!("{h}小时{m:02}分")
+    }
+}
+
+pub fn format_menubar_short(secs: i64) -> String {
+    if secs < 3600 {
+        format!(" {:02}:{:02}", secs / 60, secs % 60)
+    } else {
+        format!(" {}h{:02}m", secs / 3600, (secs % 3600) / 60)
+    }
+}
+
+fn compute_initial_fire_ts(now_ts: i64, trigger: &TriggerConfig) -> Option<i64> {
+    match trigger {
+        TriggerConfig::Interval { every_minutes, .. } => {
+            Some(now_ts + (*every_minutes as i64).max(1) * 60)
+        }
+        TriggerConfig::Countdown { duration_minutes } => {
+            Some(now_ts + (*duration_minutes as i64).max(1) * 60)
+        }
+        TriggerConfig::FixedTime { times, weekdays } => {
+            compute_next_fixed_ts(now_ts, times, weekdays)
+        }
+    }
+}
+
+pub fn compute_next_fixed_ts(now_ts: i64, times: &[String], weekdays: &[u8]) -> Option<i64> {
+    if times.is_empty() || weekdays.is_empty() {
+        return None;
+    }
+    let now_dt: DateTime<Local> = Local.timestamp_opt(now_ts, 0).single()?;
+    let mut parsed_times: Vec<NaiveTime> = times
+        .iter()
+        .filter_map(|s| NaiveTime::parse_from_str(s.trim(), "%H:%M").ok())
+        .collect();
+    if parsed_times.is_empty() {
+        return None;
+    }
+    parsed_times.sort();
+
+    for day_offset in 0..8i64 {
+        let candidate_date = now_dt.date_naive() + chrono::Duration::days(day_offset);
+        let iso_weekday = candidate_date.weekday().number_from_monday() as u8; // 1..=7
+        if !weekdays.contains(&iso_weekday) {
+            continue;
+        }
+        for nt in &parsed_times {
+            let Some(naive_dt) = candidate_date.and_time(*nt).into() else {
+                continue;
+            };
+            let Some(local_dt) = Local.from_local_datetime(&naive_dt).earliest() else {
+                continue;
+            };
+            let ts = local_dt.timestamp();
+            if ts > now_ts || (day_offset == 0 && local_dt.hour() == now_dt.hour() && local_dt.minute() == now_dt.minute() && now_dt.second() == 0) {
+                if ts >= now_ts {
+                    return Some(ts);
+                }
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::TaskKind;
+
+    fn sample_interval_task(mins: u32) -> ReminderTask {
+        ReminderTask {
+            id: "t1".to_string(),
+            builtin: false,
+            kind: TaskKind::Custom,
+            title: "站起来走走".to_string(),
+            subtitle: "".to_string(),
+            icon: "bell".to_string(),
+            enabled: true,
+            trigger: TriggerConfig::Interval {
+                every_minutes: mins,
+                reset_on_idle: true,
+            },
+            popup_intensity: "hud".to_string(),
+            sound: "drop".to_string(),
+            selected_mode_id: None,
+            custom_workout: None,
+            water_ml_step: None,
+        }
+    }
+
+    #[test]
+    fn interval_task_fires_at_expected_timestamp() {
+        let t0 = 1_765_000_000;
+        let tasks = vec![sample_interval_task(20)];
+        let mut sched = SchedulerEngine::new(t0, &tasks);
+
+        // Step second-by-second up to 1199s: must not fire early
+        for ts in (t0 + 1)..(t0 + 1200) {
+            assert!(sched.tick(ts, &tasks, 0, 300, true, false).is_none());
+        }
+        // Exactly at 20m (1200s): fires!
+        let fired = sched.tick(t0 + 1200, &tasks, 0, 300, true, false);
+        assert!(fired.is_some());
+        assert_eq!(fired.unwrap().id, "t1");
+    }
+
+    #[test]
+    fn idle_user_resets_interval_and_suppresses_popup() {
+        let t0 = 1_765_000_000;
+        let tasks = vec![sample_interval_task(20)];
+        let mut sched = SchedulerEngine::new(t0, &tasks);
+
+        for ts in (t0 + 1)..(t0 + 1200) {
+            let _ = sched.tick(ts, &tasks, 0, 300, true, false);
+        }
+        // User has been idle for 6 minutes right when timer is due -> resets instead of firing
+        let fired = sched.tick(t0 + 1200, &tasks, 360, 300, true, false);
+        assert!(fired.is_none());
+
+        // When user returns 10 seconds later, timer was freshly reset to 20 min
+        let snap = sched.snapshot(t0 + 1210, &tasks, 0);
+        let rem = snap.nearest_seconds.unwrap();
+        assert!(rem > 1100);
+    }
+
+    #[test]
+    fn sleep_wake_jump_recalibrates_without_popup_storm() {
+        let t0 = 1_765_000_000;
+        let tasks = vec![sample_interval_task(20)];
+        let mut sched = SchedulerEngine::new(t0, &tasks);
+
+        // Simulate 2 hours laptop sleep jump
+        let wake_ts = t0 + 7200;
+        let fired = sched.tick(wake_ts, &tasks, 0, 300, true, false);
+        assert!(fired.is_none());
+    }
+}
