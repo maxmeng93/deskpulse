@@ -1,22 +1,28 @@
 import React, { useState } from "react";
 import {
+  Check,
   Clock,
   Edit3,
   Lock,
   Play,
   Plus,
+  Sparkles,
   Trash2,
   Volume2,
   X,
 } from "lucide-react";
 import {
   LicenseView,
+  OfficePresetSpec,
   ReminderTask,
   SchedulerSnapshot,
   TriggerConfig,
 } from "../../types";
 import { api } from "../../lib/ipc";
-import { WEEKDAY_LABELS } from "../../lib/builtinTemplates";
+import {
+  OFFICE_SCENE_PRESETS,
+  WEEKDAY_LABELS,
+} from "../../lib/builtinTemplates";
 import {
   playNotificationSound,
   SOUND_PRESETS,
@@ -87,6 +93,35 @@ export const RemindersView: React.FC<Props> = ({
     onRefresh();
   };
 
+  const handleApplyOfficePreset = async (preset: OfficePresetSpec) => {
+    setErrorBanner(null);
+    const existing = tasks.find((t) => t.id === preset.presetId);
+    try {
+      if (existing) {
+        await api.saveTask({ ...existing, enabled: !existing.enabled });
+      } else {
+        await api.saveTask({
+          id: preset.presetId,
+          builtin: false,
+          kind: "custom",
+          title: preset.title,
+          subtitle: preset.subtitle,
+          icon: "bell",
+          enabled: true,
+          trigger: structuredClone(preset.trigger),
+          popup_intensity: "hud",
+          sound: preset.sound,
+          selected_mode_id: null,
+          custom_workout: null,
+          water_ml_step: null,
+        });
+      }
+      onRefresh();
+    } catch (err) {
+      setErrorBanner(String(err).replace("PRO_LIMIT_CUSTOM_3:", ""));
+    }
+  };
+
   const handleSaveModal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingTask) return;
@@ -144,13 +179,18 @@ export const RemindersView: React.FC<Props> = ({
 
       {/* Built-in Health Reminders */}
       <section className="space-y-3">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-            内置健康微习惯
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            自带科学动作引导与跟练动画，可自由修改触发时间间隔或每天几点几分提醒
-          </p>
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+              内置久坐健康微习惯（共 {builtinTasks.length} 项）
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              默认精简开启核心 5 项免打扰，其余专项康复模块可按个人痛点随时开启或调整间隔
+            </p>
+          </div>
+          <span className="shrink-0 text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 font-medium">
+            运行中 {builtinTasks.filter((t) => t.enabled).length} / {builtinTasks.length}
+          </span>
         </div>
 
         <div className="grid grid-cols-1 gap-3">
@@ -216,6 +256,76 @@ export const RemindersView: React.FC<Props> = ({
                         task.enabled ? "translate-x-5" : "translate-x-0"
                       }`}
                     />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* One-Click Office Scenario Presets */}
+      <section className="space-y-3">
+        <div>
+          <div className="flex items-center gap-1.5">
+            <Sparkles className="w-4 h-4 text-emerald-500" />
+            <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+              办公场景快捷预设（一键启用）
+            </h2>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            无需手动构思时间，一键添加针对升降桌、餐后抗食困、翘二郎腿自查与走动接水的黄金提醒
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {OFFICE_SCENE_PRESETS.map((preset) => {
+            const addedTask = tasks.find((t) => t.id === preset.presetId);
+            const isActive = Boolean(addedTask?.enabled);
+            return (
+              <div
+                key={preset.presetId}
+                className={`rounded-2xl p-4 border transition flex flex-col justify-between gap-3 ${
+                  isActive
+                    ? "bg-emerald-500/6 border-emerald-500/60 dark:bg-emerald-500/10"
+                    : "bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800"
+                }`}
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-sm text-slate-900 dark:text-white">
+                      {preset.emoji} {preset.title}
+                    </span>
+                    <span className="shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-sky-500/12 text-sky-600 dark:text-sky-300 font-medium">
+                      {preset.badge}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {preset.subtitle}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800/80">
+                  <span className="text-[11px] text-slate-400">
+                    {preset.scheduleSummary}
+                  </span>
+                  <button
+                    onClick={() => handleApplyOfficePreset(preset)}
+                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                      isActive
+                        ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                        : "bg-slate-900 dark:bg-emerald-500 text-white dark:text-slate-950 hover:opacity-90"
+                    }`}
+                  >
+                    {isActive ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" /> 已启用
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-3.5 h-3.5" /> 一键启用
+                      </>
+                    )}
                   </button>
                 </div>
               </div>

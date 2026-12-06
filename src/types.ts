@@ -1,9 +1,14 @@
 export type TaskKind =
   | "hydration"
   | "eye_rest"
+  | "cervical"
+  | "wrist"
+  | "upper_back"
   | "standing"
   | "kegel"
   | "calf_raise"
+  | "breathing"
+  | "micro_check"
   | "custom";
 
 export type TriggerConfig =
@@ -71,9 +76,21 @@ export interface AppSettings {
   show_menubar_timer: boolean;
   autostart: boolean;
   theme: "system" | "light" | "dark";
+  animation_style?: "svg" | "gif";
+  auto_check_updates?: boolean;
+  update_endpoint_override?: string;
   dodo_checkout_url: string;
   dodo_product_id: string;
   dodo_env: "live" | "test";
+}
+
+export interface WorkoutLogItem {
+  time: string;
+  kind: TaskKind;
+  title: string;
+  mode_name?: string | null;
+  duration_secs: number;
+  water_ml: number;
 }
 
 export interface DailyStats {
@@ -81,11 +98,18 @@ export interface DailyStats {
   water_ml: number;
   completed_total: number;
   eye_rest_count: number;
+  cervical_count: number;
+  wrist_count: number;
+  upper_back_count: number;
   standing_count: number;
   kegel_count: number;
   calf_raise_count: number;
+  breathing_count: number;
+  micro_check_count: number;
   custom_count: number;
   active_seconds_trained: number;
+  hourly_counts?: number[];
+  logs?: WorkoutLogItem[];
 }
 
 export type StatsHistory = Record<string, DailyStats>;
@@ -105,6 +129,7 @@ export interface LicenseView {
 export interface ActivePopupPayload {
   task: ReminderTask;
   privacy_mode: boolean;
+  animation_style?: "svg" | "gif";
   is_pro: boolean;
   free_pro_trials_remaining: number;
   today_water_ml: number;
@@ -113,13 +138,32 @@ export interface ActivePopupPayload {
   preview_only: boolean;
 }
 
+export interface UpdateCheckInfo {
+  current_version: string;
+  update_available: boolean;
+  latest_version: string | null;
+  release_notes: string | null;
+  published_at: string | null;
+  checked_at: string;
+  error_hint: string | null;
+}
+
+export interface UpdateProgressEvent {
+  phase: "downloading" | "installing" | "ready_to_restart";
+  downloaded_bytes: number;
+  total_bytes: number | null;
+  percent: number | null;
+}
+
 export interface BootstrapData {
+  app_version?: string;
   settings: AppSettings;
   tasks: ReminderTask[];
   today_stats: DailyStats;
   stats_history: StatsHistory;
   license: LicenseView;
   scheduler: SchedulerSnapshot;
+  update_info?: UpdateCheckInfo | null;
 }
 
 export type PhaseCue = "contract" | "hold" | "relax" | "focus";
@@ -152,4 +196,15 @@ export interface ExerciseGuideInfo {
   howToSteps: string[];
   cautions: string[];
   modes: WorkoutModeSpec[];
+}
+
+export interface OfficePresetSpec {
+  presetId: string;
+  badge: string;
+  emoji: string;
+  title: string;
+  subtitle: string;
+  scheduleSummary: string;
+  sound: ReminderTask["sound"];
+  trigger: TriggerConfig;
 }

@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import {
+  AppSettings,
   CustomWorkoutParams,
   LicenseView,
   PhaseCue,
@@ -21,49 +22,91 @@ import { api } from "../../lib/ipc";
 
 interface Props {
   tasks: ReminderTask[];
+  settings: AppSettings;
   license: LicenseView;
   onRefresh: () => void;
   onGoUpgrade: () => void;
 }
 
 const STUDIO_TABS: { kind: TaskKind; taskId: string; label: string }[] = [
-  { kind: "kegel", taskId: "builtin-kegel", label: "✨ 凯格尔盆底肌训练" },
-  { kind: "calf_raise", taskId: "builtin-calf-raise", label: "🦶 提踵比目鱼肌激活" },
-  { kind: "eye_rest", taskId: "builtin-eye-rest", label: "👀 20-20-20 护眼远眺" },
-  { kind: "standing", taskId: "builtin-standing", label: "🧘 起身颈肩复位" },
+  { kind: "cervical", taskId: "builtin-cervical", label: "🧘 颈椎深度康复" },
+  { kind: "kegel", taskId: "builtin-kegel", label: "✨ 凯格尔训练" },
+  { kind: "calf_raise", taskId: "builtin-calf-raise", label: "🦶 提踵激活" },
+  { kind: "wrist", taskId: "builtin-wrist", label: "🖐️ 手腕腱鞘操" },
+  { kind: "upper_back", taskId: "builtin-upper-back", label: "🦅 W 字夹背开胸" },
+  { kind: "standing", taskId: "builtin-standing", label: "🦴 腰椎减压唤臀" },
+  { kind: "breathing", taskId: "builtin-breathing", label: "🌬️ 生理叹息呼吸" },
+  { kind: "eye_rest", taskId: "builtin-eye-rest", label: "👀 20-20-20 护眼" },
+  { kind: "micro_check", taskId: "builtin-micro-check", label: "😌 润眼 & 松牙关" },
 ];
 
 export const WorkoutsView: React.FC<Props> = ({
   tasks,
+  settings,
   license,
   onRefresh,
   onGoUpgrade,
 }) => {
-  const [selectedKind, setSelectedKind] = useState<TaskKind>("kegel");
+  const [selectedKind, setSelectedKind] = useState<TaskKind>("cervical");
   const [previewPrivacy, setPreviewPrivacy] = useState(false);
-  const [demoTick, setDemoTick] = useState(0);
-
-  // Continuous gentle demo animation loop in studio preview
-  useEffect(() => {
-    const t = window.setInterval(() => {
-      setDemoTick((x) => (x + 1) % 90);
-    }, 100);
-    return () => window.clearInterval(t);
-  }, []);
-
-  const demoCue: PhaseCue =
-    demoTick < 35 ? "contract" : demoTick < 55 ? "hold" : "relax";
-  const demoProgress =
-    demoTick < 35
-      ? demoTick / 35
-      : demoTick < 55
-        ? (demoTick - 35) / 20
-        : (demoTick - 55) / 35;
+  const [viewStyle, setViewStyle] = useState<"compare" | "svg" | "gif">(
+    "compare"
+  );
+  const [previewModeOverride, setPreviewModeOverride] = useState<string | null>(
+    null
+  );
+  const [demoPhaseIdx, setDemoPhaseIdx] = useState(0);
+  const [demoProgress, setDemoProgress] = useState(0);
 
   const guide = EXERCISE_GUIDES[selectedKind];
   const tabMeta =
     STUDIO_TABS.find((t) => t.kind === selectedKind) ?? STUDIO_TABS[0];
   const boundTask = tasks.find((t) => t.id === tabMeta.taskId);
+
+  const activePreviewMode =
+    guide?.modes.find(
+      (m) => m.id === (previewModeOverride ?? boundTask?.selected_mode_id)
+    ) ?? guide?.modes[0];
+
+  useEffect(() => {
+    setPreviewModeOverride(null);
+    setDemoPhaseIdx(0);
+    setDemoProgress(0);
+  }, [selectedKind]);
+
+  // Smooth 60fps studio preview loop driven by the active mode's real phases
+  useEffect(() => {
+    if (!activePreviewMode || activePreviewMode.phases.length === 0) return;
+
+    let rafId = 0;
+    let lastTs = performance.now();
+    // Speed up long 15s-20s rest phases slightly in studio preview so user sees full cycle quickly
+    const phasePreviewDurationMs = Math.min(
+      3600,
+      Math.max(1600, (activePreviewMode.phases[demoPhaseIdx]?.durationSecs ?? 3) * 850)
+    );
+
+    const step = (now: number) => {
+      const dt = Math.min(80, Math.max(0, now - lastTs));
+      lastTs = now;
+      setDemoProgress((prev) => {
+        const next = prev + dt / phasePreviewDurationMs;
+        if (next >= 1) {
+          setDemoPhaseIdx((idx) => (idx + 1) % activePreviewMode.phases.length);
+          return 0;
+        }
+        return next;
+      });
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activePreviewMode, demoPhaseIdx]);
+
+  const currentDemoPhase =
+    activePreviewMode?.phases[demoPhaseIdx] ?? activePreviewMode?.phases[0];
+  const demoCue: PhaseCue = currentDemoPhase?.cue ?? "contract";
 
   const customParams: CustomWorkoutParams = boundTask?.custom_workout ?? {
     contract_secs: 4,
@@ -113,65 +156,139 @@ export const WorkoutsView: React.FC<Props> = ({
         ))}
       </div>
 
-      {/* Top Split: Live Vector Motion Preview + Anatomical Guide */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        {/* Left: Live Vector Animation Demo Box */}
-        <div className="lg:col-span-2 rounded-2xl bg-slate-900 text-white p-5 flex flex-col justify-between border border-slate-800">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">
-              {previewPrivacy ? "工位防窥光圈皮肤预览" : "实时动作节拍示意"}
-            </span>
-            <button
-              onClick={() => setPreviewPrivacy((p) => !p)}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] transition cursor-pointer ${
-                previewPrivacy
-                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
-                  : "bg-white/10 text-slate-300 hover:bg-white/15"
-              }`}
-            >
-              {previewPrivacy ? (
-                <>
-                  <Shield className="w-3 h-3" /> 防窥皮肤已开启
-                </>
-              ) : (
-                <>
-                  <EyeOff className="w-3 h-3" /> 预览防窥皮肤
-                </>
-              )}
-            </button>
+      {/* Top Split: Live Vector / GIF Motion Preview + Anatomical Guide */}
+      <div
+        className={`grid grid-cols-1 ${
+          viewStyle === "compare" ? "" : "lg:grid-cols-5"
+        } gap-4`}
+      >
+        {/* Left / Top: Live Vector vs 3D GIF Animation Box */}
+        <div
+          className={`${
+            viewStyle === "compare" ? "" : "lg:col-span-2"
+          } rounded-2xl bg-slate-900 text-white p-5 flex flex-col justify-between border border-slate-800`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center rounded-lg bg-white/8 p-0.5 text-[11px]">
+              {(
+                [
+                  ["compare", "同屏对比"],
+                  ["svg", "矢量 SVG"],
+                  ["gif", "3D 动图 GIF"],
+                ] as const
+              ).map(([mode, lbl]) => (
+                <button
+                  key={mode}
+                  onClick={() => setViewStyle(mode)}
+                  className={`px-2.5 py-1 rounded-md font-medium transition cursor-pointer ${
+                    viewStyle === mode
+                      ? "bg-emerald-500 text-slate-950 font-semibold"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={async () => {
+                  const nextDefault =
+                    (settings.animation_style ?? "svg") === "svg"
+                      ? "gif"
+                      : "svg";
+                  await api.updateSettings({
+                    ...settings,
+                    animation_style: nextDefault,
+                  });
+                  onRefresh();
+                }}
+                className="px-2.5 py-1 rounded-full text-[11px] bg-white/10 hover:bg-white/15 text-sky-300 transition cursor-pointer"
+                title="切换提醒弹窗默认使用的动画风格"
+              >
+                弹窗默认：{(settings.animation_style ?? "svg").toUpperCase()}（点此切换）
+              </button>
+
+              <button
+                onClick={() => setPreviewPrivacy((p) => !p)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] transition cursor-pointer ${
+                  previewPrivacy
+                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
+                    : "bg-white/10 text-slate-300 hover:bg-white/15"
+                }`}
+              >
+                {previewPrivacy ? (
+                  <>
+                    <Shield className="w-3 h-3" /> 防窥已开启
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="w-3 h-3" /> 防窥皮肤
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
-          <div className="my-4">
+          <div className="my-3">
             <ExerciseVisual
               kind={selectedKind}
               cue={demoCue}
               phaseProgress={demoProgress}
               privacyMode={previewPrivacy}
+              modeId={activePreviewMode?.id}
+              phaseIndex={demoPhaseIdx}
+              renderStyle={viewStyle}
             />
           </div>
+
+          {/* Quick mode preview switcher right inside the animation box */}
+          {guide.modes.length > 1 && !previewPrivacy && (
+            <div className="flex flex-wrap justify-center gap-1.5 mb-2">
+              {guide.modes.map((m) => {
+                const active = activePreviewMode?.id === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    onClick={() => {
+                      setPreviewModeOverride(m.id);
+                      setDemoPhaseIdx(0);
+                      setDemoProgress(0);
+                    }}
+                    className={`px-2.5 py-0.5 rounded-full text-[10.5px] transition cursor-pointer ${
+                      active
+                        ? "bg-emerald-500/25 text-emerald-300 border border-emerald-400/40"
+                        : "bg-white/6 text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    {m.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <div className="text-center space-y-1">
             <div className="text-sm font-semibold text-emerald-300">
               {previewPrivacy
-                ? demoCue === "contract"
-                  ? "吸气聚拢 · 光圈内收"
-                  : demoCue === "hold"
-                    ? "静心停留 · 维持节律"
-                    : "呼气舒展 · 光圈绽放"
-                : demoCue === "contract"
-                  ? "阶段 1：发力收缩 / 抬起"
-                  : demoCue === "hold"
-                    ? "阶段 2：顶峰保持（正常呼吸）"
-                    : "阶段 3：彻底卸力放松"}
+                ? currentDemoPhase?.privacyLabel ?? "专注呼吸节律"
+                : `${currentDemoPhase?.label ?? "动作演示"} · ${
+                    currentDemoPhase?.hint ?? ""
+                  }`}
             </div>
             <p className="text-[11px] text-slate-400">
-              所有动画均为内置纯矢量渲染，附带柔和上下行音频提示，无需盯屏也能盲跟
+              60fps 运动学实时渲染 · 严格同步自定义倒计时秒数与暂停状态
             </p>
           </div>
         </div>
 
-        {/* Right: Scientific Principle & Correct Form Guide */}
-        <div className="lg:col-span-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 space-y-4 shadow-xs">
+        {/* Right / Bottom: Scientific Principle & Correct Form Guide */}
+        <div
+          className={`${
+            viewStyle === "compare" ? "" : "lg:col-span-3"
+          } rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 space-y-4 shadow-xs`}
+        >
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               {guide.name}

@@ -61,12 +61,38 @@ impl StoragePaths {
 
     pub fn load_tasks(&self) -> Vec<ReminderTask> {
         let path = self.tasks_file();
+        let defaults = default_builtin_tasks();
         if !path.exists() {
-            let defaults = default_builtin_tasks();
             let _ = self.save_tasks(&defaults);
             return defaults;
         }
-        read_json_or(&path, default_builtin_tasks)
+        let mut loaded: Vec<ReminderTask> = read_json_or(&path, || defaults.clone());
+        let mut mutated = false;
+
+        // Upgrade legacy builtin-standing title/mode when cervical is split into its own module
+        for t in loaded.iter_mut() {
+            if t.id == "builtin-standing" && t.selected_mode_id.as_deref() == Some("neck-reset") {
+                t.title = "起身腰椎减压 & 臀肌唤醒".to_string();
+                t.subtitle = "离开座椅做托腰温和后伸与臀肌激活，释放腰椎间盘 1.5 倍坐姿压力".to_string();
+                t.selected_mode_id = Some("lumbar-standing".to_string());
+                mutated = true;
+            }
+        }
+
+        // Auto-merge newly introduced built-in modules while preserving user's custom tasks & order
+        for def in defaults {
+            if !loaded.iter().any(|existing| existing.id == def.id) {
+                // Insert new built-ins before custom tasks so the built-in section stays tidy
+                let first_custom_pos = loaded.iter().position(|x| !x.builtin).unwrap_or(loaded.len());
+                loaded.insert(first_custom_pos, def);
+                mutated = true;
+            }
+        }
+
+        if mutated {
+            let _ = self.save_tasks(&loaded);
+        }
+        loaded
     }
 
     pub fn save_tasks(&self, tasks: &[ReminderTask]) -> Result<(), String> {

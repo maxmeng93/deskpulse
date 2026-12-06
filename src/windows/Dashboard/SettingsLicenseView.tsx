@@ -1,7 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-shell";
 import { enable as enableAutostart, disable as disableAutostart } from "@tauri-apps/plugin-autostart";
 import {
+  ArrowUpCircle,
   CheckCircle2,
   ChevronDown,
   Download,
@@ -9,22 +11,37 @@ import {
   KeyRound,
   Laptop,
   Lock,
+  RefreshCw,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
   Unlink,
   Volume2,
 } from "lucide-react";
-import { AppSettings, LicenseView } from "../../types";
+import {
+  AppSettings,
+  LicenseView,
+  UpdateCheckInfo,
+  UpdateProgressEvent,
+} from "../../types";
 import { api } from "../../lib/ipc";
 import { playNotificationSound } from "../../lib/soundSynth";
 
 interface Props {
+  appVersion: string;
+  updateInfo: UpdateCheckInfo | null;
   settings: AppSettings;
   license: LicenseView;
   onRefresh: () => void;
 }
 
+function formatBytesMb(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export const SettingsLicenseView: React.FC<Props> = ({
+  appVersion,
+  updateInfo,
   settings,
   license,
   onRefresh,
@@ -37,6 +54,64 @@ export const SettingsLicenseView: React.FC<Props> = ({
     msg: string;
   } | null>(null);
   const [showMerchantConfig, setShowMerchantConfig] = useState(false);
+
+  // OTA Updater states
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [localUpdateInfo, setLocalUpdateInfo] =
+    useState<UpdateCheckInfo | null>(updateInfo);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [dlProgress, setDlProgress] = useState<UpdateProgressEvent | null>(
+    null
+  );
+  const [updateError, setUpdateError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (updateInfo) setLocalUpdateInfo(updateInfo);
+  }, [updateInfo]);
+
+  useEffect(() => {
+    const unlistenPromise = listen<UpdateProgressEvent>(
+      "updater-progress",
+      (ev) => {
+        setDlProgress(ev.payload);
+      }
+    );
+    return () => {
+      unlistenPromise.then((fn) => fn());
+    };
+  }, []);
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    try {
+      const info = await api.checkAppUpdate();
+      setLocalUpdateInfo(info);
+    } catch (err) {
+      setUpdateError(String(err));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const handleDownloadAndInstall = async () => {
+    setInstallingUpdate(true);
+    setUpdateError(null);
+    setDlProgress({
+      phase: "downloading",
+      downloaded_bytes: 0,
+      total_bytes: null,
+      percent: 0,
+    });
+    try {
+      await api.installAppUpdate();
+    } catch (err) {
+      setUpdateError(String(err));
+      setDlProgress(null);
+    } finally {
+      setInstallingUpdate(false);
+    }
+  };
 
   const patchSettings = async (patch: Partial<AppSettings>) => {
     const next = { ...settings, ...patch };
@@ -222,6 +297,20 @@ export const SettingsLicenseView: React.FC<Props> = ({
                 </button>
               </div>
             </form>
+            <div className="sm:col-span-3">
+              <label className="block text-slate-500 mb-1">
+                自定义更新源覆盖地址（选填，留空默认优先走 https://r2.maxmeng.top/deskpulse/latest.json 并以 GitHub 兜底）
+              </label>
+              <input
+                type="url"
+                placeholder="默认已内置 https://r2.maxmeng.top/deskpulse/latest.json"
+                value={settings.update_endpoint_override ?? ""}
+                onChange={(e) =>
+                  patchSettings({ update_endpoint_override: e.target.value })
+                }
+                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-slate-800 dark:text-slate-200"
+              />
+            </div>
           </div>
         )}
 
@@ -235,8 +324,174 @@ export const SettingsLicenseView: React.FC<Props> = ({
           >
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{feedback.msg}</span>
+            <div className="sm:col-span-3">
+              <label className="block text-slate-500 mb-1">
+                自定义更新源覆盖地址（选填，留空默认优先走 https://r2.maxmeng.top/deskpulse/latest.json 并以 GitHub 兜底）
+              </label>
+              <input
+                type="url"
+                placeholder="默认已内置 https://r2.maxmeng.top/deskpulse/latest.json"
+                value={settings.update_endpoint_override ?? ""}
+                onChange={(e) =>
+                  patchSettings({ update_endpoint_override: e.target.value })
+                }
+                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-slate-800 dark:text-slate-200"
+              />
+            </div>
           </div>
         )}
+      </div>
+
+      {/* Software Version & OTA Auto-Updater Card */}
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 space-y-4 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                软件版本与在线更新
+              </h3>
+              <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono text-[11px]">
+                v{appVersion}
+              </span>
+              {localUpdateInfo?.update_available && (
+                <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-300 font-semibold text-[11px]">
+                  发现新版本 v{localUpdateInfo.latest_version}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              内置 Ed25519 数字签名校验 · 支持流式下载覆盖安装与一键无感重启
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={checkingUpdate || installingUpdate}
+              onClick={handleCheckUpdate}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-emerald-500 text-white dark:text-slate-950 font-semibold text-xs hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${checkingUpdate ? "animate-spin" : ""}`}
+              />
+              {checkingUpdate ? "正在检查..." : "检查更新"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => api.quitAndRestartApp()}
+              title="安全释放菜单栏常驻锁并立即重启应用"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> 重启应用
+            </button>
+          </div>
+        </div>
+
+        {/* Ready to Restart Banner */}
+        {dlProgress?.phase === "ready_to_restart" ? (
+          <div className="rounded-xl bg-emerald-500/12 border border-emerald-500/35 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4" /> 新版本已下载并通过签名验证！
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                点击右侧按钮将在 1 秒内自动退出当前进程并启动新版轻刻 DeskPulse。
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => api.quitAndRestartApp()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-sm cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> 立即重启完成升级
+            </button>
+          </div>
+        ) : dlProgress ? (
+          /* Downloading / Installing Progress Bar */
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-4 space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-slate-700 dark:text-slate-200">
+                {dlProgress.phase === "installing"
+                  ? "正在验证数字签名并替换应用文件..."
+                  : "正在高速下载更新包..."}
+              </span>
+              <span className="font-mono text-emerald-600 dark:text-emerald-400">
+                {dlProgress.total_bytes
+                  ? `${formatBytesMb(dlProgress.downloaded_bytes)} / ${formatBytesMb(
+                      dlProgress.total_bytes
+                    )} (${dlProgress.percent ?? 0}%)`
+                  : formatBytesMb(dlProgress.downloaded_bytes)}
+              </span>
+            </div>
+            <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+              <div
+                style={{ width: `${dlProgress.percent ?? 35}%` }}
+                className="h-full bg-gradient-to-r from-sky-500 to-emerald-400 transition-all duration-150"
+              />
+            </div>
+          </div>
+        ) : localUpdateInfo?.update_available ? (
+          /* New Update Available Card with Release Notes */
+          <div className="rounded-xl bg-sky-500/8 border border-sky-500/25 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
+                <ArrowUpCircle className="w-4 h-4" /> 新版本 v
+                {localUpdateInfo.latest_version} 可供升级
+                {localUpdateInfo.published_at && (
+                  <span className="text-[11px] font-normal text-slate-400">
+                    （发布于 {localUpdateInfo.published_at}）
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={installingUpdate}
+                onClick={handleDownloadAndInstall}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs transition cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" /> 立即下载并安装
+              </button>
+            </div>
+            {localUpdateInfo.release_notes && (
+              <pre className="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap font-sans bg-white/60 dark:bg-slate-900/60 rounded-lg p-3 border border-slate-200/60 dark:border-slate-800 max-h-36 overflow-y-auto">
+                {localUpdateInfo.release_notes}
+              </pre>
+            )}
+          </div>
+        ) : localUpdateInfo ? (
+          /* Up to Date or Friendly Info Notice */
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 px-3.5 py-2.5 flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
+            <span>
+              {localUpdateInfo.error_hint
+                ? localUpdateInfo.error_hint
+                : `✓ 当前 v${appVersion} 已是最新版本`}
+            </span>
+            <span className="text-[11px] font-mono text-slate-400">
+              检查于 {localUpdateInfo.checked_at}
+            </span>
+          </div>
+        ) : null}
+
+        {updateError && (
+          <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 px-3.5 py-2 text-xs text-rose-600 dark:text-rose-300">
+            {updateError}
+          </div>
+        )}
+
+        <label className="pt-1 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs cursor-pointer">
+          <span className="text-slate-600 dark:text-slate-300">
+            启动软件时在后台静默检查新版本（有更新仅显示侧边栏角标，不弹窗打扰办公）
+          </span>
+          <input
+            type="checkbox"
+            checked={settings.auto_check_updates ?? true}
+            onChange={(e) =>
+              patchSettings({ auto_check_updates: e.target.checked })
+            }
+            className="w-4 h-4 accent-emerald-500 cursor-pointer"
+          />
+        </label>
       </div>
 
       {/* Preferences & Smart Perception */}
@@ -246,6 +501,29 @@ export const SettingsLicenseView: React.FC<Props> = ({
         </h3>
 
         <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+          <div className="py-3 flex items-center justify-between gap-4">
+            <div>
+              <div className="font-medium text-slate-900 dark:text-white">
+                跟练提醒默认动画风格（SVG 矢量 / 3D GIF 动图）
+              </div>
+              <div className="text-slate-500 mt-0.5">
+                两套动画完整共存，也可在「专项运动馆」开启同屏对比或在弹窗右上角实时切换
+              </div>
+            </div>
+            <select
+              value={settings.animation_style ?? "svg"}
+              onChange={(e) =>
+                patchSettings({
+                  animation_style: e.target.value as "svg" | "gif",
+                })
+              }
+              className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200"
+            >
+              <option value="svg">60fps 运动学矢量 SVG（精准卡秒数）</option>
+              <option value="gif">3D 角色循环动图 GIF</option>
+            </select>
+          </div>
+
           <div className="py-3 flex items-center justify-between">
             <div>
               <div className="font-medium text-slate-900 dark:text-white">
@@ -470,7 +748,7 @@ export const SettingsLicenseView: React.FC<Props> = ({
           onClick={() => setShowMerchantConfig((s) => !s)}
           className="w-full flex items-center justify-between text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
         >
-          <span>收款通道连接参数（Dodo Payments Checkout & Product ID）</span>
+          <span>收款通道与更新镜像参数（Dodo Payments & Updater Mirror）</span>
           <ChevronDown
             className={`w-4 h-4 transition-transform ${
               showMerchantConfig ? "rotate-180" : ""
@@ -507,6 +785,20 @@ export const SettingsLicenseView: React.FC<Props> = ({
                 <option value="live">正式环境 (live.dodopayments.com)</option>
                 <option value="test">测试沙盒 (test.dodopayments.com)</option>
               </select>
+            </div>
+            <div className="sm:col-span-3">
+              <label className="block text-slate-500 mb-1">
+                自定义更新源覆盖地址（选填，留空默认优先走 https://r2.maxmeng.top/deskpulse/latest.json 并以 GitHub 兜底）
+              </label>
+              <input
+                type="url"
+                placeholder="默认已内置 https://r2.maxmeng.top/deskpulse/latest.json"
+                value={settings.update_endpoint_override ?? ""}
+                onChange={(e) =>
+                  patchSettings({ update_endpoint_override: e.target.value })
+                }
+                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-slate-800 dark:text-slate-200"
+              />
             </div>
           </div>
         )}

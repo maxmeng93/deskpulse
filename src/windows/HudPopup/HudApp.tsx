@@ -27,6 +27,7 @@ import { ExerciseVisual } from "../../components/animations/ExerciseAnimations";
 export const HudApp: React.FC = () => {
   const [payload, setPayload] = useState<ActivePopupPayload | null>(null);
   const [localPrivacy, setLocalPrivacy] = useState(false);
+  const [localAnimStyle, setLocalAnimStyle] = useState<"svg" | "gif">("svg");
   const [muted, setMuted] = useState(false);
   const [modeId, setModeId] = useState<string | null>(null);
 
@@ -47,6 +48,7 @@ export const HudApp: React.FC = () => {
     if (!data) return;
     setPayload(data);
     setLocalPrivacy(data.privacy_mode);
+    setLocalAnimStyle(data.animation_style === "gif" ? "gif" : "svg");
     setModeId(data.task.selected_mode_id ?? null);
     setIsPlaying(false);
     setIsPaused(false);
@@ -94,22 +96,31 @@ export const HudApp: React.FC = () => {
     );
   }, [payload, modeId]);
 
-  // Smooth 100ms phase timer while guided workout is playing
+  // Smooth 60fps requestAnimationFrame phase timer while guided workout is playing
   useEffect(() => {
     if (!isPlaying || isPaused || !activeMode || finishedBanner) return;
 
     const currentPhase = activeMode.phases[phaseIndex];
     if (!currentPhase) return;
 
-    const timer = window.setInterval(() => {
+    let rafId = 0;
+    let lastTs = performance.now();
+    let secAccumMs = 0;
+
+    const tick = (now: number) => {
+      const dt = Math.min(100, Math.max(0, now - lastTs));
+      lastTs = now;
+      secAccumMs += dt;
+      if (secAccumMs >= 1000) {
+        const wholeSecs = Math.floor(secAccumMs / 1000);
+        secAccumMs -= wholeSecs * 1000;
+        setTotalTrainedSecs((s) => s + wholeSecs);
+      }
+
       setPhaseElapsedMs((prev) => {
-        const next = prev + 100;
-        if (next % 1000 === 0) {
-          setTotalTrainedSecs((s) => s + 1);
-        }
+        const next = prev + dt;
         const phaseTotalMs = currentPhase.durationSecs * 1000;
         if (next >= phaseTotalMs) {
-          // Advance to next phase or cycle
           if (phaseIndex + 1 < activeMode.phases.length) {
             const nextP = activeMode.phases[phaseIndex + 1];
             setPhaseIndex(phaseIndex + 1);
@@ -120,7 +131,6 @@ export const HudApp: React.FC = () => {
             setPhaseIndex(0);
             if (!muted) playPhaseCue(firstP.cue, volumeRef.current);
           } else {
-            // Completed all cycles!
             if (!muted) playPhaseCue("complete", volumeRef.current);
             setFinishedBanner(true);
           }
@@ -128,9 +138,12 @@ export const HudApp: React.FC = () => {
         }
         return next;
       });
-    }, 100);
 
-    return () => window.clearInterval(timer);
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
   }, [isPlaying, isPaused, activeMode, phaseIndex, cycleIndex, muted, finishedBanner]);
 
   // Auto-submit completion slightly after finishedBanner appears
@@ -141,6 +154,7 @@ export const HudApp: React.FC = () => {
         taskId: payload.task.id,
         action: "complete",
         trainedSeconds: Math.max(1, totalTrainedSecs),
+        modeName: activeMode?.name ?? null,
       });
     }, 1100);
     return () => window.clearTimeout(t);
@@ -185,7 +199,7 @@ export const HudApp: React.FC = () => {
       }
     }
 
-    await api.setHudSize(392, 476);
+    await api.setHudSize(392, 508);
     setCycleIndex(0);
     setPhaseIndex(0);
     setPhaseElapsedMs(0);
@@ -231,6 +245,18 @@ export const HudApp: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-1.5">
+            {(guide || task.kind === "hydration") && (
+              <button
+                onClick={() =>
+                  setLocalAnimStyle((s) => (s === "svg" ? "gif" : "svg"))
+                }
+                title="切换矢量 SVG / 3D GIF 动图"
+                className="px-2 py-0.5 rounded-full text-[10.5px] font-mono bg-white/8 hover:bg-white/14 text-sky-300 transition cursor-pointer"
+              >
+                {localAnimStyle.toUpperCase()}
+              </button>
+            )}
+
             {guide && (
               <button
                 onClick={handleTogglePrivacy}
@@ -325,39 +351,54 @@ export const HudApp: React.FC = () => {
 
             {/* Primary Action */}
             {task.kind === "hydration" ? (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>
-                    今日已饮水{" "}
-                    <strong className="text-sky-300">
-                      {payload.today_water_ml}
-                    </strong>{" "}
-                    / {payload.daily_water_goal_ml} ml
-                  </span>
-                  <span>
-                    {Math.min(
-                      100,
-                      Math.round(
-                        (payload.today_water_ml /
-                          Math.max(1, payload.daily_water_goal_ml)) *
-                          100
-                      )
-                    )}
-                    %
-                  </span>
-                </div>
-                <div className="h-1.5 rounded-full bg-white/8 overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-sky-400 to-emerald-400 rounded-full transition-all"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        (payload.today_water_ml /
-                          Math.max(1, payload.daily_water_goal_ml)) *
-                          100
-                      )}%`,
-                    }}
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-3">
+                  <ExerciseVisual
+                    kind="hydration"
+                    cue="focus"
+                    phaseProgress={0.5}
+                    compact
+                    renderStyle={localAnimStyle}
+                    waterRatio={
+                      payload.today_water_ml /
+                      Math.max(1, payload.daily_water_goal_ml)
+                    }
                   />
+                  <div className="flex-1 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>
+                        今日已饮水{" "}
+                        <strong className="text-sky-300">
+                          {payload.today_water_ml}
+                        </strong>{" "}
+                        / {payload.daily_water_goal_ml} ml
+                      </span>
+                      <span>
+                        {Math.min(
+                          100,
+                          Math.round(
+                            (payload.today_water_ml /
+                              Math.max(1, payload.daily_water_goal_ml)) *
+                              100
+                          )
+                        )}
+                        %
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-white/8 overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-sky-400 to-emerald-400 rounded-full transition-all"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            (payload.today_water_ml /
+                              Math.max(1, payload.daily_water_goal_ml)) *
+                              100
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2 pt-0.5">
                   <button
@@ -419,6 +460,7 @@ export const HudApp: React.FC = () => {
                         taskId: task.id,
                         action: "complete",
                         trainedSeconds: 20,
+                        modeName: activeMode?.name ?? null,
                       })
                     }
                     className="py-1.5 rounded-lg bg-white/6 hover:bg-white/12 text-[11px] text-slate-300 transition cursor-pointer"
@@ -502,12 +544,15 @@ export const HudApp: React.FC = () => {
                   </span>
                 </div>
 
-                {/* Live Animated Vector Visual / Privacy Orb */}
+                {/* Live Animated Vector Visual / 3D GIF / Privacy Orb */}
                 <ExerciseVisual
                   kind={task.kind}
                   cue={currentPhase?.cue ?? "focus"}
                   phaseProgress={phaseProgress}
                   privacyMode={localPrivacy}
+                  modeId={activeMode?.id}
+                  phaseIndex={phaseIndex}
+                  renderStyle={localAnimStyle}
                 />
 
                 {/* Current Phase Prompt & Countdown */}
@@ -532,7 +577,7 @@ export const HudApp: React.FC = () => {
                 {/* Smooth Phase Progress Bar */}
                 <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all duration-100 ease-linear"
+                    className="h-full bg-gradient-to-r from-emerald-400 to-sky-400"
                     style={{ width: `${phaseProgress * 100}%` }}
                   />
                 </div>
@@ -559,6 +604,7 @@ export const HudApp: React.FC = () => {
                         taskId: task.id,
                         action: "complete",
                         trainedSeconds: Math.max(5, totalTrainedSecs),
+                        modeName: activeMode?.name ?? null,
                       })
                     }
                     className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-xs text-emerald-300 font-medium transition cursor-pointer"

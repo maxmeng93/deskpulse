@@ -204,23 +204,23 @@ export const TodayView: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Eye Rest Card */}
+        {/* Eye & Micro-Blink Card */}
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 flex flex-col justify-between shadow-xs">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                20-20-20 护眼
+                护眼远眺 & 润眼
               </span>
               <Eye className="w-4 h-4 text-emerald-500" />
             </div>
             <div className="mt-2 flex items-baseline gap-1.5">
               <span className="text-2xl font-bold text-slate-900 dark:text-white">
-                {todayStats.eye_rest_count}
+                {todayStats.eye_rest_count + (todayStats.micro_check_count ?? 0)}
               </span>
-              <span className="text-xs text-slate-400">次远眺放松</span>
+              <span className="text-xs text-slate-400">次眼部舒缓</span>
             </div>
             <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-              看窗外 6 米远景 20 秒，解除睫状肌紧张
+              20-20-20 远眺放松睫状肌 + 18s 睑板腺挤脂润眼
             </p>
           </div>
           <button
@@ -231,61 +231,84 @@ export const TodayView: React.FC<Props> = ({
           </button>
         </div>
 
-        {/* Kegel Workout Card */}
+        {/* Cervical, Wrist & Kegel Core Card */}
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 flex flex-col justify-between shadow-xs">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                凯格尔盆底肌
+                颈椎 / 凯格尔 / 手腕
               </span>
               <Sparkles className="w-4 h-4 text-violet-500" />
             </div>
             <div className="mt-2 flex items-baseline gap-1.5">
               <span className="text-2xl font-bold text-slate-900 dark:text-white">
-                {todayStats.kegel_count}
+                {(todayStats.cervical_count ?? 0) +
+                  todayStats.kegel_count +
+                  (todayStats.wrist_count ?? 0)}
               </span>
-              <span className="text-xs text-slate-400">组今日完成</span>
+              <span className="text-xs text-slate-400">
+                组（颈椎 {todayStats.cervical_count ?? 0} · 凯格尔{" "}
+                {todayStats.kegel_count}）
+              </span>
             </div>
             <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-              含新手/耐力/爆发多模式与工位防窥光圈
+              收下巴与手掌抗阻护颈 · 多模式凯格尔防窥跟练
             </p>
           </div>
-          <button
-            onClick={() => api.triggerTaskNow("builtin-kegel")}
-            className="mt-3 w-full py-1.5 rounded-lg bg-violet-50 dark:bg-violet-500/10 hover:bg-violet-100 dark:hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 text-xs font-medium transition cursor-pointer"
-          >
-            立即跟练一组
-          </button>
+          <div className="mt-3 flex gap-1.5">
+            <button
+              onClick={() => api.triggerTaskNow("builtin-cervical")}
+              className="flex-1 py-1.5 rounded-lg bg-violet-50 dark:bg-violet-500/10 hover:bg-violet-100 dark:hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 text-xs font-medium transition cursor-pointer"
+            >
+              练颈椎
+            </button>
+            <button
+              onClick={() => api.triggerTaskNow("builtin-kegel")}
+              className="flex-1 py-1.5 rounded-lg bg-violet-50 dark:bg-violet-500/10 hover:bg-violet-100 dark:hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 text-xs font-medium transition cursor-pointer"
+            >
+              练凯格尔
+            </button>
+          </div>
         </div>
 
-        {/* Calf Raise & Standing Card */}
+        {/* Calf Raise, Back, Lumbar & Breathing Card */}
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 flex flex-col justify-between shadow-xs">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                提踵 & 起身拉伸
+                提踵 / 肩背 / 腰臀 / 呼吸
               </span>
               <Footprints className="w-4 h-4 text-amber-500" />
             </div>
             <div className="mt-2 flex items-baseline gap-1.5">
               <span className="text-2xl font-bold text-slate-900 dark:text-white">
-                {todayStats.calf_raise_count + todayStats.standing_count}
+                {todayStats.calf_raise_count +
+                  todayStats.standing_count +
+                  (todayStats.upper_back_count ?? 0) +
+                  (todayStats.breathing_count ?? 0)}
               </span>
               <span className="text-xs text-slate-400">
-                次（提踵 {todayStats.calf_raise_count} · 站立{" "}
-                {todayStats.standing_count}）
+                次全身循环激活
               </span>
             </div>
             <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-              激活比目鱼肌静脉泵，告别手脚冰凉与肩颈酸痛
+              比目鱼肌静脉泵 · W 字夹背 · 生理叹息抗脑雾
             </p>
           </div>
-          <button
-            onClick={() => api.triggerTaskNow("builtin-calf-raise")}
-            className="mt-3 w-full py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-100 dark:hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-medium transition cursor-pointer"
-          >
-            立即坐姿提踵跟练
-          </button>
+          <div className="mt-3 flex gap-1.5">
+            <button
+              onClick={() => api.triggerTaskNow("builtin-calf-raise")}
+              className="flex-1 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-100 dark:hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-medium transition cursor-pointer"
+            >
+              坐姿提踵
+            </button>
+            <button
+              onClick={() => api.triggerTaskNow("builtin-breathing")}
+              className="flex-1 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-100 dark:hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-medium transition cursor-pointer"
+            >
+              生理叹息
+            </button>
+          </div>
         </div>
       </div>
 

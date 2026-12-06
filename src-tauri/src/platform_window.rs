@@ -57,7 +57,7 @@ pub fn attach_main_close_destroy_hook(app: AppHandle, win: &WebviewWindow) {
 /// Shows the non-activating corner HUD popup positioned on whichever monitor the mouse cursor is on.
 pub fn show_hud_popup(app: &AppHandle, expanded: bool) {
     let width_logical = 392.0;
-    let height_logical = if expanded { 476.0 } else { 256.0 };
+    let height_logical = if expanded { 508.0 } else { 276.0 };
 
     let win = if let Some(existing) = app.get_webview_window(HUD_WINDOW_LABEL) {
         existing

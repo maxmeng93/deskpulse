@@ -30,6 +30,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": "all",
     "icon": [
       "icons/32x32.png",
@@ -44,6 +45,18 @@
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM3MjkzQTJFOUZBODI3MTMKUldRVEo2aWZMam9wTnlkYW55cnRWdTdZSmIrVysyekpiRU5GZ1BwQytoa2hyaTV3UklZNUc0WHAK",
+      "endpoints": [
+        "https://r2.maxmeng.top/deskpulse/latest.json",
+        "https://github.com/maxmeng93/deskpulse/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

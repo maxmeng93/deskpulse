@@ -6,9 +6,14 @@ use std::collections::BTreeMap;
 pub enum TaskKind {
     Hydration,
     EyeRest,
+    Cervical,
+    Wrist,
+    UpperBack,
     Standing,
     Kegel,
     CalfRaise,
+    Breathing,
+    MicroCheck,
     Custom,
 }
 
@@ -70,7 +75,16 @@ pub struct SchedulerSnapshot {
     pub system_idle_secs: u64,
 }
 
+fn default_anim_style() -> String {
+    "svg".to_string()
+}
+
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct AppSettings {
     pub daily_water_goal_ml: u32,
     pub idle_threshold_secs: u32,
@@ -82,6 +96,12 @@ pub struct AppSettings {
     pub show_menubar_timer: bool,
     pub autostart: bool,
     pub theme: String,
+    #[serde(default = "default_anim_style")]
+    pub animation_style: String, // "svg" | "gif"
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
+    #[serde(default)]
+    pub update_endpoint_override: String,
     pub dodo_checkout_url: String,
     pub dodo_product_id: String,
     pub dodo_env: String, // "live" | "test"
@@ -100,6 +120,9 @@ impl Default for AppSettings {
             show_menubar_timer: true,
             autostart: false,
             theme: "system".to_string(),
+            animation_style: "svg".to_string(),
+            auto_check_updates: true,
+            update_endpoint_override: String::new(),
             dodo_checkout_url: "https://checkout.dodopayments.com/buy/deskpulse-pro".to_string(),
             dodo_product_id: String::new(),
             dodo_env: "live".to_string(),
@@ -107,17 +130,35 @@ impl Default for AppSettings {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkoutLogItem {
+    pub time: String,              // "HH:MM"
+    pub kind: TaskKind,
+    pub title: String,
+    pub mode_name: Option<String>,
+    pub duration_secs: u32,
+    pub water_ml: u32,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct DailyStats {
     pub date: String,
     pub water_ml: u32,
     pub completed_total: u32,
     pub eye_rest_count: u32,
+    pub cervical_count: u32,
+    pub wrist_count: u32,
+    pub upper_back_count: u32,
     pub standing_count: u32,
     pub kegel_count: u32,
     pub calf_raise_count: u32,
+    pub breathing_count: u32,
+    pub micro_check_count: u32,
     pub custom_count: u32,
     pub active_seconds_trained: u32,
+    pub hourly_counts: Vec<u32>,   // length 24 (0..23h) when populated
+    pub logs: Vec<WorkoutLogItem>, // recent chronological logs for that day
 }
 
 pub type StatsHistory = BTreeMap<String, DailyStats>;
@@ -152,6 +193,8 @@ pub struct LicenseView {
 pub struct ActivePopupPayload {
     pub task: ReminderTask,
     pub privacy_mode: bool,
+    #[serde(default = "default_anim_style")]
+    pub animation_style: String,
     pub is_pro: bool,
     pub free_pro_trials_remaining: u32,
     pub today_water_ml: u32,
@@ -162,12 +205,13 @@ pub struct ActivePopupPayload {
 
 pub fn default_builtin_tasks() -> Vec<ReminderTask> {
     vec![
+        // --- Core 5 Enabled Out-of-the-Box ---
         ReminderTask {
             id: "builtin-eye-rest".to_string(),
             builtin: true,
             kind: TaskKind::EyeRest,
             title: "20-20-20 护眼远眺".to_string(),
-            subtitle: "将视线投向 6 米外景物 20 秒，放松睫状肌".to_string(),
+            subtitle: "将视线投向 6 米外景物 20 秒，解除睫状肌痉挛".to_string(),
             icon: "eye".to_string(),
             enabled: true,
             trigger: TriggerConfig::Interval {
@@ -199,20 +243,20 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             water_ml_step: Some(200),
         },
         ReminderTask {
-            id: "builtin-standing".to_string(),
+            id: "builtin-cervical".to_string(),
             builtin: true,
-            kind: TaskKind::Standing,
-            title: "起身站立 & 颈肩复位".to_string(),
-            subtitle: "离开座椅活动 1 分钟，做收下巴与斜方肌舒展".to_string(),
-            icon: "accessibility".to_string(),
+            kind: TaskKind::Cervical,
+            title: "颈椎深度康复操".to_string(),
+            subtitle: "坐姿即可完成麦肯基水平收下巴、手掌等长抗阻与斜方肌舒展".to_string(),
+            icon: "cervical".to_string(),
             enabled: true,
             trigger: TriggerConfig::Interval {
-                every_minutes: 60,
+                every_minutes: 50,
                 reset_on_idle: true,
             },
             popup_intensity: "hud".to_string(),
             sound: "bowl".to_string(),
-            selected_mode_id: Some("neck-reset".to_string()),
+            selected_mode_id: Some("cervical-chintuck".to_string()),
             custom_workout: None,
             water_ml_step: None,
         },
@@ -254,6 +298,97 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             popup_intensity: "hud".to_string(),
             sound: "woodblock".to_string(),
             selected_mode_id: Some("calf-seated".to_string()),
+            custom_workout: None,
+            water_ml_step: None,
+        },
+        // --- Extended Sedentary Recovery Library (Toggle ON anytime or practice in Studio) ---
+        ReminderTask {
+            id: "builtin-standing".to_string(),
+            builtin: true,
+            kind: TaskKind::Standing,
+            title: "起身腰椎减压 & 臀肌唤醒".to_string(),
+            subtitle: "离开座椅做托腰温和后伸与臀肌激活，释放腰椎间盘 1.5 倍坐姿压力".to_string(),
+            icon: "accessibility".to_string(),
+            enabled: false,
+            trigger: TriggerConfig::Interval {
+                every_minutes: 60,
+                reset_on_idle: true,
+            },
+            popup_intensity: "hud".to_string(),
+            sound: "bowl".to_string(),
+            selected_mode_id: Some("lumbar-standing".to_string()),
+            custom_workout: None,
+            water_ml_step: None,
+        },
+        ReminderTask {
+            id: "builtin-wrist".to_string(),
+            builtin: true,
+            kind: TaskKind::Wrist,
+            title: "手腕 & 手指腱鞘舒缓操".to_string(),
+            subtitle: "专为高频码字与鼠标党设计，合十伸屈腕与五指肌腱滑动预防鼠标手".to_string(),
+            icon: "wrist".to_string(),
+            enabled: false,
+            trigger: TriggerConfig::Interval {
+                every_minutes: 90,
+                reset_on_idle: true,
+            },
+            popup_intensity: "hud".to_string(),
+            sound: "chime".to_string(),
+            selected_mode_id: Some("wrist-carpal".to_string()),
+            custom_workout: None,
+            water_ml_step: None,
+        },
+        ReminderTask {
+            id: "builtin-upper-back".to_string(),
+            builtin: true,
+            kind: TaskKind::UpperBack,
+            title: "W 字夹背 & 胸椎打开".to_string(),
+            subtitle: "外旋夹紧肩胛骨缝与坐姿猫牛式，告别圆肩驼背与后背膏肓酸痛".to_string(),
+            icon: "upper_back".to_string(),
+            enabled: false,
+            trigger: TriggerConfig::Interval {
+                every_minutes: 75,
+                reset_on_idle: true,
+            },
+            popup_intensity: "hud".to_string(),
+            sound: "woodblock".to_string(),
+            selected_mode_id: Some("upper-w-squeeze".to_string()),
+            custom_workout: None,
+            water_ml_step: None,
+        },
+        ReminderTask {
+            id: "builtin-breathing".to_string(),
+            builtin: true,
+            kind: TaskKind::Breathing,
+            title: "45 秒生理叹息 & 专注呼吸".to_string(),
+            subtitle: "消除盯屏浅呼吸缺氧与午后脑雾，快速平复心率与改 Bug 烦躁感".to_string(),
+            icon: "wind".to_string(),
+            enabled: false,
+            trigger: TriggerConfig::FixedTime {
+                times: vec!["13:50".to_string(), "16:30".to_string()],
+                weekdays: vec![1, 2, 3, 4, 5],
+            },
+            popup_intensity: "hud".to_string(),
+            sound: "bowl".to_string(),
+            selected_mode_id: Some("breath-sigh".to_string()),
+            custom_workout: None,
+            water_ml_step: None,
+        },
+        ReminderTask {
+            id: "builtin-micro-check".to_string(),
+            builtin: true,
+            kind: TaskKind::MicroCheck,
+            title: "18 秒睑板腺润眼 & 松牙关".to_string(),
+            subtitle: "用力闭眼挤出锁水脂质防干眼，顺带松开紧咬的后槽牙与耸起的肩膀".to_string(),
+            icon: "sparkle".to_string(),
+            enabled: false,
+            trigger: TriggerConfig::Interval {
+                every_minutes: 40,
+                reset_on_idle: true,
+            },
+            popup_intensity: "hud".to_string(),
+            sound: "drop".to_string(),
+            selected_mode_id: Some("micro-blink-jaw".to_string()),
             custom_workout: None,
             water_ml_step: None,
         },

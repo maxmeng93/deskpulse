@@ -5,8 +5,9 @@ pub mod platform_window;
 pub mod scheduler;
 pub mod storage;
 pub mod tray;
+pub mod updater;
 
-use chrono::Local;
+use chrono::{Local, Timelike};
 use idle_and_dnd::{get_system_idle_secs, is_fullscreen_busy};
 use license::{
     activate_license_remote, deactivate_license_remote, get_device_name, get_hardware_fingerprint,
@@ -14,7 +15,7 @@ use license::{
 };
 use models::{
     ActivePopupPayload, AppSettings, DailyStats, LicenseView, PersistedLicense, ReminderTask,
-    SchedulerSnapshot, StatsHistory, TaskKind,
+    SchedulerSnapshot, StatsHistory, TaskKind, WorkoutLogItem,
 };
 use platform_window::{
     attach_main_close_destroy_hook, hide_hud_popup, open_or_focus_dashboard, resize_hud_popup,
@@ -26,6 +27,7 @@ use std::sync::{Arc, Mutex};
 use storage::StoragePaths;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 use tray::{setup_tray, TRAY_ID};
+use updater::{check_remote_update, download_and_install_remote_update, UpdateCheckInfo};
 
 pub static SHOULD_QUIT: AtomicBool = AtomicBool::new(false);
 
@@ -37,6 +39,7 @@ pub struct AppSharedState {
     pub license: PersistedLicense,
     pub scheduler: SchedulerEngine,
     pub active_popup: Option<ActivePopupPayload>,
+    pub latest_update_info: Option<UpdateCheckInfo>,
 }
 
 pub type SharedState = Arc<Mutex<AppSharedState>>;
@@ -51,16 +54,21 @@ fn is_pro_unlocked(lic: &PersistedLicense) -> bool {
 
 #[derive(serde::Serialize)]
 pub struct BootstrapData {
+    pub app_version: String,
     pub settings: AppSettings,
     pub tasks: Vec<ReminderTask>,
     pub today_stats: DailyStats,
     pub stats_history: StatsHistory,
     pub license: LicenseView,
     pub scheduler: SchedulerSnapshot,
+    pub update_info: Option<UpdateCheckInfo>,
 }
 
 #[tauri::command]
-fn get_bootstrap_data(state: State<'_, SharedState>) -> Result<BootstrapData, String> {
+fn get_bootstrap_data(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+) -> Result<BootstrapData, String> {
     let guard = state.lock().map_err(|e| e.to_string())?;
     let today = today_key();
     let today_stats = guard.stats.get(&today).cloned().unwrap_or(DailyStats {
@@ -71,12 +79,14 @@ fn get_bootstrap_data(state: State<'_, SharedState>) -> Result<BootstrapData, St
     let idle = get_system_idle_secs();
     let snap = guard.scheduler.snapshot(now_ts, &guard.tasks, idle);
     Ok(BootstrapData {
+        app_version: app.package_info().version.to_string(),
         settings: guard.settings.clone(),
         tasks: guard.tasks.clone(),
         today_stats,
         stats_history: guard.stats.clone(),
         license: to_license_view(&guard.license),
         scheduler: snap,
+        update_info: guard.latest_update_info.clone(),
     })
 }
 
@@ -205,6 +215,7 @@ fn trigger_task_now(
         let trials_rem = FREE_PRO_TRIAL_LIMIT.saturating_sub(guard.license.free_pro_trials_used);
         let p = ActivePopupPayload {
             privacy_mode: pro && guard.settings.privacy_mode,
+            animation_style: guard.settings.animation_style.clone(),
             is_pro: pro,
             free_pro_trials_remaining: trials_rem,
             today_water_ml: today_water,
@@ -254,6 +265,20 @@ fn consume_pro_trial(
     Ok(to_license_view(&lic_clone))
 }
 
+fn append_stat_log_and_hour(st: &mut DailyStats, hour: usize, item: WorkoutLogItem) {
+    if st.hourly_counts.len() < 24 {
+        st.hourly_counts.resize(24, 0);
+    }
+    if hour < 24 {
+        st.hourly_counts[hour] += 1;
+    }
+    st.logs.push(item);
+    if st.logs.len() > 60 {
+        let excess = st.logs.len() - 60;
+        st.logs.drain(0..excess);
+    }
+}
+
 #[tauri::command]
 fn complete_popup_action(
     app: AppHandle,
@@ -263,6 +288,7 @@ fn complete_popup_action(
     snooze_minutes: Option<u32>,
     water_ml_added: Option<u32>,
     trained_seconds: Option<u32>,
+    mode_name: Option<String>,
 ) -> Result<(), String> {
     {
         let mut guard = state.lock().map_err(|e| e.to_string())?;
@@ -287,14 +313,17 @@ fn complete_popup_action(
                 }
             }
             _ => {
-                let kind = guard
-                    .tasks
-                    .iter()
-                    .find(|t| t.id == task_id)
+                let matched_task = guard.tasks.iter().find(|t| t.id == task_id).cloned();
+                let kind = matched_task
+                    .as_ref()
                     .map(|t| t.kind.clone())
                     .unwrap_or(TaskKind::Custom);
+                let task_title = matched_task
+                    .as_ref()
+                    .map(|t| t.title.clone())
+                    .unwrap_or_else(|| "健康打卡".to_string());
 
-                if let Some(task) = guard.tasks.iter().find(|t| t.id == task_id).cloned() {
+                if let Some(task) = matched_task {
                     let disable_countdown = guard.scheduler.mark_completed_or_skipped(now_ts, &task);
                     if disable_countdown {
                         if let Some(t) = guard.tasks.iter_mut().find(|t| t.id == task_id) {
@@ -305,19 +334,46 @@ fn complete_popup_action(
                     }
                 }
 
+                let now_dt = Local::now();
+                let hour = now_dt.hour() as usize;
+                let time_str = now_dt.format("%H:%M").to_string();
+                let dur = trained_seconds.unwrap_or(0);
+                let water_added = if kind == TaskKind::Hydration {
+                    water_ml_added.unwrap_or(200)
+                } else {
+                    0
+                };
+
                 let updated_history = guard.storage.record_stat_updater(&today, |st| {
                     st.completed_total += 1;
-                    st.active_seconds_trained += trained_seconds.unwrap_or(0);
+                    st.active_seconds_trained += dur;
                     match kind {
                         TaskKind::Hydration => {
-                            st.water_ml += water_ml_added.unwrap_or(200);
+                            st.water_ml += water_added;
                         }
                         TaskKind::EyeRest => st.eye_rest_count += 1,
+                        TaskKind::Cervical => st.cervical_count += 1,
+                        TaskKind::Wrist => st.wrist_count += 1,
+                        TaskKind::UpperBack => st.upper_back_count += 1,
                         TaskKind::Standing => st.standing_count += 1,
                         TaskKind::Kegel => st.kegel_count += 1,
                         TaskKind::CalfRaise => st.calf_raise_count += 1,
+                        TaskKind::Breathing => st.breathing_count += 1,
+                        TaskKind::MicroCheck => st.micro_check_count += 1,
                         TaskKind::Custom => st.custom_count += 1,
                     }
+                    append_stat_log_and_hour(
+                        st,
+                        hour,
+                        WorkoutLogItem {
+                            time: time_str,
+                            kind,
+                            title: task_title,
+                            mode_name,
+                            duration_secs: dur,
+                            water_ml: water_added,
+                        },
+                    );
                 })?;
                 guard.stats = updated_history;
             }
@@ -337,10 +393,75 @@ fn quick_log_water(
     ml: u32,
 ) -> Result<DailyStats, String> {
     let mut guard = state.lock().map_err(|e| e.to_string())?;
+    let now_dt = Local::now();
     let today = today_key();
+    let hour = now_dt.hour() as usize;
+    let time_str = now_dt.format("%H:%M").to_string();
     let history = guard.storage.record_stat_updater(&today, |st| {
         st.water_ml += ml;
         st.completed_total += 1;
+        append_stat_log_and_hour(
+            st,
+            hour,
+            WorkoutLogItem {
+                time: time_str,
+                kind: TaskKind::Hydration,
+                title: "补充饮水".to_string(),
+                mode_name: None,
+                duration_secs: 0,
+                water_ml: ml,
+            },
+        );
+    })?;
+    guard.stats = history;
+    let today_stat = guard.stats.get(&today).cloned().unwrap_or_default();
+    let _ = app.emit("state-changed", ());
+    Ok(today_stat)
+}
+
+#[tauri::command]
+fn log_manual_workout(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    kind: TaskKind,
+    title: String,
+    mode_name: Option<String>,
+    duration_secs: u32,
+) -> Result<DailyStats, String> {
+    let mut guard = state.lock().map_err(|e| e.to_string())?;
+    let now_dt = Local::now();
+    let today = today_key();
+    let hour = now_dt.hour() as usize;
+    let time_str = now_dt.format("%H:%M").to_string();
+
+    let history = guard.storage.record_stat_updater(&today, |st| {
+        st.completed_total += 1;
+        st.active_seconds_trained += duration_secs;
+        match kind {
+            TaskKind::Hydration => st.water_ml += 200,
+            TaskKind::EyeRest => st.eye_rest_count += 1,
+            TaskKind::Cervical => st.cervical_count += 1,
+            TaskKind::Wrist => st.wrist_count += 1,
+            TaskKind::UpperBack => st.upper_back_count += 1,
+            TaskKind::Standing => st.standing_count += 1,
+            TaskKind::Kegel => st.kegel_count += 1,
+            TaskKind::CalfRaise => st.calf_raise_count += 1,
+            TaskKind::Breathing => st.breathing_count += 1,
+            TaskKind::MicroCheck => st.micro_check_count += 1,
+            TaskKind::Custom => st.custom_count += 1,
+        }
+        append_stat_log_and_hour(
+            st,
+            hour,
+            WorkoutLogItem {
+                time: time_str,
+                kind,
+                title,
+                mode_name,
+                duration_secs,
+                water_ml: 0,
+            },
+        );
     })?;
     guard.stats = history;
     let today_stat = guard.stats.get(&today).cloned().unwrap_or_default();
@@ -424,14 +545,96 @@ fn export_backup_json(state: State<'_, SharedState>) -> Result<String, String> {
     serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn check_app_update(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+) -> Result<UpdateCheckInfo, String> {
+    let mirror = {
+        let guard = state.lock().map_err(|e| e.to_string())?;
+        let m = guard.settings.update_endpoint_override.clone();
+        if m.trim().is_empty() {
+            None
+        } else {
+            Some(m)
+        }
+    };
+    let info = check_remote_update(&app, mirror).await;
+    if let Ok(mut guard) = state.lock() {
+        guard.latest_update_info = Some(info.clone());
+    }
+    let _ = app.emit("state-changed", ());
+    Ok(info)
+}
+
+#[tauri::command]
+async fn install_app_update(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+) -> Result<String, String> {
+    let mirror = {
+        let guard = state.lock().map_err(|e| e.to_string())?;
+        let m = guard.settings.update_endpoint_override.clone();
+        if m.trim().is_empty() {
+            None
+        } else {
+            Some(m)
+        }
+    };
+    download_and_install_remote_update(&app, mirror).await
+}
+
+#[tauri::command]
+fn quit_and_restart_app(app: AppHandle) {
+    // Release the menu-bar exit lock first so Tauri allows clean daemon shutdown before restarting
+    SHOULD_QUIT.store(true, Ordering::SeqCst);
+    app.restart();
+}
+
+pub fn trigger_update_check_from_tray(app: &AppHandle) {
+    open_or_focus_dashboard(app);
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(260)).await;
+        let _ = app_clone.emit("navigate-to-updater", ());
+        if let Some(shared) = app_clone.try_state::<SharedState>() {
+            let mirror = shared
+                .lock()
+                .ok()
+                .map(|g| g.settings.update_endpoint_override.clone())
+                .filter(|s| !s.trim().is_empty());
+            let info = check_remote_update(&app_clone, mirror).await;
+            if let Ok(mut g) = shared.lock() {
+                g.latest_update_info = Some(info);
+            }
+            let _ = app_clone.emit("state-changed", ());
+        }
+    });
+}
+
 // Tray helper functions
 pub fn record_quick_water_from_tray(app: &AppHandle, ml: u32) {
     if let Some(state) = app.try_state::<SharedState>() {
         if let Ok(mut guard) = state.lock() {
+            let now_dt = Local::now();
             let today = today_key();
+            let hour = now_dt.hour() as usize;
+            let time_str = now_dt.format("%H:%M").to_string();
             if let Ok(h) = guard.storage.record_stat_updater(&today, |st| {
                 st.water_ml += ml;
                 st.completed_total += 1;
+                append_stat_log_and_hour(
+                    st,
+                    hour,
+                    WorkoutLogItem {
+                        time: time_str,
+                        kind: TaskKind::Hydration,
+                        title: "菜单栏快捷饮水".to_string(),
+                        mode_name: None,
+                        duration_secs: 0,
+                        water_ml: ml,
+                    },
+                );
             }) {
                 guard.stats = h;
             }
@@ -465,6 +668,7 @@ pub fn trigger_instant_workout_from_tray(app: &AppHandle, task_id: &str) {
                 show_ov = pro && task.popup_intensity == "overlay";
                 guard.active_popup = Some(ActivePopupPayload {
                     privacy_mode: pro && guard.settings.privacy_mode,
+                    animation_style: guard.settings.animation_style.clone(),
                     is_pro: pro,
                     free_pro_trials_remaining: trials_rem,
                     today_water_ml: today_water,
@@ -487,6 +691,35 @@ pub fn trigger_instant_workout_from_tray(app: &AppHandle, task_id: &str) {
 }
 
 fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
+    // Non-intrusive background update check 10s after launch
+    {
+        let app_bg = app.clone();
+        let shared_bg = shared.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+            let (auto_enabled, mirror) = {
+                if let Ok(g) = shared_bg.lock() {
+                    let m = g.settings.update_endpoint_override.clone();
+                    (
+                        g.settings.auto_check_updates,
+                        if m.trim().is_empty() { None } else { Some(m) },
+                    )
+                } else {
+                    (false, None)
+                }
+            };
+            if auto_enabled {
+                let info = check_remote_update(&app_bg, mirror).await;
+                if info.update_available {
+                    if let Ok(mut g) = shared_bg.lock() {
+                        g.latest_update_info = Some(info);
+                    }
+                    let _ = app_bg.emit("state-changed", ());
+                }
+            }
+        });
+    }
+
     tauri::async_runtime::spawn(async move {
         // Low-frequency silent license validation check on startup
         {
@@ -539,6 +772,7 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                         let use_overlay = pro && due_task.popup_intensity == "overlay";
                         let payload = ActivePopupPayload {
                             privacy_mode: pro && guard.settings.privacy_mode,
+                            animation_style: guard.settings.animation_style.clone(),
                             is_pro: pro,
                             free_pro_trials_remaining: trials_rem,
                             today_water_ml: today_water,
@@ -610,6 +844,7 @@ pub fn run() {
             Some(vec!["--minimized"]),
         ))
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let data_dir = app
                 .path()
@@ -630,6 +865,7 @@ pub fn run() {
                 license,
                 scheduler,
                 active_popup: None,
+                latest_update_info: None,
             }));
 
             app.manage(shared.clone());
@@ -658,11 +894,15 @@ pub fn run() {
             consume_pro_trial,
             complete_popup_action,
             quick_log_water,
+            log_manual_workout,
             set_hud_size,
             open_dashboard_from_hud,
             activate_pro_license,
             deactivate_pro_license,
             export_backup_json,
+            check_app_update,
+            install_app_update,
+            quit_and_restart_app,
         ])
         .build(tauri::generate_context!())
         .expect("error while building DeskPulse tauri application");

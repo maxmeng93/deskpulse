@@ -75,6 +75,7 @@ export const BreakOverlayApp: React.FC = () => {
           cue="focus"
           phaseProgress={(20 - secondsLeft) / 20}
           privacyMode={payload.privacy_mode}
+          renderStyle={payload.animation_style === "gif" ? "gif" : "svg"}
         />
 
         <div className="space-y-2">

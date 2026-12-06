@@ -7,6 +7,8 @@ import {
   LicenseView,
   ReminderTask,
   SchedulerSnapshot,
+  TaskKind,
+  UpdateCheckInfo,
 } from "../types";
 
 export const isTauriRuntime = (): boolean =>
@@ -43,6 +45,7 @@ export const api = {
     snoozeMinutes?: number;
     waterMlAdded?: number;
     trainedSeconds?: number;
+    modeName?: string | null;
   }) =>
     invoke<void>("complete_popup_action", {
       taskId: params.taskId,
@@ -50,9 +53,23 @@ export const api = {
       snoozeMinutes: params.snoozeMinutes ?? null,
       waterMlAdded: params.waterMlAdded ?? null,
       trainedSeconds: params.trainedSeconds ?? null,
+      modeName: params.modeName ?? null,
     }),
 
   quickLogWater: (ml: number) => invoke<DailyStats>("quick_log_water", { ml }),
+
+  logManualWorkout: (params: {
+    kind: TaskKind;
+    title: string;
+    modeName?: string | null;
+    durationSecs: number;
+  }) =>
+    invoke<DailyStats>("log_manual_workout", {
+      kind: params.kind,
+      title: params.title,
+      modeName: params.modeName ?? null,
+      durationSecs: params.durationSecs,
+    }),
 
   setHudSize: (width: number, height: number) =>
     invoke<void>("set_hud_size", { width, height }),
@@ -68,4 +85,10 @@ export const api = {
   deactivateProLicense: () => invoke<LicenseView>("deactivate_pro_license"),
 
   exportBackupJson: () => invoke<string>("export_backup_json"),
+
+  checkAppUpdate: () => invoke<UpdateCheckInfo>("check_app_update"),
+
+  installAppUpdate: () => invoke<string>("install_app_update"),
+
+  quitAndRestartApp: () => invoke<void>("quit_and_restart_app"),
 };

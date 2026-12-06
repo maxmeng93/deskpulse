@@ -1,4 +1,4 @@
-name: Build & Release DeskPulse (macOS & Windows)
+name: Build & Release DeskPulse (macOS & Windows + Cloudflare R2 OTA)
 
 on:
   push:
@@ -49,14 +49,23 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile || pnpm install
 
-      - name: Build Tauri Desktop Installer
+      - name: Build Signed Tauri Installer & Updater Artifacts
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: v__VERSION__
-          releaseName: "DeskPulse v__VERSION__"
-          releaseBody: "轻刻 DeskPulse macOS (.dmg) & Windows (.exe) 安装包"
-          releaseDraft: true
+          releaseName: "轻刻 DeskPulse v__VERSION__"
+          releaseBody: "轻刻 DeskPulse 跨平台安装包（支持客户端内 R2 高速检查更新与自动升级）"
+          releaseDraft: false
           prerelease: false
+          includeUpdaterJson: true
           args: ${{ matrix.args }}
+
+      - name: Upload Installers & latest.json to Cloudflare R2 (r2.maxmeng.top)
+        if: env.CF_R2_UPLOAD_TOKEN != ''
+        env:
+          CF_R2_UPLOAD_TOKEN: ${{ secrets.CF_R2_UPLOAD_TOKEN }}
+        run: pnpm release:r2

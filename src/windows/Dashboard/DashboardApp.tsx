@@ -22,7 +22,7 @@ const NAV_ITEMS: { key: TabKey; label: string; icon: React.FC<{ className?: stri
   { key: "today", label: "今日概览", icon: Activity },
   { key: "reminders", label: "提醒规则", icon: Bell },
   { key: "workouts", label: "专项运动馆", icon: Dumbbell },
-  { key: "stats", label: "打卡统计", icon: BarChart3 },
+  { key: "stats", label: "锻炼统计", icon: BarChart3 },
   { key: "settings", label: "偏好与授权", icon: Settings },
 ];
 
@@ -47,9 +47,14 @@ export const DashboardApp: React.FC = () => {
     const unlistenChanged = listen("state-changed", () => {
       refreshAll();
     });
+    const unlistenNavUpdater = listen("navigate-to-updater", () => {
+      setTab("settings");
+      refreshAll();
+    });
     return () => {
       unlistenTick.then((fn) => fn());
       unlistenChanged.then((fn) => fn());
+      unlistenNavUpdater.then((fn) => fn());
     };
   }, [refreshAll]);
 
@@ -76,7 +81,7 @@ export const DashboardApp: React.FC = () => {
                 轻刻 DeskPulse
               </div>
               <div className="text-[11px] text-slate-400 mt-1">
-                久坐办公微健康助手
+                久坐健康助手 · v{data.app_version ?? "0.1.0"}
               </div>
             </div>
           </div>
@@ -100,7 +105,12 @@ export const DashboardApp: React.FC = () => {
                       active ? "text-emerald-500" : "text-slate-400"
                     }`}
                   />
-                  {label}
+                  <span className="flex-1 text-left">{label}</span>
+                  {key === "settings" && data.update_info?.update_available && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-sky-500 text-slate-950 text-[9.5px] font-bold">
+                      新版本
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -171,6 +181,7 @@ export const DashboardApp: React.FC = () => {
           {tab === "workouts" && (
             <WorkoutsView
               tasks={data.tasks}
+              settings={data.settings}
               license={data.license}
               onRefresh={refreshAll}
               onGoUpgrade={() => setTab("settings")}
@@ -181,13 +192,17 @@ export const DashboardApp: React.FC = () => {
             <StatsView
               todayStats={data.today_stats}
               history={data.stats_history}
+              dailyWaterGoalMl={data.settings.daily_water_goal_ml}
               license={data.license}
+              onRefresh={refreshAll}
               onGoUpgrade={() => setTab("settings")}
             />
           )}
 
           {tab === "settings" && (
             <SettingsLicenseView
+              appVersion={data.app_version ?? "0.1.0"}
+              updateInfo={data.update_info ?? null}
               settings={data.settings}
               license={data.license}
               onRefresh={refreshAll}
