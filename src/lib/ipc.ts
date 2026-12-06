@@ -74,7 +74,8 @@ export const api = {
   setHudSize: (width: number, height: number) =>
     invoke<void>("set_hud_size", { width, height }),
 
-  openDashboardFromHud: () => invoke<void>("open_dashboard_from_hud"),
+  openDashboardFromHud: (kind?: TaskKind | null) =>
+    invoke<void>("open_dashboard_from_hud", { kind: kind ?? null }),
 
   activateProLicense: (licenseKey: string, email?: string) =>
     invoke<LicenseView>("activate_pro_license", {

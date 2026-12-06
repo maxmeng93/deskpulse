@@ -297,20 +297,6 @@ export const SettingsLicenseView: React.FC<Props> = ({
                 </button>
               </div>
             </form>
-            <div className="sm:col-span-3">
-              <label className="block text-slate-500 mb-1">
-                自定义更新源覆盖地址（选填，留空默认优先走 https://r2.maxmeng.top/deskpulse/latest.json 并以 GitHub 兜底）
-              </label>
-              <input
-                type="url"
-                placeholder="默认已内置 https://r2.maxmeng.top/deskpulse/latest.json"
-                value={settings.update_endpoint_override ?? ""}
-                onChange={(e) =>
-                  patchSettings({ update_endpoint_override: e.target.value })
-                }
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-slate-800 dark:text-slate-200"
-              />
-            </div>
           </div>
         )}
 
@@ -324,20 +310,6 @@ export const SettingsLicenseView: React.FC<Props> = ({
           >
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{feedback.msg}</span>
-            <div className="sm:col-span-3">
-              <label className="block text-slate-500 mb-1">
-                自定义更新源覆盖地址（选填，留空默认优先走 https://r2.maxmeng.top/deskpulse/latest.json 并以 GitHub 兜底）
-              </label>
-              <input
-                type="url"
-                placeholder="默认已内置 https://r2.maxmeng.top/deskpulse/latest.json"
-                value={settings.update_endpoint_override ?? ""}
-                onChange={(e) =>
-                  patchSettings({ update_endpoint_override: e.target.value })
-                }
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-slate-800 dark:text-slate-200"
-              />
-            </div>
           </div>
         )}
       </div>
@@ -785,6 +757,20 @@ export const SettingsLicenseView: React.FC<Props> = ({
                 <option value="live">正式环境 (live.dodopayments.com)</option>
                 <option value="test">测试沙盒 (test.dodopayments.com)</option>
               </select>
+            </div>
+            <div className="sm:col-span-3">
+              <label className="block text-slate-500 mb-1">
+                Dodo 产品 ID（校验激活码归属产品）
+              </label>
+              <input
+                type="text"
+                placeholder="pdt_..."
+                value={settings.dodo_product_id}
+                onChange={(e) =>
+                  patchSettings({ dodo_product_id: e.target.value })
+                }
+                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-slate-800 dark:text-slate-200"
+              />
             </div>
             <div className="sm:col-span-3">
               <label className="block text-slate-500 mb-1">

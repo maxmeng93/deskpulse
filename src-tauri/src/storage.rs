@@ -1,6 +1,7 @@
 use crate::models::{
     default_builtin_tasks, AppSettings, DailyStats, PersistedLicense, ReminderTask, StatsHistory,
 };
+use crate::scheduler::PersistedSchedulerState;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::fs;
@@ -31,6 +32,10 @@ impl StoragePaths {
     pub fn license_file(&self) -> PathBuf {
         self.base_dir.join("license.json")
     }
+
+    pub fn scheduler_state_file(&self) -> PathBuf {
+        self.base_dir.join("scheduler_state.json")
+    }
 }
 
 fn read_json_or<T: DeserializeOwned>(path: &Path, fallback: impl FnOnce() -> T) -> T {
@@ -52,7 +57,26 @@ fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), String>
 
 impl StoragePaths {
     pub fn load_settings(&self) -> AppSettings {
-        read_json_or(&self.settings_file(), AppSettings::default)
+        let mut s: AppSettings = read_json_or(&self.settings_file(), AppSettings::default);
+        let mut migrated = false;
+        if s.dodo_checkout_url.trim().is_empty()
+            || s.dodo_checkout_url == "https://checkout.dodopayments.com/buy/deskpulse-pro"
+        {
+            s.dodo_checkout_url =
+                "https://checkout.dodopayments.com/buy/pdt_0NtU65HRdAl3dm9MdlcK2?quantity=1"
+                    .to_string();
+            migrated = true;
+        }
+        if s.dodo_product_id.trim().is_empty()
+            && s.dodo_checkout_url.contains("pdt_0NtU65HRdAl3dm9MdlcK2")
+        {
+            s.dodo_product_id = "pdt_0NtU65HRdAl3dm9MdlcK2".to_string();
+            migrated = true;
+        }
+        if migrated {
+            let _ = self.save_settings(&s);
+        }
+        s
     }
 
     pub fn save_settings(&self, settings: &AppSettings) -> Result<(), String> {
@@ -124,6 +148,16 @@ impl StoragePaths {
 
     pub fn save_license(&self, lic: &PersistedLicense) -> Result<(), String> {
         write_json_atomic(&self.license_file(), lic)
+    }
+
+    pub fn load_scheduler_state(&self) -> Option<PersistedSchedulerState> {
+        let path = self.scheduler_state_file();
+        let raw = fs::read_to_string(path).ok()?;
+        serde_json::from_str(&raw).ok()
+    }
+
+    pub fn save_scheduler_state(&self, st: &PersistedSchedulerState) -> Result<(), String> {
+        write_json_atomic(&self.scheduler_state_file(), st)
     }
 
     pub fn record_stat_updater(&self, today: &str, update_fn: impl FnOnce(&mut DailyStats)) -> Result<StatsHistory, String> {

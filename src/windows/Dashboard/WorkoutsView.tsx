@@ -24,6 +24,8 @@ interface Props {
   tasks: ReminderTask[];
   settings: AppSettings;
   license: LicenseView;
+  focusKind?: TaskKind | null;
+  focusSeq?: number;
   onRefresh: () => void;
   onGoUpgrade: () => void;
 }
@@ -44,10 +46,14 @@ export const WorkoutsView: React.FC<Props> = ({
   tasks,
   settings,
   license,
+  focusKind,
+  focusSeq,
   onRefresh,
   onGoUpgrade,
 }) => {
-  const [selectedKind, setSelectedKind] = useState<TaskKind>("cervical");
+  const [selectedKind, setSelectedKind] = useState<TaskKind>(
+    focusKind && EXERCISE_GUIDES[focusKind] ? focusKind : "cervical"
+  );
   const [previewPrivacy, setPreviewPrivacy] = useState(false);
   const [viewStyle, setViewStyle] = useState<"compare" | "svg" | "gif">(
     "compare"
@@ -67,6 +73,12 @@ export const WorkoutsView: React.FC<Props> = ({
     guide?.modes.find(
       (m) => m.id === (previewModeOverride ?? boundTask?.selected_mode_id)
     ) ?? guide?.modes[0];
+
+  useEffect(() => {
+    if (focusKind && EXERCISE_GUIDES[focusKind]) {
+      setSelectedKind(focusKind);
+    }
+  }, [focusKind, focusSeq]);
 
   useEffect(() => {
     setPreviewModeOverride(null);

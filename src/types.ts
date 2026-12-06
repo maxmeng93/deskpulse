@@ -164,6 +164,7 @@ export interface BootstrapData {
   license: LicenseView;
   scheduler: SchedulerSnapshot;
   update_info?: UpdateCheckInfo | null;
+  initial_workout_kind?: TaskKind | null;
 }
 
 export type PhaseCue = "contract" | "hold" | "relax" | "focus";

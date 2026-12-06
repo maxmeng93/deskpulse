@@ -1,7 +1,7 @@
 use crate::platform_window::open_or_focus_dashboard;
 use crate::{
-    record_quick_water_from_tray, set_dnd_from_tray, trigger_instant_workout_from_tray,
-    trigger_update_check_from_tray, SHOULD_QUIT,
+    persist_scheduler_on_exit, record_quick_water_from_tray, set_dnd_from_tray,
+    trigger_instant_workout_from_tray, trigger_update_check_from_tray, SHOULD_QUIT,
 };
 use std::sync::atomic::Ordering;
 use tauri::image::Image;
@@ -76,6 +76,7 @@ pub fn setup_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             "dnd_clear" => set_dnd_from_tray(app, None),
             "check_update" => trigger_update_check_from_tray(app),
             "quit_app" => {
+                persist_scheduler_on_exit(app);
                 SHOULD_QUIT.store(true, Ordering::SeqCst);
                 app.exit(0);
             }

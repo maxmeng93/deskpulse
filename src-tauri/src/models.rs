@@ -123,8 +123,10 @@ impl Default for AppSettings {
             animation_style: "svg".to_string(),
             auto_check_updates: true,
             update_endpoint_override: String::new(),
-            dodo_checkout_url: "https://checkout.dodopayments.com/buy/deskpulse-pro".to_string(),
-            dodo_product_id: String::new(),
+            dodo_checkout_url:
+                "https://checkout.dodopayments.com/buy/pdt_0NtU65HRdAl3dm9MdlcK2?quantity=1"
+                    .to_string(),
+            dodo_product_id: "pdt_0NtU65HRdAl3dm9MdlcK2".to_string(),
             dodo_env: "live".to_string(),
         }
     }

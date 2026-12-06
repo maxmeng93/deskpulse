@@ -1,12 +1,20 @@
 use crate::models::{ReminderTask, RuntimeTaskStatus, SchedulerSnapshot, TriggerConfig};
 use chrono::{Datelike, DateTime, Local, NaiveTime, TimeZone, Timelike};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-#[derive(Debug, Clone)]
-struct TaskTimerEntry {
-    next_fire_ts: Option<i64>,
-    snoozed: bool,
-    last_fixed_minute_key: Option<String>,
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TaskTimerEntry {
+    pub next_fire_ts: Option<i64>,
+    pub snoozed: bool,
+    pub last_fixed_minute_key: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PersistedSchedulerState {
+    pub saved_at_ts: i64,
+    pub dnd_until_ts: Option<i64>,
+    pub entries: HashMap<String, TaskTimerEntry>,
 }
 
 pub struct SchedulerEngine {
@@ -18,14 +26,130 @@ pub struct SchedulerEngine {
 
 impl SchedulerEngine {
     pub fn new(now_ts: i64, tasks: &[ReminderTask]) -> Self {
+        Self::from_persisted(now_ts, tasks, None)
+    }
+
+    pub fn from_persisted(
+        now_ts: i64,
+        tasks: &[ReminderTask],
+        persisted: Option<PersistedSchedulerState>,
+    ) -> Self {
         let mut engine = Self {
             entries: HashMap::new(),
             dnd_until_ts: None,
             last_tick_ts: now_ts,
             was_user_idle: false,
         };
+
+        if let Some(p) = persisted {
+            if let Some(until) = p.dnd_until_ts {
+                if until > now_ts {
+                    engine.dnd_until_ts = Some(until);
+                }
+            }
+            let offline_secs = (now_ts - p.saved_at_ts).max(0);
+
+            for task in tasks {
+                if !task.enabled {
+                    continue;
+                }
+                if let Some(saved) = p.entries.get(&task.id) {
+                    let restored_entry = match &task.trigger {
+                        TriggerConfig::FixedTime { times, weekdays } => {
+                            let next_ts = if let Some(f_ts) = saved.next_fire_ts {
+                                if f_ts > now_ts {
+                                    Some(f_ts)
+                                } else if offline_secs <= 180 && (now_ts - f_ts) <= 180 {
+                                    // Crossed fixed time right during a quick app update restart
+                                    Some(now_ts + 8)
+                                } else {
+                                    compute_next_fixed_ts(now_ts, times, weekdays)
+                                }
+                            } else {
+                                compute_next_fixed_ts(now_ts, times, weekdays)
+                            };
+                            TaskTimerEntry {
+                                next_fire_ts: next_ts,
+                                snoozed: false,
+                                last_fixed_minute_key: saved.last_fixed_minute_key.clone(),
+                            }
+                        }
+                        TriggerConfig::Countdown { .. } => {
+                            if let Some(f_ts) = saved.next_fire_ts {
+                                if f_ts > now_ts {
+                                    TaskTimerEntry {
+                                        next_fire_ts: Some(f_ts),
+                                        snoozed: saved.snoozed,
+                                        last_fixed_minute_key: None,
+                                    }
+                                } else if offline_secs <= 300 && (now_ts - f_ts) <= 300 {
+                                    TaskTimerEntry {
+                                        next_fire_ts: Some(now_ts + 8),
+                                        snoozed: saved.snoozed,
+                                        last_fixed_minute_key: None,
+                                    }
+                                } else {
+                                    TaskTimerEntry {
+                                        next_fire_ts: compute_initial_fire_ts(now_ts, &task.trigger),
+                                        snoozed: false,
+                                        last_fixed_minute_key: None,
+                                    }
+                                }
+                            } else {
+                                TaskTimerEntry {
+                                    next_fire_ts: compute_initial_fire_ts(now_ts, &task.trigger),
+                                    snoozed: false,
+                                    last_fixed_minute_key: None,
+                                }
+                            }
+                        }
+                        TriggerConfig::Interval { .. } => {
+                            if let Some(f_ts) = saved.next_fire_ts {
+                                if f_ts > now_ts {
+                                    TaskTimerEntry {
+                                        next_fire_ts: Some(f_ts),
+                                        snoozed: saved.snoozed,
+                                        last_fixed_minute_key: None,
+                                    }
+                                } else if offline_secs <= 180 {
+                                    // Expired right during quick OTA update restart -> fire gently after 8s
+                                    TaskTimerEntry {
+                                        next_fire_ts: Some(now_ts + 8),
+                                        snoozed: saved.snoozed,
+                                        last_fixed_minute_key: None,
+                                    }
+                                } else {
+                                    // Closed for a long time -> start fresh sitting interval without popup storm
+                                    TaskTimerEntry {
+                                        next_fire_ts: compute_initial_fire_ts(now_ts, &task.trigger),
+                                        snoozed: false,
+                                        last_fixed_minute_key: None,
+                                    }
+                                }
+                            } else {
+                                TaskTimerEntry {
+                                    next_fire_ts: compute_initial_fire_ts(now_ts, &task.trigger),
+                                    snoozed: false,
+                                    last_fixed_minute_key: None,
+                                }
+                            }
+                        }
+                    };
+                    engine.entries.insert(task.id.clone(), restored_entry);
+                }
+            }
+        }
+
         engine.sync_tasks(now_ts, tasks);
         engine
+    }
+
+    pub fn export_state(&self, now_ts: i64) -> PersistedSchedulerState {
+        PersistedSchedulerState {
+            saved_at_ts: now_ts,
+            dnd_until_ts: self.dnd_until_ts,
+            entries: self.entries.clone(),
+        }
     }
 
     pub fn sync_tasks(&mut self, now_ts: i64, tasks: &[ReminderTask]) {
@@ -445,5 +569,38 @@ mod tests {
         let wake_ts = t0 + 7200;
         let fired = sched.tick(wake_ts, &tasks, 0, 300, true, false);
         assert!(fired.is_none());
+    }
+
+    #[test]
+    fn persisted_state_preserves_remaining_timer_and_dnd_across_ota_restart() {
+        let t0 = 1_765_000_000;
+        let tasks = vec![sample_interval_task(60)];
+        let mut sched = SchedulerEngine::new(t0, &tasks);
+        sched.set_dnd_minutes(t0 + 3000, Some(30));
+
+        // 55 minutes in (5 minutes = 300s left on 60m task), app saves state and restarts 4s later
+        let save_ts = t0 + 3300;
+        let saved = sched.export_state(save_ts);
+
+        let restart_ts = save_ts + 4;
+        let restored = SchedulerEngine::from_persisted(restart_ts, &tasks, Some(saved));
+        let snap = restored.snapshot(restart_ts, &tasks, 0);
+        assert_eq!(snap.nearest_seconds, Some(296));
+        assert!(snap.dnd_remaining_secs.unwrap() > 1400);
+    }
+
+    #[test]
+    fn persisted_state_avoids_popup_storm_after_overnight_shutdown() {
+        let t0 = 1_765_000_000;
+        let tasks = vec![sample_interval_task(20)];
+        let sched = SchedulerEngine::new(t0, &tasks);
+        let saved = sched.export_state(t0 + 600);
+
+        // Next morning (+10 hours): resets cleanly to full 20m instead of firing immediately
+        let morning_ts = t0 + 36_600;
+        let mut restored = SchedulerEngine::from_persisted(morning_ts, &tasks, Some(saved));
+        assert!(restored.tick(morning_ts, &tasks, 0, 300, true, false).is_none());
+        let snap = restored.snapshot(morning_ts, &tasks, 0);
+        assert_eq!(snap.nearest_seconds, Some(1200));
     }
 }

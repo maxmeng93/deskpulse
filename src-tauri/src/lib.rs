@@ -40,6 +40,7 @@ pub struct AppSharedState {
     pub scheduler: SchedulerEngine,
     pub active_popup: Option<ActivePopupPayload>,
     pub latest_update_info: Option<UpdateCheckInfo>,
+    pub pending_workout_kind: Option<TaskKind>,
 }
 
 pub type SharedState = Arc<Mutex<AppSharedState>>;
@@ -62,6 +63,7 @@ pub struct BootstrapData {
     pub license: LicenseView,
     pub scheduler: SchedulerSnapshot,
     pub update_info: Option<UpdateCheckInfo>,
+    pub initial_workout_kind: Option<TaskKind>,
 }
 
 #[tauri::command]
@@ -69,7 +71,7 @@ fn get_bootstrap_data(
     app: AppHandle,
     state: State<'_, SharedState>,
 ) -> Result<BootstrapData, String> {
-    let guard = state.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.lock().map_err(|e| e.to_string())?;
     let today = today_key();
     let today_stats = guard.stats.get(&today).cloned().unwrap_or(DailyStats {
         date: today,
@@ -78,6 +80,7 @@ fn get_bootstrap_data(
     let now_ts = Local::now().timestamp();
     let idle = get_system_idle_secs();
     let snap = guard.scheduler.snapshot(now_ts, &guard.tasks, idle);
+    let initial_workout_kind = guard.pending_workout_kind.take();
     Ok(BootstrapData {
         app_version: app.package_info().version.to_string(),
         settings: guard.settings.clone(),
@@ -87,6 +90,7 @@ fn get_bootstrap_data(
         license: to_license_view(&guard.license),
         scheduler: snap,
         update_info: guard.latest_update_info.clone(),
+        initial_workout_kind,
     })
 }
 
@@ -155,6 +159,9 @@ fn save_task(
     let tasks_clone = guard.tasks.clone();
     guard.storage.save_tasks(&tasks_clone)?;
     guard.scheduler.reschedule_task(now_ts, &task);
+    let _ = guard
+        .storage
+        .save_scheduler_state(&guard.scheduler.export_state(now_ts));
     let _ = app.emit("state-changed", ());
     Ok(tasks_clone)
 }
@@ -174,6 +181,9 @@ fn delete_task(
     let tasks_clone = guard.tasks.clone();
     guard.storage.save_tasks(&tasks_clone)?;
     guard.scheduler.sync_tasks(now_ts, &tasks_clone);
+    let _ = guard
+        .storage
+        .save_scheduler_state(&guard.scheduler.export_state(now_ts));
     let _ = app.emit("state-changed", ());
     Ok(tasks_clone)
 }
@@ -187,6 +197,9 @@ fn set_dnd_minutes(
     let mut guard = state.lock().map_err(|e| e.to_string())?;
     let now_ts = Local::now().timestamp();
     guard.scheduler.set_dnd_minutes(now_ts, minutes);
+    let _ = guard
+        .storage
+        .save_scheduler_state(&guard.scheduler.export_state(now_ts));
     let snap = guard
         .scheduler
         .snapshot(now_ts, &guard.tasks, get_system_idle_secs());
@@ -379,6 +392,9 @@ fn complete_popup_action(
             }
         }
         guard.active_popup = None;
+        let _ = guard
+            .storage
+            .save_scheduler_state(&guard.scheduler.export_state(now_ts));
     }
 
     hide_hud_popup(&app);
@@ -475,8 +491,24 @@ fn set_hud_size(app: AppHandle, width: f64, height: f64) {
 }
 
 #[tauri::command]
-fn open_dashboard_from_hud(app: AppHandle) {
+fn open_dashboard_from_hud(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    kind: Option<TaskKind>,
+) {
+    if let Ok(mut guard) = state.lock() {
+        guard.pending_workout_kind = kind.clone();
+        guard.active_popup = None;
+    }
+    hide_hud_popup(&app);
     open_or_focus_dashboard(&app);
+    if let Some(k) = kind {
+        let app_clone = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+            let _ = app_clone.emit("navigate-to-workout", k);
+        });
+    }
 }
 
 #[tauri::command]
@@ -585,7 +617,13 @@ async fn install_app_update(
 }
 
 #[tauri::command]
-fn quit_and_restart_app(app: AppHandle) {
+fn quit_and_restart_app(app: AppHandle, state: State<'_, SharedState>) {
+    if let Ok(guard) = state.lock() {
+        let now_ts = Local::now().timestamp();
+        let _ = guard
+            .storage
+            .save_scheduler_state(&guard.scheduler.export_state(now_ts));
+    }
     // Release the menu-bar exit lock first so Tauri allows clean daemon shutdown before restarting
     SHOULD_QUIT.store(true, Ordering::SeqCst);
     app.restart();
@@ -646,11 +684,24 @@ pub fn record_quick_water_from_tray(app: &AppHandle, ml: u32) {
 pub fn set_dnd_from_tray(app: &AppHandle, minutes: Option<u32>) {
     if let Some(state) = app.try_state::<SharedState>() {
         if let Ok(mut guard) = state.lock() {
-            guard
-                .scheduler
-                .set_dnd_minutes(Local::now().timestamp(), minutes);
+            let now_ts = Local::now().timestamp();
+            guard.scheduler.set_dnd_minutes(now_ts, minutes);
+            let _ = guard
+                .storage
+                .save_scheduler_state(&guard.scheduler.export_state(now_ts));
         }
         let _ = app.emit("state-changed", ());
+    }
+}
+
+pub fn persist_scheduler_on_exit(app: &AppHandle) {
+    if let Some(state) = app.try_state::<SharedState>() {
+        if let Ok(guard) = state.lock() {
+            let now_ts = Local::now().timestamp();
+            let _ = guard
+                .storage
+                .save_scheduler_state(&guard.scheduler.export_state(now_ts));
+        }
     }
 }
 
@@ -736,8 +787,10 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
         }
 
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(1));
+        let mut checkpoint_ticks: u32 = 0;
         loop {
             interval.tick().await;
+            checkpoint_ticks = checkpoint_ticks.wrapping_add(1);
 
             let now_ts = Local::now().timestamp();
             let idle_secs = get_system_idle_secs();
@@ -783,7 +836,16 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                         };
                         guard.active_popup = Some(payload.clone());
                         fired_payload = Some((payload, use_overlay));
+                        let _ = guard
+                            .storage
+                            .save_scheduler_state(&guard.scheduler.export_state(now_ts));
                     }
+                }
+
+                if checkpoint_ticks % 30 == 0 {
+                    let _ = guard
+                        .storage
+                        .save_scheduler_state(&guard.scheduler.export_state(now_ts));
                 }
 
                 let snap = guard.scheduler.snapshot(now_ts, &guard.tasks, idle_secs);
@@ -855,7 +917,10 @@ pub fn run() {
             let tasks = storage.load_tasks();
             let stats = storage.load_stats();
             let license = storage.load_license(&get_device_name());
-            let scheduler = SchedulerEngine::new(Local::now().timestamp(), &tasks);
+            let now_ts = Local::now().timestamp();
+            let persisted_sched = storage.load_scheduler_state();
+            let scheduler = SchedulerEngine::from_persisted(now_ts, &tasks, persisted_sched);
+            let _ = storage.save_scheduler_state(&scheduler.export_state(now_ts));
 
             let shared: SharedState = Arc::new(Mutex::new(AppSharedState {
                 storage,
@@ -866,6 +931,7 @@ pub fn run() {
                 scheduler,
                 active_popup: None,
                 latest_update_info: None,
+                pending_workout_kind: None,
             }));
 
             app.manage(shared.clone());

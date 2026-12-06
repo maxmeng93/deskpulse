@@ -18,6 +18,7 @@ pub fn open_or_focus_dashboard(app: &AppHandle) {
         let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();
+        activate_macos_app_and_window(&win);
         return;
     }
 
@@ -36,8 +37,38 @@ pub fn open_or_focus_dashboard(app: &AppHandle) {
         attach_main_close_destroy_hook(app.clone(), &win);
         let _ = win.show();
         let _ = win.set_focus();
+        activate_macos_app_and_window(&win);
     }
 }
+
+#[cfg(target_os = "macos")]
+fn activate_macos_app_and_window(win: &WebviewWindow) {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject, Bool};
+
+    unsafe {
+        if let Some(cls) = AnyClass::get(c"NSApplication") {
+            let ns_app: *mut AnyObject = msg_send![cls, sharedApplication];
+            if !ns_app.is_null() {
+                let _: () = msg_send![ns_app, activateIgnoringOtherApps: Bool::YES];
+            }
+        }
+        if let Ok(ns_win_ptr) = win.ns_window() {
+            let ns_win = ns_win_ptr as *mut AnyObject;
+            if !ns_win.is_null() {
+                // NSWindowCollectionBehaviorMoveToActiveSpace = 1 << 1
+                let move_to_active_space: usize = 1 << 1;
+                let _: () = msg_send![ns_win, setCollectionBehavior: move_to_active_space];
+                let null_sender: *const AnyObject = std::ptr::null();
+                let _: () = msg_send![ns_win, makeKeyAndOrderFront: null_sender];
+                let _: () = msg_send![ns_win, orderFrontRegardless];
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn activate_macos_app_and_window(_win: &WebviewWindow) {}
 
 /// Attaches destroy-on-close behavior to the main window so background memory stays tiny.
 pub fn attach_main_close_destroy_hook(app: AppHandle, win: &WebviewWindow) {

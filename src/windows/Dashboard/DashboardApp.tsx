@@ -8,7 +8,7 @@ import {
   Dumbbell,
   Settings,
 } from "lucide-react";
-import { BootstrapData, SchedulerSnapshot } from "../../types";
+import { BootstrapData, SchedulerSnapshot, TaskKind } from "../../types";
 import { api } from "../../lib/ipc";
 import { TodayView } from "./TodayView";
 import { RemindersView } from "./RemindersView";
@@ -29,11 +29,20 @@ const NAV_ITEMS: { key: TabKey; label: string; icon: React.FC<{ className?: stri
 export const DashboardApp: React.FC = () => {
   const [tab, setTab] = useState<TabKey>("today");
   const [data, setData] = useState<BootstrapData | null>(null);
+  const [focusWorkoutKind, setFocusWorkoutKind] = useState<TaskKind | null>(
+    null
+  );
+  const [focusWorkoutSeq, setFocusWorkoutSeq] = useState(0);
 
   const refreshAll = useCallback(async () => {
     try {
       const boot = await api.getBootstrapData();
       setData(boot);
+      if (boot.initial_workout_kind) {
+        setTab("workouts");
+        setFocusWorkoutKind(boot.initial_workout_kind);
+        setFocusWorkoutSeq((s) => s + 1);
+      }
     } catch (err) {
       console.error("Failed to load bootstrap data:", err);
     }
@@ -51,10 +60,21 @@ export const DashboardApp: React.FC = () => {
       setTab("settings");
       refreshAll();
     });
+    const unlistenNavWorkout = listen<TaskKind>(
+      "navigate-to-workout",
+      (ev) => {
+        if (ev.payload) {
+          setTab("workouts");
+          setFocusWorkoutKind(ev.payload);
+          setFocusWorkoutSeq((s) => s + 1);
+        }
+      }
+    );
     return () => {
       unlistenTick.then((fn) => fn());
       unlistenChanged.then((fn) => fn());
       unlistenNavUpdater.then((fn) => fn());
+      unlistenNavWorkout.then((fn) => fn());
     };
   }, [refreshAll]);
 
@@ -183,6 +203,8 @@ export const DashboardApp: React.FC = () => {
               tasks={data.tasks}
               settings={data.settings}
               license={data.license}
+              focusKind={focusWorkoutKind}
+              focusSeq={focusWorkoutSeq}
               onRefresh={refreshAll}
               onGoUpgrade={() => setTab("settings")}
             />
