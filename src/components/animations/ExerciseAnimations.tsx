@@ -8,6 +8,12 @@ import {
   UpperBackSvg,
   WristMotionSvg,
 } from "./ExtendedExerciseAnimations";
+import {
+  AnklePumpSvg,
+  ChairSquatSvg,
+  HipFlexorSvg,
+  ThoracicRotationSvg,
+} from "./SedentarySnackAnimations";
 
 export interface AnimProps {
   kind: TaskKind;
@@ -116,7 +122,54 @@ export const ExerciseVisual: React.FC<AnimProps> = ({
         />
       );
     case "eye_rest":
-      return <EyeRestMotionSvg cue={cue} progress={phaseProgress} />;
+      return (
+        <EyeRestMotionSvg
+          cue={cue}
+          progress={phaseProgress}
+          modeId={modeId}
+          phaseIndex={phaseIndex}
+          en={en}
+        />
+      );
+    case "chair_squat":
+      return (
+        <ChairSquatSvg
+          cue={cue}
+          progress={phaseProgress}
+          modeId={modeId}
+          en={en}
+        />
+      );
+    case "hip_flexor":
+      return (
+        <HipFlexorSvg
+          cue={cue}
+          progress={phaseProgress}
+          modeId={modeId}
+          phaseIndex={phaseIndex}
+          en={en}
+        />
+      );
+    case "thoracic_rotation":
+      return (
+        <ThoracicRotationSvg
+          cue={cue}
+          progress={phaseProgress}
+          modeId={modeId}
+          phaseIndex={phaseIndex}
+          en={en}
+        />
+      );
+    case "ankle_pump":
+      return (
+        <AnklePumpSvg
+          cue={cue}
+          progress={phaseProgress}
+          modeId={modeId}
+          phaseIndex={phaseIndex}
+          en={en}
+        />
+      );
     case "standing":
       return (
         <StandingLumbarSvg
@@ -1099,8 +1152,157 @@ export const KegelMotionSvg: React.FC<{ cue: PhaseCue; progress: number; en?: bo
 export const EyeRestMotionSvg: React.FC<{
   cue: PhaseCue;
   progress: number;
-}> = ({ cue, progress }) => {
+  modeId?: string | null;
+  phaseIndex?: number;
+  en?: boolean;
+}> = ({ cue, progress, modeId, phaseIndex = 0, en = false }) => {
   const uid = useId().replace(/:/g, "");
+
+  // Mode 3: Near-Far Accommodation Switching & Warm Palm Cover (远近变焦与搓掌温敷)
+  if (modeId === "eye-focus-palm") {
+    // Final Phase (phaseIndex === 6 or cue === "relax"): Warm Palming over Closed Eye Sockets
+    if (cue === "relax" || phaseIndex >= 6) {
+      const warmth = 0.6 + 0.4 * Math.sin(progress * Math.PI * 2);
+      return (
+        <div className="relative flex items-center justify-center w-64 h-44 mx-auto select-none">
+          <svg viewBox="0 0 280 184" className="w-full h-full">
+            <defs>
+              <radialGradient id={`palmGlow-${uid}`} cx="50%" cy="52%" r="50%">
+                <stop offset="0%" stopColor="#C27D2B" stopOpacity={0.18 + warmth * 0.14} />
+                <stop offset="100%" stopColor="#1E5B49" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            <rect x="8" y="6" width="264" height="172" rx="18" fill={`url(#palmGlow-${uid})`} />
+
+            {/* Pair of Closed Relaxed Eyes */}
+            {[102, 178].map((cx) => (
+              <path
+                key={cx}
+                d={`M ${cx - 22} 84 Q ${cx} 96 ${cx + 22} 84`}
+                fill="none"
+                stroke="#1E5B49"
+                strokeWidth="3.2"
+                strokeLinecap="round"
+              />
+            ))}
+
+            {/* Cupped Warm Palms Resting Lightly Over Orbital Bones (No Eyeball Pressure) */}
+            <path
+              d="M 64 144 C 66 96, 82 54, 118 52 C 132 52, 136 74, 132 144"
+              fill="rgba(82,91,86,0.16)"
+              stroke="#525B56"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+            />
+            <path
+              d="M 216 144 C 214 96, 198 54, 162 52 C 148 52, 144 74, 148 144"
+              fill="rgba(82,91,86,0.16)"
+              stroke="#525B56"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+            />
+
+            {/* Gentle Thermal Soothing Waves */}
+            {[102, 178].map((cx) => (
+              <circle
+                key={`w-${cx}`}
+                cx={cx}
+                cy="86"
+                r={18 + warmth * 8}
+                fill="none"
+                stroke="#C27D2B"
+                strokeOpacity={0.35 + warmth * 0.25}
+                strokeWidth="1.6"
+                strokeDasharray="3 3"
+              />
+            ))}
+          </svg>
+        </div>
+      );
+    }
+
+    // Near (30cm, cue === "contract") <-> Far (6m+, cue === "focus") Optical Accommodation
+    const isNear = cue === "contract";
+    const shift = easeOutCubic(Math.min(1, progress * 2.2));
+    const nearRatio = isNear ? shift : 1 - shift;
+    const targetX = 236 - nearRatio * 102; // 134 (30cm near) <-> 236 (6m+ far)
+    const lensRx = 5.2 + nearRatio * 3.6; // lens thickens on near focus, flattens on far relax!
+
+    return (
+      <div className="relative flex items-center justify-center w-64 h-44 mx-auto select-none">
+        <svg viewBox="0 0 280 184" className="w-full h-full">
+          <defs>
+            <radialGradient id={`accBg-${uid}`} cx="50%" cy="50%" r="52%">
+              <stop offset="0%" stopColor="#1E5B49" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#1E5B49" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect x="8" y="6" width="264" height="172" rx="18" fill={`url(#accBg-${uid})`} />
+
+          {/* Optical Eye Profile + Dynamic Crystalline Lens on Left */}
+          <path
+            d="M 74 64 A 30 30 0 1 0 74 120"
+            fill="rgba(255,255,255,0.85)"
+            stroke="#525B56"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+          <ellipse
+            cx="72"
+            cy="92"
+            rx={lensRx}
+            ry="18"
+            fill={isNear ? "#2B6486" : "#1E5B49"}
+            fillOpacity="0.32"
+            stroke={isNear ? "#2B6486" : "#1E5B49"}
+            strokeWidth="2.2"
+          />
+
+          {/* Dynamic Focal Rays Converging on Active Target */}
+          <path
+            d={`M 74 76 L ${targetX.toFixed(1)} 92 L 74 108`}
+            fill="none"
+            stroke={isNear ? "#2B6486" : "#1E5B49"}
+            strokeWidth="1.8"
+            strokeDasharray="4 3"
+          />
+
+          {/* Near Target (30cm Pin) & Far Target (6m+ Horizon Marker) */}
+          <g opacity={isNear ? 1 : 0.35}>
+            <line x1="134" y1="76" x2="134" y2="112" stroke="#2B6486" strokeWidth="2.4" strokeLinecap="round" />
+            <circle cx="134" cy="92" r="5" fill="#2B6486" />
+            <text x="134" y="128" textAnchor="middle" className="fill-[#2B6486] text-[9.5px] font-mono font-semibold">
+              30cm
+            </text>
+          </g>
+
+          <g opacity={!isNear ? 1 : 0.35}>
+            <circle cx="236" cy="92" r="11" fill="none" stroke="#1E5B49" strokeWidth="2" />
+            <circle cx="236" cy="92" r="3.5" fill="#1E5B49" />
+            <text x="236" y="128" textAnchor="middle" className="fill-[#1E5B49] text-[9.5px] font-mono font-semibold">
+              6m+
+            </text>
+          </g>
+
+          <text
+            x="156"
+            y="36"
+            textAnchor="middle"
+            fill={isNear ? "#2B6486" : "#1E5B49"}
+            className="text-[10px] font-semibold"
+          >
+            {isNear
+              ? en
+                ? "Near Focus · 30cm"
+                : "近点定焦 · 30cm"
+              : en
+                ? "Far Relax · 6m+"
+                : "远景释放 · 6m+"}
+          </text>
+        </svg>
+      </div>
+    );
+  }
 
   // Mode 1: Distant Window Landscape ("focus")
   if (cue === "focus") {

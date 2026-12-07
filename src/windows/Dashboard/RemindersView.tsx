@@ -105,12 +105,20 @@ export const RemindersView: React.FC<Props> = ({
     const existing = tasks.find((x) => x.id === preset.presetId);
     try {
       if (existing) {
-        await api.saveTask({ ...existing, enabled: !existing.enabled });
+        await api.saveTask({
+          ...existing,
+          kind: preset.kind ?? existing.kind,
+          selected_mode_id:
+            preset.selectedModeId !== undefined
+              ? preset.selectedModeId
+              : existing.selected_mode_id,
+          enabled: !existing.enabled,
+        });
       } else {
         await api.saveTask({
           id: preset.presetId,
           builtin: false,
-          kind: "custom",
+          kind: preset.kind ?? "custom",
           title: preset.title,
           subtitle: preset.subtitle,
           icon: preset.iconKey,
@@ -118,7 +126,7 @@ export const RemindersView: React.FC<Props> = ({
           trigger: structuredClone(preset.trigger),
           popup_intensity: "hud",
           sound: preset.sound,
-          selected_mode_id: null,
+          selected_mode_id: preset.selectedModeId ?? null,
           custom_workout: null,
           water_ml_step: null,
         });

@@ -9,6 +9,10 @@ export type TaskKind =
   | "calf_raise"
   | "breathing"
   | "micro_check"
+  | "chair_squat"
+  | "hip_flexor"
+  | "thoracic_rotation"
+  | "ankle_pump"
   | "custom";
 
 export type TriggerConfig =
@@ -109,6 +113,10 @@ export interface DailyStats {
   calf_raise_count: number;
   breathing_count: number;
   micro_check_count: number;
+  chair_squat_count?: number;
+  hip_flexor_count?: number;
+  thoracic_rotation_count?: number;
+  ankle_pump_count?: number;
   custom_count: number;
   active_seconds_trained: number;
   hourly_counts?: number[];
@@ -208,6 +216,8 @@ export interface OfficePresetSpec {
   presetId: string;
   badge: string;
   iconKey: "sit_stand" | "post_lunch" | "posture_align" | "walk_break";
+  kind?: TaskKind;
+  selectedModeId?: string | null;
   title: string;
   subtitle: string;
   scheduleSummary: string;

@@ -865,6 +865,46 @@ const BUILTIN_TASK_COPY: Record<
       subtitle: "Full blink squeeze and unclench jaw & shoulders",
     },
   },
+  "builtin-chair-squat": {
+    "zh-CN": {
+      title: "餐后椅式起坐",
+      subtitle: "激活臀腿大肌群代谢糖原，平抑餐后困倦",
+    },
+    en: {
+      title: "Chair Sit-to-Stand",
+      subtitle: "Engage quads and glutes to clear post-meal glucose",
+    },
+  },
+  "builtin-hip-flexor": {
+    "zh-CN": {
+      title: "髂腰肌松解",
+      subtitle: "伸展缩短髋前侧，解除骨盆前倾腰椎拉力",
+    },
+    en: {
+      title: "Hip Flexor Release",
+      subtitle: "Lengthen shortened anterior hips to unload the lumbar spine",
+    },
+  },
+  "builtin-thoracic-rotation": {
+    "zh-CN": {
+      title: "胸椎旋转开胸",
+      subtitle: "固定骨盆向侧后旋转胸廓，减少颈腰代偿",
+    },
+    en: {
+      title: "Thoracic Rotation",
+      subtitle: "Rotate upper spine with pelvis anchored to restore mobility",
+    },
+  },
+  "builtin-ankle-pump": {
+    "zh-CN": {
+      title: "桌下踝泵滑动",
+      subtitle: "勾绷踝泵与坐骨神经滑动，预防下肢淤胀麻木",
+    },
+    en: {
+      title: "Ankle Pump & Glide",
+      subtitle: "Under-desk ankle pumps and sciatic glides for leg flow",
+    },
+  },
   "preset-sit-stand-desk": {
     "zh-CN": {
       title: "升降桌交替",
@@ -877,12 +917,12 @@ const BUILTIN_TASK_COPY: Record<
   },
   "preset-post-lunch-glucose": {
     "zh-CN": {
-      title: "餐后微活动",
-      subtitle: "起身缓步走动或桌下提踵 3 分钟，平抑餐后困倦",
+      title: "餐后控糖起坐",
+      subtitle: "餐后 10 次椅式起坐，激活臀腿平抑血糖困倦",
     },
     en: {
-      title: "Post-Meal Walk",
-      subtitle: "3m light walk or seated calf raises after lunch",
+      title: "Post-Meal Sit-to-Stand",
+      subtitle: "10 controlled chair squats after lunch to curb afternoon fog",
     },
   },
   "preset-posture-legs": {
@@ -955,9 +995,13 @@ export function getModuleShortName(kind: TaskKind, locale: AppLocale): string {
     cervical: "颈椎复位",
     kegel: "凯格尔",
     calf_raise: "比目鱼肌提踵",
+    chair_squat: "椅式起坐",
     wrist: "腕指舒缓",
     upper_back: "肩背展开",
+    thoracic_rotation: "胸椎旋转",
     standing: "腰椎减压",
+    hip_flexor: "髂腰肌松解",
+    ankle_pump: "桌下踝泵",
     breathing: "生理叹息",
     eye_rest: "20-20-20 护眼",
     micro_check: "润眼松颌",
@@ -968,9 +1012,13 @@ export function getModuleShortName(kind: TaskKind, locale: AppLocale): string {
     cervical: "Cervical Reset",
     kegel: "Pelvic Floor",
     calf_raise: "Soleus Raise",
+    chair_squat: "Sit-to-Stand",
     wrist: "Wrist Glide",
     upper_back: "Thoracic Open",
+    thoracic_rotation: "Thoracic Twist",
     standing: "Lumbar Relief",
+    hip_flexor: "Hip Flexor",
+    ankle_pump: "Ankle Pump",
     breathing: "Physiological Sigh",
     eye_rest: "20-20-20 Gaze",
     micro_check: "Blink & Jaw",

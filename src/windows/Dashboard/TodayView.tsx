@@ -351,8 +351,12 @@ export const TodayView: React.FC<Props> = ({
             <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
               <span className="text-[24px] font-semibold tracking-[-0.02em]">
                 {todayStats.calf_raise_count +
+                  (todayStats.ankle_pump_count ?? 0) +
+                  (todayStats.chair_squat_count ?? 0) +
                   todayStats.standing_count +
+                  (todayStats.hip_flexor_count ?? 0) +
                   (todayStats.upper_back_count ?? 0) +
+                  (todayStats.thoracic_rotation_count ?? 0) +
                   (todayStats.breathing_count ?? 0)}
               </span>
               <span className="text-[11.5px] text-[var(--dp-ink-muted)]">

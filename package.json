@@ -1,7 +1,7 @@
 {
   "name": "deskpulse",
   "private": true,
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "轻刻 DeskPulse — 久坐健康提醒与引导式微运动桌面助手",
   "type": "module",
   "scripts": {

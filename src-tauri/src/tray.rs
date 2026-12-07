@@ -56,6 +56,20 @@ fn build_tray_menu(app: &AppHandle, lang: &str) -> Result<Menu<Wry>, Box<dyn std
         true,
         None::<&str>,
     )?;
+    let item_ankle = MenuItem::with_id(
+        app,
+        "quick_ankle",
+        if en { "Ankle Pump & Glide" } else { "桌下踝泵滑动" },
+        true,
+        None::<&str>,
+    )?;
+    let item_squat = MenuItem::with_id(
+        app,
+        "quick_squat",
+        if en { "Chair Sit-to-Stand" } else { "餐后椅式起坐" },
+        true,
+        None::<&str>,
+    )?;
     let item_breath = MenuItem::with_id(
         app,
         "quick_breath",
@@ -111,6 +125,8 @@ fn build_tray_menu(app: &AppHandle, lang: &str) -> Result<Menu<Wry>, Box<dyn std
             &item_cervical,
             &item_kegel,
             &item_calf,
+            &item_ankle,
+            &item_squat,
             &item_breath,
             &sep2,
             &item_dnd_30,
@@ -160,6 +176,8 @@ pub fn setup_tray(app: &AppHandle, lang: &str) -> Result<(), Box<dyn std::error:
             "quick_cervical" => trigger_instant_workout_from_tray(app, "builtin-cervical"),
             "quick_kegel" => trigger_instant_workout_from_tray(app, "builtin-kegel"),
             "quick_calf" => trigger_instant_workout_from_tray(app, "builtin-calf-raise"),
+            "quick_ankle" => trigger_instant_workout_from_tray(app, "builtin-ankle-pump"),
+            "quick_squat" => trigger_instant_workout_from_tray(app, "builtin-chair-squat"),
             "quick_breath" => trigger_instant_workout_from_tray(app, "builtin-breathing"),
             "dnd_30" => set_dnd_from_tray(app, Some(30)),
             "dnd_60" => set_dnd_from_tray(app, Some(60)),

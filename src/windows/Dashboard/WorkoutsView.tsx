@@ -28,11 +28,15 @@ interface Props {
 
 const STUDIO_MODULES: { kind: TaskKind; taskId: string }[] = [
   { kind: "cervical", taskId: "builtin-cervical" },
-  { kind: "kegel", taskId: "builtin-kegel" },
-  { kind: "calf_raise", taskId: "builtin-calf-raise" },
-  { kind: "wrist", taskId: "builtin-wrist" },
   { kind: "upper_back", taskId: "builtin-upper-back" },
+  { kind: "thoracic_rotation", taskId: "builtin-thoracic-rotation" },
+  { kind: "wrist", taskId: "builtin-wrist" },
   { kind: "standing", taskId: "builtin-standing" },
+  { kind: "hip_flexor", taskId: "builtin-hip-flexor" },
+  { kind: "chair_squat", taskId: "builtin-chair-squat" },
+  { kind: "calf_raise", taskId: "builtin-calf-raise" },
+  { kind: "ankle_pump", taskId: "builtin-ankle-pump" },
+  { kind: "kegel", taskId: "builtin-kegel" },
   { kind: "breathing", taskId: "builtin-breathing" },
   { kind: "eye_rest", taskId: "builtin-eye-rest" },
   { kind: "micro_check", taskId: "builtin-micro-check" },

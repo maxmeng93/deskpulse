@@ -179,3 +179,110 @@ impl StoragePaths {
         Ok(history)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{TaskKind, TriggerConfig};
+
+    #[test]
+    fn load_tasks_merges_new_sedentary_builtins_before_custom_rules() {
+        let dir = std::env::temp_dir().join(format!(
+            "deskpulse-storage-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let storage = StoragePaths::new(dir.clone());
+
+        let legacy_tasks = vec![
+            ReminderTask {
+                id: "builtin-eye-rest".to_string(),
+                builtin: true,
+                kind: TaskKind::EyeRest,
+                title: "20-20-20 远眺护眼".to_string(),
+                subtitle: "远眺".to_string(),
+                icon: "eye".to_string(),
+                enabled: false,
+                trigger: TriggerConfig::Interval {
+                    every_minutes: 25,
+                    reset_on_idle: true,
+                },
+                popup_intensity: "hud".to_string(),
+                sound: "drop".to_string(),
+                selected_mode_id: Some("eye-standard".to_string()),
+                custom_workout: None,
+                water_ml_step: None,
+            },
+            ReminderTask {
+                id: "custom-user-1".to_string(),
+                builtin: false,
+                kind: TaskKind::Custom,
+                title: "站立喝茶".to_string(),
+                subtitle: "休息".to_string(),
+                icon: "bell".to_string(),
+                enabled: true,
+                trigger: TriggerConfig::Interval {
+                    every_minutes: 60,
+                    reset_on_idle: true,
+                },
+                popup_intensity: "hud".to_string(),
+                sound: "drop".to_string(),
+                selected_mode_id: None,
+                custom_workout: None,
+                water_ml_step: None,
+            },
+        ];
+        storage.save_tasks(&legacy_tasks).unwrap();
+
+        let merged = storage.load_tasks();
+        assert!(merged.iter().any(|t| t.id == "builtin-chair-squat"));
+        assert!(merged.iter().any(|t| t.id == "builtin-hip-flexor"));
+        assert!(merged.iter().any(|t| t.id == "builtin-thoracic-rotation"));
+        assert!(merged.iter().any(|t| t.id == "builtin-ankle-pump"));
+
+        // Preserves user customization on existing built-in
+        let eye = merged.iter().find(|t| t.id == "builtin-eye-rest").unwrap();
+        assert!(!eye.enabled);
+
+        // Keeps custom task at the end after all built-ins
+        assert_eq!(merged.last().unwrap().id, "custom-user-1");
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn legacy_stats_json_deserializes_and_tracks_new_workout_counts() {
+        let dir = std::env::temp_dir().join(format!(
+            "deskpulse-stats-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let storage = StoragePaths::new(dir.clone());
+
+        let legacy_json = r#"{
+          "2026-12-07": {
+            "date": "2026-12-07",
+            "water_ml": 600,
+            "completed_total": 3,
+            "cervical_count": 2
+          }
+        }"#;
+        fs::write(storage.stats_file(), legacy_json).unwrap();
+
+        let updated = storage
+            .record_stat_updater("2026-12-07", |st| {
+                st.completed_total += 2;
+                st.chair_squat_count += 1;
+                st.ankle_pump_count += 1;
+            })
+            .unwrap();
+
+        let day = updated.get("2026-12-07").unwrap();
+        assert_eq!(day.water_ml, 600);
+        assert_eq!(day.cervical_count, 2);
+        assert_eq!(day.chair_squat_count, 1);
+        assert_eq!(day.ankle_pump_count, 1);
+        assert_eq!(day.hip_flexor_count, 0);
+        assert_eq!(day.thoracic_rotation_count, 0);
+
+        let _ = fs::remove_dir_all(dir);
+    }
+}

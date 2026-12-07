@@ -485,6 +485,10 @@ fn complete_popup_action(
                         TaskKind::CalfRaise => st.calf_raise_count += 1,
                         TaskKind::Breathing => st.breathing_count += 1,
                         TaskKind::MicroCheck => st.micro_check_count += 1,
+                        TaskKind::ChairSquat => st.chair_squat_count += 1,
+                        TaskKind::HipFlexor => st.hip_flexor_count += 1,
+                        TaskKind::ThoracicRotation => st.thoracic_rotation_count += 1,
+                        TaskKind::AnklePump => st.ankle_pump_count += 1,
                         TaskKind::Custom => st.custom_count += 1,
                     }
                     append_stat_log_and_hour(
@@ -580,6 +584,10 @@ fn log_manual_workout(
             TaskKind::CalfRaise => st.calf_raise_count += 1,
             TaskKind::Breathing => st.breathing_count += 1,
             TaskKind::MicroCheck => st.micro_check_count += 1,
+            TaskKind::ChairSquat => st.chair_squat_count += 1,
+            TaskKind::HipFlexor => st.hip_flexor_count += 1,
+            TaskKind::ThoracicRotation => st.thoracic_rotation_count += 1,
+            TaskKind::AnklePump => st.ankle_pump_count += 1,
             TaskKind::Custom => st.custom_count += 1,
         }
         append_stat_log_and_hour(

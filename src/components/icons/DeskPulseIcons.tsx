@@ -244,6 +244,67 @@ export const ModuleIcon: React.FC<{
           <path d="m8.5 12 2.5 2.5 4.5-5" />
         </BaseSvg>
       );
+    case "chair_squat":
+      return (
+        <BaseSvg size={size} className={className}>
+          <path
+            d="M4 14h6.5v2.5H4z"
+            fill="currentColor"
+            fillOpacity="0.15"
+            stroke="none"
+          />
+          <path d="M4 7v9.5h6.5M4 16.5V21m6.5-4.5V21" />
+          <circle cx="15" cy="4.5" r="1.9" />
+          <path d="M15 8v5l-2.5 3.5V21m2.5-8 2.8 3.5V21M19.5 11V5.5m-2 2 2-2 2 2" />
+        </BaseSvg>
+      );
+    case "hip_flexor":
+      return (
+        <BaseSvg size={size} className={className}>
+          <circle
+            cx="12.5"
+            cy="12"
+            r="3.6"
+            fill="currentColor"
+            fillOpacity="0.16"
+            stroke="none"
+          />
+          <circle cx="13" cy="4.5" r="2" />
+          <path d="M13 8v4.5L17.5 15v5.5M13 12.5 7.5 17 5 20.5" />
+          <path d="M9.5 10.5a4.2 4.2 0 0 0 4.5 4.5" />
+        </BaseSvg>
+      );
+    case "thoracic_rotation":
+      return (
+        <BaseSvg size={size} className={className}>
+          <ellipse
+            cx="12"
+            cy="12.5"
+            rx="7.5"
+            ry="3.4"
+            fill="currentColor"
+            fillOpacity="0.13"
+            stroke="none"
+          />
+          <circle cx="12" cy="4.5" r="2" />
+          <path d="M12 7.5v13" />
+          <path d="M19.5 12.2c0 1.9-3.4 3.5-7.5 3.5S4.5 14.1 4.5 12.2c0-1.4 1.8-2.6 4.4-3.2" />
+          <path d="m17 14.8 2.6-2.3-.7 3.3" />
+        </BaseSvg>
+      );
+    case "ankle_pump":
+      return (
+        <BaseSvg size={size} className={className}>
+          <path
+            d="M8.5 15.5 17 13l1.5 3.2-9.5 2.8z"
+            fill="currentColor"
+            fillOpacity="0.15"
+            stroke="none"
+          />
+          <path d="M8.5 4v12.5a2 2 0 0 0 2.4 1.9l7.6-2.2" />
+          <path d="M16.5 7.5c2 1.8 2.8 4.4 2.4 7.2m-2.4-7.2-.4 2.7m.4-2.7 2.6.8" />
+        </BaseSvg>
+      );
     default:
       return (
         <BaseSvg size={size} className={className}>

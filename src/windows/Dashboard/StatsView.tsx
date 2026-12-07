@@ -42,9 +42,13 @@ function countBodyWorkouts(st?: DailyStats): number {
     (st.cervical_count ?? 0) +
     (st.kegel_count ?? 0) +
     (st.calf_raise_count ?? 0) +
+    (st.chair_squat_count ?? 0) +
     (st.wrist_count ?? 0) +
     (st.upper_back_count ?? 0) +
+    (st.thoracic_rotation_count ?? 0) +
     (st.standing_count ?? 0) +
+    (st.hip_flexor_count ?? 0) +
+    (st.ankle_pump_count ?? 0) +
     (st.breathing_count ?? 0) +
     (st.eye_rest_count ?? 0) +
     (st.micro_check_count ?? 0)
@@ -110,6 +114,30 @@ const WORKOUT_CATALOG: {
     taskId: "builtin-micro-check",
     defaultSecs: 18,
     getter: (s) => s.micro_check_count ?? 0,
+  },
+  {
+    kind: "chair_squat",
+    taskId: "builtin-chair-squat",
+    defaultSecs: 50,
+    getter: (s) => s.chair_squat_count ?? 0,
+  },
+  {
+    kind: "hip_flexor",
+    taskId: "builtin-hip-flexor",
+    defaultSecs: 44,
+    getter: (s) => s.hip_flexor_count ?? 0,
+  },
+  {
+    kind: "thoracic_rotation",
+    taskId: "builtin-thoracic-rotation",
+    defaultSecs: 60,
+    getter: (s) => s.thoracic_rotation_count ?? 0,
+  },
+  {
+    kind: "ankle_pump",
+    taskId: "builtin-ankle-pump",
+    defaultSecs: 60,
+    getter: (s) => s.ankle_pump_count ?? 0,
   },
 ];
 
@@ -318,11 +346,17 @@ export const StatsView: React.FC<Props> = ({
       (catCounts.get("eye_rest") ?? 0) + (catCounts.get("micro_check") ?? 0);
     const neckWristRaw =
       (catCounts.get("cervical") ?? 0) + (catCounts.get("wrist") ?? 0);
-    const upperBackRaw = catCounts.get("upper_back") ?? 0;
-    const lumbarRaw = catCounts.get("standing") ?? 0;
+    const upperBackRaw =
+      (catCounts.get("upper_back") ?? 0) +
+      (catCounts.get("thoracic_rotation") ?? 0);
+    const lumbarRaw =
+      (catCounts.get("standing") ?? 0) + (catCounts.get("hip_flexor") ?? 0);
     const pelvicRaw = catCounts.get("kegel") ?? 0;
     const lowerBreathRaw =
-      (catCounts.get("calf_raise") ?? 0) + (catCounts.get("breathing") ?? 0);
+      (catCounts.get("calf_raise") ?? 0) +
+      (catCounts.get("ankle_pump") ?? 0) +
+      (catCounts.get("chair_squat") ?? 0) +
+      (catCounts.get("breathing") ?? 0);
 
     const radarAxes = [
       {
@@ -455,6 +489,10 @@ export const StatsView: React.FC<Props> = ({
             "Sigh",
             "EyeRest",
             "BlinkJaw",
+            "ChairSquat",
+            "HipFlexor",
+            "ThoracicTwist",
+            "AnklePump",
             "Custom",
           ]
         : [
@@ -471,6 +509,10 @@ export const StatsView: React.FC<Props> = ({
             "呼吸",
             "护眼",
             "润眼松颌",
+            "椅式起坐",
+            "髂腰肌",
+            "胸椎旋转",
+            "桌下踝泵",
             "自定义",
           ];
     const rows = Object.keys(mergedHistory)
@@ -491,6 +533,10 @@ export const StatsView: React.FC<Props> = ({
           s.breathing_count ?? 0,
           s.eye_rest_count ?? 0,
           s.micro_check_count ?? 0,
+          s.chair_squat_count ?? 0,
+          s.hip_flexor_count ?? 0,
+          s.thoracic_rotation_count ?? 0,
+          s.ankle_pump_count ?? 0,
           s.custom_count ?? 0,
         ].join(",");
       });

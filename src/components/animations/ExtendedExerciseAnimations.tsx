@@ -24,6 +24,108 @@ export const CervicalMotionSvg: React.FC<{
   const uid = useId().replace(/:/g, "");
   const wave = Math.sin(progress * Math.PI);
 
+  // Mode D: Suboccipital Skull-Base Release (枕下肌群静压松解)
+  if (modeId === "cervical-suboccipital") {
+    const press =
+      cue === "contract"
+        ? easeOutCubic(progress)
+        : cue === "hold"
+          ? 0.88 + 0.12 * Math.sin(progress * Math.PI * 2)
+          : 1 - smoothStep(progress);
+    const nodDeg = -press * 4.5; // slight gentle chin nod into thumb cradle
+
+    return (
+      <div className="relative flex items-center justify-center w-64 h-44 mx-auto select-none">
+        <svg viewBox="0 0 280 184" className="w-full h-full">
+          <defs>
+            <radialGradient id={`subBg-${uid}`} cx="48%" cy="46%" r="48%">
+              <stop offset="0%" stopColor="#1E5B49" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#1E5B49" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect x="8" y="6" width="264" height="172" rx="18" fill={`url(#subBg-${uid})`} />
+
+          {/* Upper Torso & Relaxed Neck */}
+          <path
+            d="M 112 164 C 112 132, 122 116, 138 116 C 154 116, 164 132, 164 164 Z"
+            fill="#78827C"
+          />
+          <line
+            x1="138"
+            y1="118"
+            x2="136"
+            y2="72"
+            stroke="#87918B"
+            strokeWidth="10"
+            strokeLinecap="round"
+          />
+
+          {/* Glowing Suboccipital Triangle Zone at Skull Base (C0-C1-C2) */}
+          <polygon
+            points="120,62 135,66 130,82"
+            fill="#1E5B49"
+            fillOpacity={0.3 + press * 0.52}
+          />
+          {press > 0.3 && (
+            <circle
+              cx="127"
+              cy="69"
+              r={8 + press * 6}
+              fill="none"
+              stroke="#1E5B49"
+              strokeWidth="1.6"
+              opacity={0.35 + press * 0.45}
+            />
+          )}
+
+          {/* Side-Profile Head gently resting back into thumbs */}
+          <g
+            style={{
+              transform: `rotate(${nodDeg.toFixed(2)}deg)`,
+              transformOrigin: "136px 70px",
+            }}
+          >
+            <path
+              d="M 116 50
+                 C 116 30, 148 26, 156 40
+                 C 159 46, 164 51, 163 55
+                 C 161 58, 159 60, 158 66
+                 C 156 72, 144 73, 134 70
+                 C 122 68, 116 60, 116 50 Z"
+              fill="#525B56"
+            />
+          </g>
+
+          {/* Interlaced Hands + Thumb Pad gently cradling occipital ridge */}
+          <path
+            d={`M 134 122 L ${96 + press * 4} 96 L ${112 + press * 2} 54`}
+            fill="none"
+            stroke="#3E4642"
+            strokeWidth="7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {/* Thumb pad pressing upward-anteriorly into occipital hollow */}
+          <path
+            d={`M ${112 + press * 2} 66 L ${123 + press * 2} 67`}
+            stroke="#2B6486"
+            strokeWidth="5.5"
+            strokeLinecap="round"
+          />
+
+          <text
+            x="198"
+            y="68"
+            textAnchor="middle"
+            className="fill-[#1E5B49] text-[9.5px] font-semibold"
+          >
+            {en ? "Skull Base" : "颅底松解"}
+          </text>
+        </svg>
+      </div>
+    );
+  }
+
   // Mode B: Hand-Head Isometric Resistance (手掌顶头四向等长抗阻)
   if (modeId === "cervical-isometric") {
     const pulse = 0.65 + 0.35 * Math.sin(progress * Math.PI * 3);
@@ -309,7 +411,7 @@ export const CervicalMotionSvg: React.FC<{
               x={dir < 0 ? 18 : -18}
               y="13"
               textAnchor="middle"
-              className="fill-sky-300 text-[9.5px] font-medium"
+              className="fill-[#2B6486] text-[9.5px] font-medium"
             >
               {en ? "Drop" : "沉肩"}
             </text>
@@ -428,6 +530,148 @@ export const WristMotionSvg: React.FC<{
 }> = ({ cue, progress, modeId, phaseIndex = 0 }) => {
   const uid = useId().replace(/:/g, "");
   const wave = Math.sin(progress * Math.PI);
+
+  // Mode C: Ulnar Nerve (Cubital Tunnel) Glide & De Quervain Thumb Mobility
+  if (modeId === "wrist-ulnar-thumb") {
+    // Phase 2: Thumb C-Abduction <-> Pinky-Base Opposition
+    if (phaseIndex >= 2) {
+      const cOpen = 0.5 + 0.5 * Math.cos(progress * Math.PI * 6); // 3 smooth cycles
+      // cOpen = 1 -> wide C abduction (-58°); cOpen = 0 -> gentle touch to pinky base (+36°)
+      const thumbDeg = 36 - cOpen * 94;
+      const thumbRad = ((thumbDeg - 90) * Math.PI) / 180;
+      const tbx = 114;
+      const tby = 104;
+      const ttx = tbx + Math.cos(thumbRad) * 32;
+      const tty = tby + Math.sin(thumbRad) * 32;
+
+      return (
+        <div className="relative flex items-center justify-center w-64 h-44 mx-auto select-none">
+          <svg viewBox="0 0 280 184" className="w-full h-full">
+            <defs>
+              <radialGradient id={`thBg-${uid}`} cx="50%" cy="54%" r="48%">
+                <stop offset="0%" stopColor="#1E5B49" stopOpacity="0.2" />
+                <stop offset="100%" stopColor="#1E5B49" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            <rect x="8" y="6" width="264" height="172" rx="18" fill={`url(#thBg-${uid})`} />
+
+            {/* Forearm & Palm */}
+            <rect x="122" y="124" width="32" height="42" rx="10" fill="#87918B" />
+            <rect x="114" y="76" width="48" height="50" rx="16" fill="#525B56" />
+
+            {/* 4 Upright Relaxed Fingers (Index -> Pinky) */}
+            {[0, 1, 2, 3].map((i) => {
+              const fx = 122 + i * 11;
+              const flen = [34, 38, 35, 28][i];
+              return (
+                <line
+                  key={i}
+                  x1={fx}
+                  y1="78"
+                  x2={fx}
+                  y2={78 - flen}
+                  stroke="#525B56"
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                />
+              );
+            })}
+
+            {/* Glowing Radial Thumb Tendon Sheath (De Quervain relief zone) */}
+            <path
+              d="M 122 136 Q 114 118 114 104"
+              fill="none"
+              stroke="#1E5B49"
+              strokeWidth="4.8"
+              strokeLinecap="round"
+            />
+
+            {/* Articulated Thumb sweeping from Wide "C" to Pinky Base */}
+            <line
+              x1={tbx}
+              y1={tby}
+              x2={ttx}
+              y2={tty}
+              stroke="#3E4642"
+              strokeWidth="8.5"
+              strokeLinecap="round"
+            />
+            <circle cx={ttx} cy={tty} r="3.2" fill="#1E5B49" />
+
+            {/* Wide C-Arc Guide */}
+            <path
+              d="M 86 86 A 34 34 0 0 1 154 98"
+              fill="none"
+              stroke="#2B6486"
+              strokeOpacity="0.38"
+              strokeWidth="1.6"
+              strokeDasharray="3 3"
+            />
+          </svg>
+        </div>
+      );
+    }
+
+    // Phases 0 & 1: Left / Right Ulnar Nerve (Cubital Tunnel) Glide
+    const isRight = phaseIndex === 1;
+    const dir = isRight ? 1 : -1;
+    const glide = 0.5 - 0.5 * Math.cos(progress * Math.PI * 4); // smooth rhythmic glide
+    const shX = 140 + dir * 28;
+    const shY = 114;
+    const elbowX = 140 + dir * (54 + glide * 14);
+    const elbowY = 122 - glide * 34;
+    const handX = 140 + dir * (48 - glide * 20);
+    const handY = 78 - glide * 22;
+
+    return (
+      <div className="relative flex items-center justify-center w-64 h-44 mx-auto select-none">
+        <svg viewBox="0 0 280 184" className="w-full h-full">
+          <defs>
+            <radialGradient id={`ulBg-${uid}`} cx="50%" cy="52%" r="50%">
+              <stop offset="0%" stopColor="#1E5B49" stopOpacity="0.2" />
+              <stop offset="100%" stopColor="#1E5B49" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect x="8" y="6" width="264" height="172" rx="18" fill={`url(#ulBg-${uid})`} />
+
+          {/* Head, Neck & Relaxed Torso */}
+          <circle cx="140" cy="54" r="16" fill="#525B56" />
+          <rect x="133" y="68" width="14" height="24" rx="7" fill="#6A746E" />
+          <path
+            d="M 96 164 C 100 124, 116 108, 140 108 C 164 108, 180 124, 184 164 Z"
+            fill="#9BA49E"
+          />
+
+          {/* Flexing Arm gliding palm toward ear */}
+          <path
+            d={`M ${shX} ${shY} L ${elbowX.toFixed(1)} ${elbowY.toFixed(1)} L ${handX.toFixed(1)} ${handY.toFixed(1)}`}
+            fill="none"
+            stroke="#525B56"
+            strokeWidth="9.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          {/* Glowing Ulnar Nerve Path through Cubital Tunnel (Medial Elbow -> Pinky) */}
+          <path
+            d={`M ${shX} ${shY + 2} L ${elbowX.toFixed(1)} ${(elbowY + 2).toFixed(1)} L ${handX.toFixed(1)} ${handY.toFixed(1)}`}
+            fill="none"
+            stroke="#1E5B49"
+            strokeWidth="2.8"
+            strokeDasharray="4 3"
+            strokeLinecap="round"
+          />
+          <circle
+            cx={elbowX}
+            cy={elbowY}
+            r={5 + glide * 3}
+            fill="#1E5B49"
+            fillOpacity="0.42"
+          />
+        </svg>
+      </div>
+    );
+  }
 
   // Tendon Glide 5-finger Open <-> Fist (cue === "focus" or phaseIndex === 2)
   if (cue === "focus" && modeId !== "wrist-nerve") {
@@ -1053,6 +1297,84 @@ export const BreathingSighSvg: React.FC<{
   phaseIndex?: number;
 }> = ({ cue, progress, modeId, phaseIndex = 0 }) => {
   const uid = useId().replace(/:/g, "");
+
+  // Mode C: Diaphragmatic Belly Breathing Reset (沉肩静止 + 膈肌下沉腹式呼吸)
+  if (modeId === "breath-diaphragm") {
+    const bellyExpand =
+      cue === "contract"
+        ? easeOutCubic(progress)
+        : cue === "hold"
+          ? 1
+          : 1 - smoothStep(progress);
+
+    const diaphragmDrop = bellyExpand * 14;
+    const bellyOut = bellyExpand * 16;
+
+    return (
+      <div className="relative flex items-center justify-center w-64 h-44 mx-auto select-none">
+        <svg viewBox="0 0 280 184" className="w-full h-full">
+          <defs>
+            <radialGradient id={`diaBg-${uid}`} cx="50%" cy="56%" r="48%">
+              <stop offset="0%" stopColor="#1E5B49" stopOpacity="0.2" />
+              <stop offset="100%" stopColor="#1E5B49" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect x="8" y="6" width="264" height="172" rx="18" fill={`url(#diaBg-${uid})`} />
+
+          {/* Side-Profile Head & Upright Spine (Shoulders Completely Still!) */}
+          <circle cx="122" cy="34" r="11" fill="#525B56" />
+          <line x1="120" y1="44" x2="120" y2="58" stroke="#6A746E" strokeWidth="7" strokeLinecap="round" />
+
+          {/* Torso Back & Quiet Upper Chest */}
+          <path
+            d={`M 110 58
+                L 108 156
+                L 150 156
+                Q ${(154 + bellyOut).toFixed(1)} 126 146 96
+                Q 145 72 132 58 Z`}
+            fill="#87918B"
+          />
+
+          {/* Glowing Expanding Abdominal Core */}
+          <path
+            d={`M 122 98
+                Q 136 ${(102 + diaphragmDrop).toFixed(1)} 146 98
+                Q ${(156 + bellyOut).toFixed(1)} 126 148 152
+                L 122 152 Z`}
+            fill="#1E5B49"
+            fillOpacity={0.22 + bellyExpand * 0.36}
+          />
+
+          {/* Dome-Shaped Diaphragm Muscle Descending on Inhale & Rising on Exhale */}
+          <path
+            d={`M 114 98 Q 132 ${(82 + diaphragmDrop).toFixed(1)} 148 98`}
+            fill="none"
+            stroke="#1E5B49"
+            strokeWidth="3.8"
+            strokeLinecap="round"
+          />
+
+          {/* Quiet Upper Chest Anchor Indicator */}
+          <circle cx="136" cy="74" r="3.2" fill="#2B6486" />
+          <line x1="144" y1="74" x2="168" y2="74" stroke="#2B6486" strokeWidth="1.4" strokeDasharray="2 2" />
+
+          {/* Belly Expansion / Retraction Arrow */}
+          <path
+            d={
+              bellyExpand > 0.45
+                ? `M 162 124 L ${(178 + bellyOut * 0.4).toFixed(1)} 124 M ${(173 + bellyOut * 0.4).toFixed(1)} 119 L ${(178 + bellyOut * 0.4).toFixed(1)} 124 L ${(173 + bellyOut * 0.4).toFixed(1)} 129`
+                : "M 182 124 L 164 124 M 169 119 L 164 124 L 169 129"
+            }
+            fill="none"
+            stroke="#1E5B49"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+    );
+  }
 
   // Mode B: 4-4-4-4 Box Breathing Square Pearl Track
   if (modeId === "breath-box") {
