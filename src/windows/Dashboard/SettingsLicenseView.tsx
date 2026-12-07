@@ -361,29 +361,6 @@ export const SettingsLicenseView: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Default Motion Engine */}
-          <div className="py-3 flex items-center justify-between gap-4">
-            <span className="font-medium">{t.settings.animStyleLabel}</span>
-            <div className="dp-segmented">
-              <button
-                type="button"
-                data-active={(settings.animation_style ?? "svg") === "svg"}
-                onClick={() => patchSettings({ animation_style: "svg" })}
-                className="dp-segmented-item"
-              >
-                {t.settings.animSvgOption}
-              </button>
-              <button
-                type="button"
-                data-active={settings.animation_style === "gif"}
-                onClick={() => patchSettings({ animation_style: "gif" })}
-                className="dp-segmented-item"
-              >
-                {t.settings.animGifOption}
-              </button>
-            </div>
-          </div>
-
           {/* Autostart */}
           <div className="py-3 flex items-center justify-between">
             <span className="font-medium">{t.settings.autostartLabel}</span>

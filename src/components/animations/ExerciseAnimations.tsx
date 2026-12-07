@@ -18,62 +18,8 @@ export interface AnimProps {
   modeId?: string | null;
   phaseIndex?: number;
   compact?: boolean;
-  renderStyle?: "svg" | "gif" | "compare";
   locale?: AppLocale;
 }
-
-export function resolveExerciseGifSrc(
-  kind: TaskKind,
-  privacyMode = false
-): string {
-  if (privacyMode) return "/exercise-gifs/privacy_orb.gif";
-  switch (kind) {
-    case "cervical":
-      return "/exercise-gifs/cervical.gif";
-    case "kegel":
-      return "/exercise-gifs/kegel.gif";
-    case "calf_raise":
-      return "/exercise-gifs/calf_raise.gif";
-    case "wrist":
-      return "/exercise-gifs/wrist.gif";
-    case "upper_back":
-      return "/exercise-gifs/upper_back.gif";
-    case "standing":
-      return "/exercise-gifs/standing.gif";
-    case "breathing":
-      return "/exercise-gifs/breathing.gif";
-    case "eye_rest":
-      return "/exercise-gifs/eye_rest.gif";
-    case "micro_check":
-      return "/exercise-gifs/micro_check.gif";
-    case "hydration":
-      return "/exercise-gifs/hydration.gif";
-    default:
-      return "/exercise-gifs/privacy_orb.gif";
-  }
-}
-
-export const ExerciseGifVisual: React.FC<{
-  kind: TaskKind;
-  privacyMode?: boolean;
-  compact?: boolean;
-}> = ({ kind, privacyMode = false, compact = false }) => {
-  const src = resolveExerciseGifSrc(kind, privacyMode);
-  return (
-    <div
-      className={`relative flex items-center justify-center mx-auto select-none overflow-hidden rounded-xl bg-[#EAEAE4] border border-[var(--dp-border)] ${
-        compact ? "w-16 h-16 shrink-0 rounded-xl" : "w-64 h-44"
-      }`}
-    >
-      <img
-        src={src}
-        alt={privacyMode ? "cadence" : kind}
-        className="w-full h-full object-cover"
-        draggable={false}
-      />
-    </div>
-  );
-};
 
 /** Smooth cubic ease-in-out for natural human movement instead of robotic linear motion */
 function smoothStep(t: number): number {
@@ -123,123 +69,85 @@ export const ExerciseVisual: React.FC<AnimProps> = ({
   modeId = null,
   phaseIndex = 0,
   compact = false,
-  renderStyle = "svg",
   locale = "zh-CN",
 }) => {
   const en = locale === "en";
-  const renderSvgOnly = () => {
-    if (privacyMode) {
+  if (privacyMode) {
+    return <PrivacyOrbSvg cue={cue} progress={phaseProgress} />;
+  }
+
+  switch (kind) {
+    case "kegel":
+      return <KegelMotionSvg cue={cue} progress={phaseProgress} en={en} />;
+    case "calf_raise":
+      return (
+        <CalfRaiseMotionSvg
+          cue={cue}
+          progress={phaseProgress}
+          standing={modeId === "calf-standing"}
+          en={en}
+        />
+      );
+    case "cervical":
+      return (
+        <CervicalMotionSvg
+          cue={cue}
+          progress={phaseProgress}
+          modeId={modeId}
+          phaseIndex={phaseIndex}
+          en={en}
+        />
+      );
+    case "wrist":
+      return (
+        <WristMotionSvg
+          cue={cue}
+          progress={phaseProgress}
+          modeId={modeId}
+          phaseIndex={phaseIndex}
+        />
+      );
+    case "upper_back":
+      return (
+        <UpperBackSvg
+          cue={cue}
+          progress={phaseProgress}
+          modeId={modeId}
+        />
+      );
+    case "eye_rest":
+      return <EyeRestMotionSvg cue={cue} progress={phaseProgress} />;
+    case "standing":
+      return (
+        <StandingLumbarSvg
+          cue={cue}
+          progress={phaseProgress}
+          modeId={modeId}
+          phaseIndex={phaseIndex}
+        />
+      );
+    case "breathing":
+      return (
+        <BreathingSighSvg
+          cue={cue}
+          progress={phaseProgress}
+          modeId={modeId}
+          phaseIndex={phaseIndex}
+        />
+      );
+    case "micro_check":
+      return (
+        <MicroCheckSvg
+          cue={cue}
+          progress={phaseProgress}
+          phaseIndex={phaseIndex}
+        />
+      );
+    case "hydration":
+      return <HydrationCupSvg ratio={waterRatio} compact={compact} />;
+    default:
       return <PrivacyOrbSvg cue={cue} progress={phaseProgress} />;
-    }
-
-    switch (kind) {
-      case "kegel":
-        return <KegelMotionSvg cue={cue} progress={phaseProgress} en={en} />;
-      case "calf_raise":
-        return (
-          <CalfRaiseMotionSvg
-            cue={cue}
-            progress={phaseProgress}
-            standing={modeId === "calf-standing"}
-            en={en}
-          />
-        );
-      case "cervical":
-        return (
-          <CervicalMotionSvg
-            cue={cue}
-            progress={phaseProgress}
-            modeId={modeId}
-            phaseIndex={phaseIndex}
-            en={en}
-          />
-        );
-      case "wrist":
-        return (
-          <WristMotionSvg
-            cue={cue}
-            progress={phaseProgress}
-            modeId={modeId}
-            phaseIndex={phaseIndex}
-          />
-        );
-      case "upper_back":
-        return (
-          <UpperBackSvg
-            cue={cue}
-            progress={phaseProgress}
-            modeId={modeId}
-          />
-        );
-      case "eye_rest":
-        return <EyeRestMotionSvg cue={cue} progress={phaseProgress} />;
-      case "standing":
-        return (
-          <StandingLumbarSvg
-            cue={cue}
-            progress={phaseProgress}
-            modeId={modeId}
-            phaseIndex={phaseIndex}
-          />
-        );
-      case "breathing":
-        return (
-          <BreathingSighSvg
-            cue={cue}
-            progress={phaseProgress}
-            modeId={modeId}
-            phaseIndex={phaseIndex}
-          />
-        );
-      case "micro_check":
-        return (
-          <MicroCheckSvg
-            cue={cue}
-            progress={phaseProgress}
-            phaseIndex={phaseIndex}
-          />
-        );
-      case "hydration":
-        return <HydrationCupSvg ratio={waterRatio} compact={compact} />;
-      default:
-        return <PrivacyOrbSvg cue={cue} progress={phaseProgress} />;
-    }
-  };
-
-  if (renderStyle === "gif") {
-    return (
-      <ExerciseGifVisual
-        kind={kind}
-        privacyMode={privacyMode}
-        compact={compact}
-      />
-    );
   }
-
-  if (renderStyle === "compare") {
-    return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center justify-items-center w-full">
-        <div className="w-full rounded-[10px] bg-white/80 border border-[var(--dp-border)] p-2 flex flex-col items-center">
-          <span className="text-[10.5px] font-medium text-[var(--dp-accent)] mb-1">
-            {en ? "Vector SVG" : "矢量 SVG"}
-          </span>
-          {renderSvgOnly()}
-        </div>
-        <div className="w-full rounded-[10px] bg-white/80 border border-[var(--dp-border)] p-2 flex flex-col items-center">
-          <span className="text-[10.5px] font-medium text-[var(--dp-ink-secondary)] mb-1">
-            {en ? "3D Loop" : "3D 动图"}
-          </span>
-          <ExerciseGifVisual
-            kind={kind}
-            privacyMode={privacyMode}
-            compact={compact}
-          />
-        </div>
-      </div>
-    );
-  }
-
-  return renderSvgOnly();
 };
 
 /* ============================================================================

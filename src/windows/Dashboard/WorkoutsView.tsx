@@ -41,7 +41,7 @@ const STUDIO_MODULES: { kind: TaskKind; taskId: string }[] = [
 export const WorkoutsView: React.FC<Props> = ({
   locale,
   tasks,
-  settings,
+  settings: _settings,
   license,
   focusKind,
   focusSeq,
@@ -55,9 +55,6 @@ export const WorkoutsView: React.FC<Props> = ({
     focusKind && guides[focusKind] ? focusKind : "cervical"
   );
   const [previewPrivacy, setPreviewPrivacy] = useState(false);
-  const [viewStyle, setViewStyle] = useState<"compare" | "svg" | "gif">(
-    "compare"
-  );
   const [previewModeOverride, setPreviewModeOverride] = useState<string | null>(
     null
   );
@@ -157,22 +154,6 @@ export const WorkoutsView: React.FC<Props> = ({
         <h1 className="text-[22px] font-semibold tracking-[-0.02em]">
           {t.nav.workouts}
         </h1>
-        <button
-          onClick={async () => {
-            const nextDefault =
-              (settings.animation_style ?? "svg") === "svg" ? "gif" : "svg";
-            await api.updateSettings({
-              ...settings,
-              animation_style: nextDefault,
-            });
-            onRefresh();
-          }}
-          className="dp-btn-secondary px-3 py-1.5 text-[11.5px] font-mono"
-        >
-          {t.workouts.defaultRender(
-            (settings.animation_style ?? "svg").toUpperCase()
-          )}
-        </button>
       </header>
 
       {/* Module Selector Strip (Zero Emojis — Custom SVGs) */}
@@ -197,37 +178,13 @@ export const WorkoutsView: React.FC<Props> = ({
       </div>
 
       {/* Stage + Form Guide */}
-      <div
-        className={`grid grid-cols-1 ${
-          viewStyle === "compare" ? "" : "lg:grid-cols-5"
-        } gap-4`}
-      >
-        {/* Motion Stage (Light Warm Stone) */}
-        <div
-          className={`${
-            viewStyle === "compare" ? "" : "lg:col-span-2"
-          } dp-card p-5 flex flex-col justify-between`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="dp-segmented">
-              {(
-                [
-                  ["compare", t.workouts.compareView],
-                  ["svg", t.workouts.vectorSvg],
-                  ["gif", t.workouts.gif3d],
-                ] as const
-              ).map(([mode, lbl]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  data-active={viewStyle === mode}
-                  onClick={() => setViewStyle(mode)}
-                  className="dp-segmented-item !px-2.5 !py-1 !text-[11.5px]"
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+        {/* Motion Stage (Light Warm Stone · Vector SVG) */}
+        <div className="lg:col-span-2 dp-card p-5 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-[var(--dp-ink-secondary)]">
+              {t.workouts.vectorSvg}
+            </span>
 
             <button
               onClick={() => setPreviewPrivacy((p) => !p)}
@@ -257,7 +214,6 @@ export const WorkoutsView: React.FC<Props> = ({
               privacyMode={previewPrivacy}
               modeId={activePreviewMode?.id}
               phaseIndex={demoPhaseIdx}
-              renderStyle={viewStyle}
               locale={locale}
             />
           </div>
@@ -302,11 +258,7 @@ export const WorkoutsView: React.FC<Props> = ({
         </div>
 
         {/* Form Cues Card */}
-        <div
-          className={`${
-            viewStyle === "compare" ? "" : "lg:col-span-3"
-          } dp-card p-5 space-y-4`}
-        >
+        <div className="lg:col-span-3 dp-card p-5 space-y-4">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2.5">
               <span className="dp-icon-well !w-8 !h-8">

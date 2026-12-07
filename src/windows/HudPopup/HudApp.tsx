@@ -41,7 +41,6 @@ export const HudApp: React.FC = () => {
     "system"
   );
   const [localPrivacy, setLocalPrivacy] = useState(false);
-  const [localAnimStyle, setLocalAnimStyle] = useState<"svg" | "gif">("svg");
   const [muted, setMuted] = useState(false);
   const [modeId, setModeId] = useState<string | null>(null);
 
@@ -66,7 +65,6 @@ export const HudApp: React.FC = () => {
     if (!data) return;
     setPayload(data);
     setLocalPrivacy(data.privacy_mode);
-    setLocalAnimStyle(data.animation_style === "gif" ? "gif" : "svg");
     setModeId(data.task.selected_mode_id ?? null);
     setShowGuide(false);
     setIsPlaying(false);
@@ -342,21 +340,6 @@ export const HudApp: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-1">
-            {(guide || task.kind === "hydration") && (
-              <button
-                onClick={() =>
-                  setLocalAnimStyle((s) => (s === "svg" ? "gif" : "svg"))
-                }
-                className="px-2 py-0.5 rounded-[5px] text-[10.5px] font-mono transition cursor-pointer"
-                style={{
-                  backgroundColor: "var(--dp-hud-subtle)",
-                  color: "var(--dp-hud-muted)",
-                }}
-              >
-                {localAnimStyle.toUpperCase()}
-              </button>
-            )}
-
             {guide && (
               <button
                 onClick={handleTogglePrivacy}
@@ -448,7 +431,6 @@ export const HudApp: React.FC = () => {
                   privacyMode={localPrivacy}
                   modeId={activeMode?.id}
                   phaseIndex={guideDemoIdx}
-                  renderStyle={localAnimStyle}
                   locale={locale}
                   compact
                 />
@@ -823,7 +805,6 @@ export const HudApp: React.FC = () => {
                     privacyMode={localPrivacy}
                     modeId={activeMode?.id}
                     phaseIndex={phaseIndex}
-                    renderStyle={localAnimStyle}
                     locale={locale}
                   />
                 </div>
