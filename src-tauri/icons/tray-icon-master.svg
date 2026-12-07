@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44" role="img" aria-labelledby="tray-title tray-desc">
+  <title id="tray-title">DeskPulse template mark</title>
+  <desc id="tray-desc">Monochrome broken concentric rings with a center horizon wave, for a 22 point menu bar.</desc>
+  <g fill="none" stroke="#000000" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 29.5 9.01 A 15 15 0 1 0 29.5 34.99"/>
+    <path d="M 26.5 14.206 A 9 9 0 1 0 26.5 29.794"/>
+    <path d="M 20 23 H 22 C 23.5 23 23.5 19 25 19 S 26.5 23 28 23 H 37"/>
+  </g>
+</svg>

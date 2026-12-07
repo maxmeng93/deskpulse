@@ -1,5 +1,5 @@
 import React, { useId } from "react";
-import { PhaseCue, TaskKind } from "../../types";
+import { AppLocale, PhaseCue, TaskKind } from "../../types";
 import {
   BreathingSighSvg,
   CervicalMotionSvg,
@@ -19,6 +19,7 @@ export interface AnimProps {
   phaseIndex?: number;
   compact?: boolean;
   renderStyle?: "svg" | "gif" | "compare";
+  locale?: AppLocale;
 }
 
 export function resolveExerciseGifSrc(
@@ -66,7 +67,7 @@ export const ExerciseGifVisual: React.FC<{
     >
       <img
         src={src}
-        alt={privacyMode ? "专注呼吸" : kind}
+        alt={privacyMode ? "cadence" : kind}
         className="w-full h-full object-cover"
         draggable={false}
       />
@@ -123,7 +124,9 @@ export const ExerciseVisual: React.FC<AnimProps> = ({
   phaseIndex = 0,
   compact = false,
   renderStyle = "svg",
+  locale = "zh-CN",
 }) => {
+  const en = locale === "en";
   const renderSvgOnly = () => {
     if (privacyMode) {
       return <PrivacyOrbSvg cue={cue} progress={phaseProgress} />;
@@ -131,13 +134,14 @@ export const ExerciseVisual: React.FC<AnimProps> = ({
 
     switch (kind) {
       case "kegel":
-        return <KegelMotionSvg cue={cue} progress={phaseProgress} />;
+        return <KegelMotionSvg cue={cue} progress={phaseProgress} en={en} />;
       case "calf_raise":
         return (
           <CalfRaiseMotionSvg
             cue={cue}
             progress={phaseProgress}
             standing={modeId === "calf-standing"}
+            en={en}
           />
         );
       case "cervical":
@@ -147,6 +151,7 @@ export const ExerciseVisual: React.FC<AnimProps> = ({
             progress={phaseProgress}
             modeId={modeId}
             phaseIndex={phaseIndex}
+            en={en}
           />
         );
       case "wrist":
@@ -214,15 +219,15 @@ export const ExerciseVisual: React.FC<AnimProps> = ({
   if (renderStyle === "compare") {
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center justify-items-center w-full">
-        <div className="w-full rounded-xl bg-white/4 border border-white/8 p-2 flex flex-col items-center">
-          <span className="text-[10.5px] font-medium text-emerald-300 mb-1">
-            矢量动态 SVG（60fps 实时卡秒数）
+        <div className="w-full rounded-[10px] bg-white/4 border border-white/8 p-2 flex flex-col items-center">
+          <span className="text-[10.5px] font-medium text-[#58C4A3] mb-1">
+            {en ? "Vector SVG" : "矢量 SVG"}
           </span>
           {renderSvgOnly()}
         </div>
-        <div className="w-full rounded-xl bg-white/4 border border-white/8 p-2 flex flex-col items-center">
-          <span className="text-[10.5px] font-medium text-sky-300 mb-1">
-            3D 角色循环动图（GIF 版）
+        <div className="w-full rounded-[10px] bg-white/4 border border-white/8 p-2 flex flex-col items-center">
+          <span className="text-[10.5px] font-medium text-[#9BA29E] mb-1">
+            {en ? "3D Loop" : "3D 动图"}
           </span>
           <ExerciseGifVisual
             kind={kind}
@@ -373,7 +378,8 @@ export const CalfRaiseMotionSvg: React.FC<{
   cue: PhaseCue;
   progress: number;
   standing?: boolean;
-}> = ({ cue, progress, standing = false }) => {
+  en?: boolean;
+}> = ({ cue, progress, standing = false, en = false }) => {
   const uid = useId().replace(/:/g, "");
 
   const lift =
@@ -386,7 +392,7 @@ export const CalfRaiseMotionSvg: React.FC<{
           : 0.35;
 
   if (standing) {
-    return <StandingCalfRaiseSvg uid={uid} cue={cue} lift={lift} progress={progress} />;
+    return <StandingCalfRaiseSvg uid={uid} cue={cue} lift={lift} progress={progress} en={en} />;
   }
 
   // --- Seated Under-Desk Soleus Pushup (2-bone IK + anatomical calf/foot) ---
@@ -528,7 +534,7 @@ export const CalfRaiseMotionSvg: React.FC<{
             textAnchor="middle"
             className="fill-slate-300 text-[9.5px] font-medium"
           >
-            工位桌下侧视图
+            {en ? "Seated" : "坐姿"}
           </text>
         </g>
 
@@ -781,10 +787,10 @@ export const CalfRaiseMotionSvg: React.FC<{
             className="text-[10px] font-semibold"
           >
             {cue === "hold"
-              ? "比目鱼肌泵血"
-              : cue === "contract"
-                ? `抬跟 +${heelGapMm}mm`
-                : "慢放回落"}
+              ? en
+                ? "Soleus"
+                : "比目鱼肌"
+              : `+${heelGapMm}mm`}
           </text>
         </g>
       </svg>
@@ -798,7 +804,8 @@ const StandingCalfRaiseSvg: React.FC<{
   cue: PhaseCue;
   lift: number;
   progress: number;
-}> = ({ uid, cue, lift, progress }) => {
+  en?: boolean;
+}> = ({ uid, cue, lift, progress, en = false }) => {
   const bodyRise = lift * 13; // comfortable headroom at peak tiptoe
   const ballX = 150;
   const ballY = 153;
@@ -846,7 +853,7 @@ const StandingCalfRaiseSvg: React.FC<{
             textAnchor="middle"
             className="fill-slate-300 text-[9.5px] font-medium"
           >
-            站姿扶桌侧视图
+            {en ? "Standing" : "站姿"}
           </text>
         </g>
 
@@ -955,15 +962,6 @@ const StandingCalfRaiseSvg: React.FC<{
             strokeLinejoin="round"
             opacity={0.45 + lift * 0.55}
           />
-          <text
-            x="16"
-            y="55"
-            textAnchor="middle"
-            fill={lift > 0.45 ? "#6EE7B7" : "#7DD3FC"}
-            className="text-[9.5px] font-semibold"
-          >
-            {cue === "hold" ? "顶峰收紧" : cue === "contract" ? "踮起脚尖" : "慢放落地"}
-          </text>
         </g>
       </svg>
     </div>
@@ -973,9 +971,10 @@ const StandingCalfRaiseSvg: React.FC<{
 /* ============================================================================
  * 3. 凯格尔盆底肌训练：直观优雅的骨盆轮廓 + 多层盆底肌吊床提拉 + 自然呼吸提示
  * ============================================================================ */
-export const KegelMotionSvg: React.FC<{ cue: PhaseCue; progress: number }> = ({
+export const KegelMotionSvg: React.FC<{ cue: PhaseCue; progress: number; en?: boolean }> = ({
   cue,
   progress,
+  en = false,
 }) => {
   const uid = useId().replace(/:/g, "");
 
@@ -1027,13 +1026,6 @@ export const KegelMotionSvg: React.FC<{ cue: PhaseCue; progress: number }> = ({
           rx="3.5"
           fill="rgba(71,85,105,0.45)"
         />
-        <text
-          x="228"
-          y="159"
-          className="fill-slate-500 text-[9px]"
-        >
-          坐垫基准
-        </text>
 
         {/* Outer Waist / Hip Torso Contour */}
         <path
@@ -1064,7 +1056,7 @@ export const KegelMotionSvg: React.FC<{ cue: PhaseCue; progress: number }> = ({
             textAnchor="middle"
             className="fill-slate-400 text-[9.5px]"
           >
-            {cue === "hold" ? "保持自然顺畅呼吸（勿憋气）" : "骨盆底肌（PC 肌）剖面示意"}
+            {en ? "Pelvic Floor" : "盆底肌"}
           </text>
         </g>
 
@@ -1131,15 +1123,6 @@ export const KegelMotionSvg: React.FC<{ cue: PhaseCue; progress: number }> = ({
         {/* Sit-bone (Ischial) Attachment Nodes & Clear Labels */}
         <circle cx={88 + hipPinch} cy="118" r="4.5" fill={mainColor} />
         <circle cx={192 - hipPinch} cy="118" r="4.5" fill={mainColor} />
-        <text
-          x="140"
-          y="148"
-          textAnchor="middle"
-          fill={lift > 0.45 ? "#6EE7B7" : "#94A3B8"}
-          className="text-[9px] font-medium"
-        >
-          {lift > 0.45 ? "盆底肌吊床已向内向上提拉" : "盆底肌自然放松基准线"}
-        </text>
 
         {/* Dynamic Biomechanical Direction Cues */}
         {cue === "contract" && (
@@ -1279,9 +1262,9 @@ export const EyeRestMotionSvg: React.FC<{
                 textAnchor="middle"
                 stroke="none"
                 fill="#A7F3D0"
-                className="text-[11px] font-semibold"
+                className="text-[11px] font-semibold font-mono"
               >
-                6m+ 远景放松
+                6m+
               </text>
             </g>
 
@@ -1309,15 +1292,6 @@ export const EyeRestMotionSvg: React.FC<{
             stroke="rgba(148,163,184,0.3)"
             strokeWidth="2"
           />
-
-          <text
-            x="140"
-            y="170"
-            textAnchor="middle"
-            className="fill-emerald-300/85 text-[10.5px] font-medium"
-          >
-            移开屏幕视线看远处 · 听到提示音再回看即可
-          </text>
         </svg>
       </div>
     );
@@ -1385,14 +1359,6 @@ export const EyeRestMotionSvg: React.FC<{
               strokeDasharray="4 4"
               opacity={0.45 + 0.35 * Math.sin(progress * Math.PI * 2)}
             />
-            <text
-              x="140"
-              y="162"
-              textAnchor="middle"
-              className="fill-emerald-300 text-[10.5px] font-medium"
-            >
-              轻闭双眼温养泪膜 · 听完成和弦再睁眼
-            </text>
           </g>
         ) : (
           /* Expressive Open Eye with Smooth Orbital Guide Track */
@@ -1435,15 +1401,6 @@ export const EyeRestMotionSvg: React.FC<{
             />
             <circle cx={irisX} cy={irisY} r="8.5" fill="#0F172A" />
             <circle cx={irisX - 3.5} cy={irisY - 3.5} r="3" fill="#F8FAFC" />
-
-            <text
-              x="140"
-              y="162"
-              textAnchor="middle"
-              className="fill-sky-300 text-[10.5px] font-medium"
-            >
-              头部不动 · 眼球沿轨迹缓慢顺滑环视
-            </text>
           </g>
         )}
       </svg>
@@ -1548,9 +1505,6 @@ export const StandingNeckSvg: React.FC<{
               strokeLinecap="round"
               strokeLinejoin="round"
             />
-            <text x="194" y="64" className="fill-emerald-300 text-[10px] font-semibold">
-              水平收下巴
-            </text>
           </g>
 
           {/* Crown upward elongation cue */}
@@ -1641,24 +1595,7 @@ export const StandingNeckSvg: React.FC<{
               strokeLinecap="round"
               strokeLinejoin="round"
             />
-            <text
-              x={dir < 0 ? 18 : -18}
-              y="13"
-              textAnchor="middle"
-              className="fill-sky-300 text-[9.5px] font-medium"
-            >
-              沉肩
-            </text>
           </g>
-
-          <text
-            x="140"
-            y="18"
-            textAnchor="middle"
-            className="fill-emerald-300 text-[10px] font-semibold"
-          >
-            {dir < 0 ? "左耳轻找左肩 · 舒展右侧斜方肌" : "右耳轻找右肩 · 舒展左侧斜方肌"}
-          </text>
         </svg>
       </div>
     );
@@ -1722,15 +1659,6 @@ export const StandingNeckSvg: React.FC<{
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-
-        <text
-          x="140"
-          y="20"
-          textAnchor="middle"
-          className="fill-emerald-300 text-[10px] font-semibold"
-        >
-          打开双肩扩胸 · 深吸慢呼舒展胸椎
-        </text>
       </svg>
     </div>
   );

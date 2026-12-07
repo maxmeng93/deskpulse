@@ -65,7 +65,10 @@ export interface SchedulerSnapshot {
   system_idle_secs: number;
 }
 
+export type AppLocale = "zh-CN" | "en";
+
 export interface AppSettings {
+  language?: AppLocale;
   daily_water_goal_ml: number;
   idle_threshold_secs: number;
   smart_idle_reset: boolean;
@@ -128,6 +131,7 @@ export interface LicenseView {
 
 export interface ActivePopupPayload {
   task: ReminderTask;
+  language?: AppLocale;
   privacy_mode: boolean;
   animation_style?: "svg" | "gif";
   is_pro: boolean;
@@ -202,7 +206,7 @@ export interface ExerciseGuideInfo {
 export interface OfficePresetSpec {
   presetId: string;
   badge: string;
-  emoji: string;
+  iconKey: "sit_stand" | "post_lunch" | "posture_align" | "walk_break";
   title: string;
   subtitle: string;
   scheduleSummary: string;

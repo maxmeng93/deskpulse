@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="app-title app-desc">
+  <title id="app-title">DeskPulse app icon</title>
+  <desc id="app-desc">An alabaster open pulse ring, a mineral sage inner arc, and an aligned horizon wave on botanical ceramic.</desc>
+  <defs>
+    <linearGradient id="ceramic" x1="180" y1="64" x2="820" y2="960" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1B3B32"/>
+      <stop offset="1" stop-color="#142923"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="512" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F4F6F4" stop-opacity="0.28"/>
+      <stop offset="0.48" stop-color="#F4F6F4" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="inset" x1="512" y1="84" x2="512" y2="940" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F4F6F4" stop-opacity="0.06"/>
+      <stop offset="0.55" stop-color="#F4F6F4" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="body-shadow" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="22" stdDeviation="19" flood-color="#0B1914" flood-opacity="0.22"/>
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#0B1914" flood-opacity="0.12"/>
+    </filter>
+    <filter id="mark-relief" x="180" y="180" width="664" height="664" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="5" stdDeviation="3" flood-color="#06130E" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="228" fill="url(#ceramic)" filter="url(#body-shadow)"/>
+  <rect x="66" y="66" width="892" height="892" rx="226" fill="none" stroke="url(#rim)" stroke-width="4"/>
+  <rect x="80" y="80" width="864" height="864" rx="212" fill="url(#inset)" stroke="#F4F6F4" stroke-opacity="0.035" stroke-width="2"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#mark-relief)">
+    <path d="M 637 295.494 A 250 250 0 1 0 637 728.506" stroke="#F4F6F4" stroke-width="38"/>
+    <path d="M 597 364.776 A 170 170 0 1 0 597 659.224" stroke="#58C4A3" stroke-width="30"/>
+    <path d="M 430 548 H 476 C 498 548 503 484 525 484 S 552 548 574 548 H 736" stroke="#F4F6F4" stroke-width="30"/>
+  </g>
+  <circle cx="525" cy="424" r="18" fill="#58C4A3"/>
+</svg>

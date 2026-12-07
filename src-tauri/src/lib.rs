@@ -21,12 +21,12 @@ use platform_window::{
     attach_main_close_destroy_hook, hide_hud_popup, open_or_focus_dashboard, resize_hud_popup,
     show_break_overlay, show_hud_popup, MAIN_WINDOW_LABEL,
 };
-use scheduler::{format_menubar_short, format_remaining_cn, SchedulerEngine};
+use scheduler::{format_menubar_short, format_remaining_localized, SchedulerEngine};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use storage::StoragePaths;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
-use tray::{setup_tray, TRAY_ID};
+use tray::{refresh_tray_language, setup_tray, TRAY_ID};
 use updater::{check_remote_update, download_and_install_remote_update, UpdateCheckInfo};
 
 pub static SHOULD_QUIT: AtomicBool = AtomicBool::new(false);
@@ -79,7 +79,10 @@ fn get_bootstrap_data(
     });
     let now_ts = Local::now().timestamp();
     let idle = get_system_idle_secs();
-    let snap = guard.scheduler.snapshot(now_ts, &guard.tasks, idle);
+    let lang = guard.settings.language.clone();
+    let snap = guard
+        .scheduler
+        .snapshot_localized(now_ts, &guard.tasks, idle, &lang);
     let initial_workout_kind = guard.pending_workout_kind.take();
     Ok(BootstrapData {
         app_version: app.package_info().version.to_string(),
@@ -108,8 +111,13 @@ fn update_settings(
         new_settings.smart_idle_reset = false;
         new_settings.smart_fullscreen_dnd = false;
     }
+    let lang_changed = guard.settings.language != new_settings.language;
     guard.storage.save_settings(&new_settings)?;
     guard.settings = new_settings.clone();
+
+    if lang_changed {
+        refresh_tray_language(&app, &new_settings.language);
+    }
 
     if !guard.settings.show_menubar_timer {
         if let Some(tray) = app.tray_by_id(TRAY_ID) {
@@ -143,7 +151,12 @@ fn save_task(
             .filter(|t| !t.builtin && t.enabled && t.id != task.id)
             .count();
         if enabled_custom_count >= 3 {
-            return Err("PRO_LIMIT_CUSTOM_3:免费版最多同时启用 3 条自定义提醒，升级 Pro（¥68 终身买断）即可解锁无限条规则".to_string());
+            let msg = if guard.settings.language == "en" {
+                "PRO_LIMIT_CUSTOM_3:Free tier supports up to 3 active custom rules. Upgrade to Pro for unlimited rules."
+            } else {
+                "PRO_LIMIT_CUSTOM_3:免费版最多同时启用 3 条自定义规则，升级 Pro 解锁无限制"
+            };
+            return Err(msg.to_string());
         }
     }
 
@@ -174,7 +187,11 @@ fn delete_task(
 ) -> Result<Vec<ReminderTask>, String> {
     let mut guard = state.lock().map_err(|e| e.to_string())?;
     if guard.tasks.iter().any(|t| t.id == task_id && t.builtin) {
-        return Err("内置健康模块不可删除，可直接关闭开关停用".to_string());
+        return Err(if guard.settings.language == "en" {
+            "Built-in modules cannot be deleted.".to_string()
+        } else {
+            "内置模块不可删除。".to_string()
+        });
     }
     guard.tasks.retain(|t| t.id != task_id);
     let now_ts = Local::now().timestamp();
@@ -200,9 +217,11 @@ fn set_dnd_minutes(
     let _ = guard
         .storage
         .save_scheduler_state(&guard.scheduler.export_state(now_ts));
-    let snap = guard
-        .scheduler
-        .snapshot(now_ts, &guard.tasks, get_system_idle_secs());
+    let lang = guard.settings.language.clone();
+    let snap =
+        guard
+            .scheduler
+            .snapshot_localized(now_ts, &guard.tasks, get_system_idle_secs(), &lang);
     let _ = app.emit("state-changed", ());
     Ok(snap)
 }
@@ -217,7 +236,11 @@ fn trigger_task_now(
     let payload = {
         let mut guard = state.lock().map_err(|e| e.to_string())?;
         let Some(mut task) = guard.tasks.iter().find(|t| t.id == task_id).cloned() else {
-            return Err("未找到指定提醒任务".to_string());
+            return Err(if guard.settings.language == "en" {
+                "Task not found.".to_string()
+            } else {
+                "未找到对应提醒。".to_string()
+            });
         };
         if let Some(m) = mode_override {
             task.selected_mode_id = Some(m);
@@ -227,6 +250,7 @@ fn trigger_task_now(
         let pro = is_pro_unlocked(&guard.license);
         let trials_rem = FREE_PRO_TRIAL_LIMIT.saturating_sub(guard.license.free_pro_trials_used);
         let p = ActivePopupPayload {
+            language: guard.settings.language.clone(),
             privacy_mode: pro && guard.settings.privacy_mode,
             animation_style: guard.settings.animation_style.clone(),
             is_pro: pro,
@@ -265,7 +289,12 @@ fn consume_pro_trial(
         return Ok(to_license_view(&guard.license));
     }
     if guard.license.free_pro_trials_used >= FREE_PRO_TRIAL_LIMIT {
-        return Err("免费进阶体验次数（3 次）已用完，升级 Pro 即可永久解锁全部模式".to_string());
+        let msg = if guard.settings.language == "en" {
+            "3 free Pro trials used. Upgrade to Pro to unlock all modes."
+        } else {
+            "3 次免费体验已用完，升级 Pro 解锁全部进阶模式"
+        };
+        return Err(msg.to_string());
     }
     guard.license.free_pro_trials_used += 1;
     let lic_clone = guard.license.clone();
@@ -413,6 +442,11 @@ fn quick_log_water(
     let today = today_key();
     let hour = now_dt.hour() as usize;
     let time_str = now_dt.format("%H:%M").to_string();
+    let water_title = if guard.settings.language == "en" {
+        "Hydration".to_string()
+    } else {
+        "饮水记录".to_string()
+    };
     let history = guard.storage.record_stat_updater(&today, |st| {
         st.water_ml += ml;
         st.completed_total += 1;
@@ -422,7 +456,7 @@ fn quick_log_water(
             WorkoutLogItem {
                 time: time_str,
                 kind: TaskKind::Hydration,
-                title: "补充饮水".to_string(),
+                title: water_title,
                 mode_name: None,
                 duration_secs: 0,
                 water_ml: ml,
@@ -565,7 +599,11 @@ async fn deactivate_pro_license(
 fn export_backup_json(state: State<'_, SharedState>) -> Result<String, String> {
     let guard = state.lock().map_err(|e| e.to_string())?;
     if !is_pro_unlocked(&guard.license) {
-        return Err("配置与打卡数据备份导出为 Pro 专属功能".to_string());
+        return Err(if guard.settings.language == "en" {
+            "Data export requires Pro.".to_string()
+        } else {
+            "数据导出为 Pro 功能。".to_string()
+        });
     }
     let bundle = serde_json::json!({
         "version": 1,
@@ -582,16 +620,13 @@ async fn check_app_update(
     app: AppHandle,
     state: State<'_, SharedState>,
 ) -> Result<UpdateCheckInfo, String> {
-    let mirror = {
+    let (mirror, lang) = {
         let guard = state.lock().map_err(|e| e.to_string())?;
         let m = guard.settings.update_endpoint_override.clone();
-        if m.trim().is_empty() {
-            None
-        } else {
-            Some(m)
-        }
+        let mirror = if m.trim().is_empty() { None } else { Some(m) };
+        (mirror, guard.settings.language.clone())
     };
-    let info = check_remote_update(&app, mirror).await;
+    let info = check_remote_update(&app, mirror, &lang).await;
     if let Ok(mut guard) = state.lock() {
         guard.latest_update_info = Some(info.clone());
     }
@@ -604,16 +639,13 @@ async fn install_app_update(
     app: AppHandle,
     state: State<'_, SharedState>,
 ) -> Result<String, String> {
-    let mirror = {
+    let (mirror, lang) = {
         let guard = state.lock().map_err(|e| e.to_string())?;
         let m = guard.settings.update_endpoint_override.clone();
-        if m.trim().is_empty() {
-            None
-        } else {
-            Some(m)
-        }
+        let mirror = if m.trim().is_empty() { None } else { Some(m) };
+        (mirror, guard.settings.language.clone())
     };
-    download_and_install_remote_update(&app, mirror).await
+    download_and_install_remote_update(&app, mirror, &lang).await
 }
 
 #[tauri::command]
@@ -636,12 +668,16 @@ pub fn trigger_update_check_from_tray(app: &AppHandle) {
         tokio::time::sleep(std::time::Duration::from_millis(260)).await;
         let _ = app_clone.emit("navigate-to-updater", ());
         if let Some(shared) = app_clone.try_state::<SharedState>() {
-            let mirror = shared
+            let (mirror, lang) = shared
                 .lock()
                 .ok()
-                .map(|g| g.settings.update_endpoint_override.clone())
-                .filter(|s| !s.trim().is_empty());
-            let info = check_remote_update(&app_clone, mirror).await;
+                .map(|g| {
+                    let m = g.settings.update_endpoint_override.clone();
+                    let mirror = if m.trim().is_empty() { None } else { Some(m) };
+                    (mirror, g.settings.language.clone())
+                })
+                .unwrap_or_else(|| (None, "zh-CN".to_string()));
+            let info = check_remote_update(&app_clone, mirror, &lang).await;
             if let Ok(mut g) = shared.lock() {
                 g.latest_update_info = Some(info);
             }
@@ -658,6 +694,11 @@ pub fn record_quick_water_from_tray(app: &AppHandle, ml: u32) {
             let today = today_key();
             let hour = now_dt.hour() as usize;
             let time_str = now_dt.format("%H:%M").to_string();
+            let water_title = if guard.settings.language == "en" {
+                "Hydration".to_string()
+            } else {
+                "饮水记录".to_string()
+            };
             if let Ok(h) = guard.storage.record_stat_updater(&today, |st| {
                 st.water_ml += ml;
                 st.completed_total += 1;
@@ -667,7 +708,7 @@ pub fn record_quick_water_from_tray(app: &AppHandle, ml: u32) {
                     WorkoutLogItem {
                         time: time_str,
                         kind: TaskKind::Hydration,
-                        title: "菜单栏快捷饮水".to_string(),
+                        title: water_title,
                         mode_name: None,
                         duration_secs: 0,
                         water_ml: ml,
@@ -718,6 +759,7 @@ pub fn trigger_instant_workout_from_tray(app: &AppHandle, task_id: &str) {
                     FREE_PRO_TRIAL_LIMIT.saturating_sub(guard.license.free_pro_trials_used);
                 show_ov = pro && task.popup_intensity == "overlay";
                 guard.active_popup = Some(ActivePopupPayload {
+                    language: guard.settings.language.clone(),
                     privacy_mode: pro && guard.settings.privacy_mode,
                     animation_style: guard.settings.animation_style.clone(),
                     is_pro: pro,
@@ -748,19 +790,20 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
         let shared_bg = shared.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(10)).await;
-            let (auto_enabled, mirror) = {
+            let (auto_enabled, mirror, lang) = {
                 if let Ok(g) = shared_bg.lock() {
                     let m = g.settings.update_endpoint_override.clone();
                     (
                         g.settings.auto_check_updates,
                         if m.trim().is_empty() { None } else { Some(m) },
+                        g.settings.language.clone(),
                     )
                 } else {
-                    (false, None)
+                    (false, None, "zh-CN".to_string())
                 }
             };
             if auto_enabled {
-                let info = check_remote_update(&app_bg, mirror).await;
+                let info = check_remote_update(&app_bg, mirror, &lang).await;
                 if info.update_available {
                     if let Ok(mut g) = shared_bg.lock() {
                         g.latest_update_info = Some(info);
@@ -826,6 +869,7 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                             .saturating_sub(guard.license.free_pro_trials_used);
                         let use_overlay = pro && due_task.popup_intensity == "overlay";
                         let payload = ActivePopupPayload {
+                            language: guard.settings.language.clone(),
                             privacy_mode: pro && guard.settings.privacy_mode,
                             animation_style: guard.settings.animation_style.clone(),
                             is_pro: pro,
@@ -850,26 +894,47 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                         .save_scheduler_state(&guard.scheduler.export_state(now_ts));
                 }
 
-                let snap = guard.scheduler.snapshot(now_ts, &guard.tasks, idle_secs);
+                let lang = guard.settings.language.clone();
+                let en = lang == "en";
+                let snap = guard
+                    .scheduler
+                    .snapshot_localized(now_ts, &guard.tasks, idle_secs, &lang);
                 if let Some(dnd_rem) = snap.dnd_remaining_secs {
                     if guard.settings.show_menubar_timer {
-                        tray_title = format!(" 🔕{}", format_menubar_short(dnd_rem).trim());
+                        tray_title = format!(" || {}", format_menubar_short(dnd_rem).trim());
                     }
-                    tray_tooltip = format!(
-                        "轻刻 DeskPulse · 免打扰中（剩余 {}）",
-                        format_remaining_cn(dnd_rem)
-                    );
+                    tray_tooltip = if en {
+                        format!(
+                            "DeskPulse · Paused ({})",
+                            format_remaining_localized(dnd_rem, &lang)
+                        )
+                    } else {
+                        format!(
+                            "轻刻 DeskPulse · 已暂停（{}）",
+                            format_remaining_localized(dnd_rem, &lang)
+                        )
+                    };
                 } else if let (Some(title), Some(rem)) =
                     (&snap.nearest_task_title, snap.nearest_seconds)
                 {
                     if guard.settings.show_menubar_timer {
                         tray_title = format_menubar_short(rem);
                     }
-                    tray_tooltip = format!(
-                        "轻刻 DeskPulse · 下次：{}（{}后）",
-                        title,
-                        format_remaining_cn(rem)
-                    );
+                    tray_tooltip = if en {
+                        format!(
+                            "DeskPulse · Next: {} ({})",
+                            title,
+                            format_remaining_localized(rem, &lang)
+                        )
+                    } else {
+                        format!(
+                            "轻刻 DeskPulse · 下次：{}（{}）",
+                            title,
+                            format_remaining_localized(rem, &lang)
+                        )
+                    };
+                } else if en {
+                    tray_tooltip = "DeskPulse".to_string();
                 }
 
                 if app.get_webview_window(MAIN_WINDOW_LABEL).is_some() {
@@ -928,6 +993,7 @@ pub fn run() {
             let scheduler = SchedulerEngine::from_persisted(now_ts, &tasks, persisted_sched);
             let _ = storage.save_scheduler_state(&scheduler.export_state(now_ts));
 
+            let initial_lang = settings.language.clone();
             let shared: SharedState = Arc::new(Mutex::new(AppSharedState {
                 storage,
                 settings,
@@ -942,7 +1008,7 @@ pub fn run() {
 
             app.manage(shared.clone());
 
-            setup_tray(app.handle())?;
+            setup_tray(app.handle(), &initial_lang)?;
 
             if let Some(main_win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
                 attach_main_close_destroy_hook(app.handle().clone(), &main_win);

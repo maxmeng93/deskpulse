@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
-  Activity,
-  BarChart3,
-  Bell,
-  Crown,
-  Dumbbell,
-  Settings,
-} from "lucide-react";
-import { BootstrapData, SchedulerSnapshot, TaskKind } from "../../types";
+  AppLocale,
+  BootstrapData,
+  SchedulerSnapshot,
+  TaskKind,
+} from "../../types";
 import { api } from "../../lib/ipc";
+import { getDict, normalizeLocale } from "../../i18n";
+import { useResolvedTheme } from "../../lib/useTheme";
+import { BrandMark, NavIcon } from "../../components/icons/DeskPulseIcons";
 import { TodayView } from "./TodayView";
 import { RemindersView } from "./RemindersView";
 import { WorkoutsView } from "./WorkoutsView";
@@ -17,14 +17,6 @@ import { StatsView } from "./StatsView";
 import { SettingsLicenseView } from "./SettingsLicenseView";
 
 type TabKey = "today" | "reminders" | "workouts" | "stats" | "settings";
-
-const NAV_ITEMS: { key: TabKey; label: string; icon: React.FC<{ className?: string }> }[] = [
-  { key: "today", label: "今日概览", icon: Activity },
-  { key: "reminders", label: "提醒规则", icon: Bell },
-  { key: "workouts", label: "专项运动馆", icon: Dumbbell },
-  { key: "stats", label: "锻炼统计", icon: BarChart3 },
-  { key: "settings", label: "偏好与授权", icon: Settings },
-];
 
 export const DashboardApp: React.FC = () => {
   const [tab, setTab] = useState<TabKey>("today");
@@ -78,115 +70,197 @@ export const DashboardApp: React.FC = () => {
     };
   }, [refreshAll]);
 
+  useResolvedTheme(data?.settings.theme);
+
+  const locale: AppLocale = normalizeLocale(data?.settings.language);
+  const t = getDict(locale);
+
+  const handleSwitchLanguage = async (nextLang: AppLocale) => {
+    if (!data || nextLang === locale) return;
+    await api.updateSettings({ ...data.settings, language: nextLang });
+    refreshAll();
+  };
+
   if (!data) {
     return (
-      <div className="w-screen h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center text-xs text-slate-400">
-        正在加载轻刻 DeskPulse...
+      <div className="dp-shell w-screen h-screen flex items-center justify-center text-xs text-[var(--dp-ink-muted)]">
+        DeskPulse
       </div>
     );
   }
 
+  const activeRuleCount = data.tasks.filter((x) => x.enabled).length;
+
+  const navItems: {
+    key: TabKey;
+    label: string;
+    icon: "overview" | "schedule" | "studio" | "analytics" | "settings";
+    count?: number;
+  }[] = [
+    { key: "today", label: t.nav.today, icon: "overview" },
+    {
+      key: "reminders",
+      label: t.nav.reminders,
+      icon: "schedule",
+      count: activeRuleCount,
+    },
+    { key: "workouts", label: t.nav.workouts, icon: "studio" },
+    { key: "stats", label: t.nav.stats, icon: "analytics" },
+    { key: "settings", label: t.nav.settings, icon: "settings" },
+  ];
+
   return (
-    <div className="w-screen h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex overflow-hidden">
-      {/* Left Sidebar */}
-      <aside className="w-56 shrink-0 bg-white dark:bg-slate-900/90 border-r border-slate-200/80 dark:border-slate-800 flex flex-col justify-between p-4">
+    <div
+      className="dp-shell w-screen h-screen flex overflow-hidden select-none"
+      lang={locale}
+    >
+      {/* Left Tactile Sidebar */}
+      <aside className="dp-sidebar w-[212px] shrink-0 flex flex-col justify-between px-3.5 py-4">
         <div className="space-y-6">
           {/* Brand Header */}
-          <div className="flex items-center gap-2.5 px-2 pt-1">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500 to-emerald-500 flex items-center justify-center text-white font-bold text-sm shadow-sm">
-              轻
-            </div>
-            <div>
-              <div className="text-sm font-bold tracking-tight leading-none">
-                轻刻 DeskPulse
+          <div className="flex items-center gap-2.5 px-2 pt-0.5">
+            <BrandMark size={28} />
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-semibold tracking-[-0.015em] leading-tight truncate">
+                {t.brand.name}
               </div>
-              <div className="text-[11px] text-slate-400 mt-1">
-                久坐健康助手 · v{data.app_version ?? "0.1.0"}
+              <div className="text-[11px] text-[var(--dp-ink-muted)] tabular-nums mt-0.5">
+                v{data.app_version ?? "0.1.3"}
               </div>
             </div>
           </div>
 
-          {/* Nav Links */}
-          <nav className="space-y-1">
-            {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
-              const active = tab === key;
+          {/* Primary Navigation */}
+          <nav className="space-y-0.5">
+            {navItems.map((item) => {
+              const active = tab === item.key;
               return (
                 <button
-                  key={key}
-                  onClick={() => setTab(key)}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-medium transition cursor-pointer ${
+                  key={item.key}
+                  onClick={() => setTab(item.key)}
+                  className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[8px] text-[12.5px] transition-colors duration-140 cursor-pointer ${
                     active
-                      ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-semibold"
-                      : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70"
+                      ? "bg-[var(--dp-surface)] text-[var(--dp-ink)] font-medium shadow-[0_1px_2px_rgba(0,0,0,0.05)] border border-[var(--dp-border)]"
+                      : "text-[var(--dp-ink-secondary)] hover:bg-[var(--dp-surface-hover)] hover:text-[var(--dp-ink)] border border-transparent"
                   }`}
                 >
-                  <Icon
-                    className={`w-4 h-4 ${
-                      active ? "text-emerald-500" : "text-slate-400"
-                    }`}
-                  />
-                  <span className="flex-1 text-left">{label}</span>
-                  {key === "settings" && data.update_info?.update_available && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-sky-500 text-slate-950 text-[9.5px] font-bold">
-                      新版本
+                  <span
+                    style={{
+                      color: active
+                        ? "var(--dp-accent)"
+                        : "var(--dp-ink-muted)",
+                    }}
+                  >
+                    <NavIcon name={item.icon} size={17} />
+                  </span>
+                  <span className="flex-1 text-left">{item.label}</span>
+                  {item.count !== undefined && item.count > 0 && (
+                    <span className="text-[11px] tabular-nums text-[var(--dp-ink-muted)]">
+                      {item.count}
                     </span>
                   )}
+                  {item.key === "settings" &&
+                    data.update_info?.update_available && (
+                      <span
+                        className="px-1.5 py-0.5 rounded-[5px] text-[10px] font-medium"
+                        style={{
+                          backgroundColor: "var(--dp-accent-tint)",
+                          color: "var(--dp-accent)",
+                        }}
+                      >
+                        {t.nav.updateBadge}
+                      </span>
+                    )}
                 </button>
               );
             })}
           </nav>
         </div>
 
-        {/* Bottom License Badge */}
-        <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
-          {data.license.is_pro ? (
-            <button
-              onClick={() => setTab("settings")}
-              className="w-full rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-3 text-left transition hover:bg-emerald-500/15 cursor-pointer"
-            >
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                <Crown className="w-3.5 h-3.5 text-emerald-500" /> Pro 终身会员版
+        {/* Bottom Language Switcher & Compact License Status */}
+        <div className="space-y-2.5 pt-3 border-t border-[var(--dp-border)]">
+          {/* Quick Bilingual Segmented Toggle */}
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[11px] text-[var(--dp-ink-muted)]">
+              {locale === "en" ? "Lang" : "语言"}
+            </span>
+            <div className="dp-segmented">
+              <button
+                type="button"
+                data-active={locale === "zh-CN"}
+                onClick={() => handleSwitchLanguage("zh-CN")}
+                className="dp-segmented-item !px-2 !py-0.5 !text-[11px]"
+              >
+                中文
+              </button>
+              <button
+                type="button"
+                data-active={locale === "en"}
+                onClick={() => handleSwitchLanguage("en")}
+                className="dp-segmented-item !px-2 !py-0.5 !text-[11px]"
+              >
+                EN
+              </button>
+            </div>
+          </div>
+
+          {/* Subtle License Row */}
+          <button
+            onClick={() => setTab("settings")}
+            className="w-full dp-card !rounded-[10px] px-3 py-2.5 text-left transition hover:border-[var(--dp-border-strong)] cursor-pointer flex items-center justify-between gap-2"
+          >
+            <div className="min-w-0 flex items-center gap-2">
+              <span style={{ color: "var(--dp-accent)" }}>
+                <NavIcon
+                  name={data.license.is_pro ? "privacy" : "license"}
+                  size={16}
+                />
+              </span>
+              <div className="min-w-0">
+                <div className="text-[12px] font-medium leading-tight truncate">
+                  {data.license.is_pro
+                    ? t.brand.editionPro
+                    : t.brand.editionStandard}
+                </div>
+                <div className="text-[10.5px] text-[var(--dp-ink-muted)] truncate mt-0.5">
+                  {data.license.device_name}
+                </div>
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                已激活：{data.license.device_name}
-              </div>
-            </button>
-          ) : (
-            <button
-              onClick={() => setTab("settings")}
-              className="w-full rounded-xl bg-gradient-to-r from-slate-900 to-emerald-950 text-white p-3 text-left shadow-sm hover:opacity-95 transition cursor-pointer"
-            >
-              <div className="flex items-center justify-between text-xs font-semibold">
-                <span className="flex items-center gap-1.5 text-amber-300">
-                  <Crown className="w-3.5 h-3.5" /> 升级 Pro 买断版
-                </span>
-                <span className="text-emerald-300">¥68</span>
-              </div>
-              <div className="text-[11px] text-slate-300 mt-1">
-                一次付费 · 3 台设备永久使用
-              </div>
-            </button>
-          )}
+            </div>
+            {!data.license.is_pro && (
+              <span
+                className="shrink-0 px-1.5 py-0.5 rounded-[5px] text-[11px] font-medium tabular-nums"
+                style={{
+                  backgroundColor: "var(--dp-accent-tint)",
+                  color: "var(--dp-accent)",
+                }}
+              >
+                {t.brand.upgradePrice}
+              </span>
+            )}
+          </button>
         </div>
       </aside>
 
-      {/* Main Content Scroll Area */}
-      <main className="flex-1 overflow-y-auto p-6 lg:p-7">
-        <div className="max-w-4xl mx-auto">
+      {/* Main Content Area */}
+      <main className="flex-1 overflow-y-auto px-7 py-6">
+        <div className="max-w-[860px] mx-auto">
           {tab === "today" && (
             <TodayView
+              locale={locale}
               settings={data.settings}
               tasks={data.tasks}
               todayStats={data.today_stats}
               scheduler={data.scheduler}
               license={data.license}
               onRefresh={refreshAll}
-              onNavigateTab={(t) => setTab(t)}
+              onNavigateTab={(next) => setTab(next)}
             />
           )}
 
           {tab === "reminders" && (
             <RemindersView
+              locale={locale}
               tasks={data.tasks}
               scheduler={data.scheduler}
               license={data.license}
@@ -200,6 +274,7 @@ export const DashboardApp: React.FC = () => {
 
           {tab === "workouts" && (
             <WorkoutsView
+              locale={locale}
               tasks={data.tasks}
               settings={data.settings}
               license={data.license}
@@ -212,6 +287,7 @@ export const DashboardApp: React.FC = () => {
 
           {tab === "stats" && (
             <StatsView
+              locale={locale}
               todayStats={data.today_stats}
               history={data.stats_history}
               dailyWaterGoalMl={data.settings.daily_water_goal_ml}
@@ -223,7 +299,8 @@ export const DashboardApp: React.FC = () => {
 
           {tab === "settings" && (
             <SettingsLicenseView
-              appVersion={data.app_version ?? "0.1.0"}
+              locale={locale}
+              appVersion={data.app_version ?? "0.1.3"}
               updateInfo={data.update_info ?? null}
               settings={data.settings}
               license={data.license}

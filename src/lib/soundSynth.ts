@@ -1,4 +1,27 @@
-import { PhaseCue } from "../types";
+import { AppLocale, PhaseCue } from "../types";
+
+export function getSoundPresets(locale: AppLocale = "zh-CN"): {
+  id: SoundPreset;
+  name: string;
+  proOnly?: boolean;
+}[] {
+  if (locale === "en") {
+    return [
+      { id: "drop", name: "Water Drop" },
+      { id: "bowl", name: "Singing Bowl" },
+      { id: "woodblock", name: "Woodblock", proOnly: true },
+      { id: "chime", name: "Wind Chime", proOnly: true },
+      { id: "mute", name: "Silent" },
+    ];
+  }
+  return [
+    { id: "drop", name: "清脆水滴" },
+    { id: "bowl", name: "颂钵泛音" },
+    { id: "woodblock", name: "木鱼节拍", proOnly: true },
+    { id: "chime", name: "晨露风铃", proOnly: true },
+    { id: "mute", name: "静音" },
+  ];
+}
 
 let sharedCtx: AudioContext | null = null;
 

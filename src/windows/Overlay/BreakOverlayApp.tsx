@@ -1,9 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Check, Clock } from "lucide-react";
-import { ActivePopupPayload } from "../../types";
+import { Check } from "lucide-react";
+import { ActivePopupPayload, AppLocale } from "../../types";
 import { api } from "../../lib/ipc";
+import {
+  getDict,
+  normalizeLocale,
+  resolveTaskCopy,
+} from "../../i18n";
 import { ExerciseVisual } from "../../components/animations/ExerciseAnimations";
 import { playNotificationSound, playPhaseCue } from "../../lib/soundSynth";
+import { BrandGlyph } from "../../components/icons/DeskPulseIcons";
 
 export const BreakOverlayApp: React.FC = () => {
   const [payload, setPayload] = useState<ActivePopupPayload | null>(null);
@@ -22,10 +28,10 @@ export const BreakOverlayApp: React.FC = () => {
 
   useEffect(() => {
     if (!payload) return;
-    const t = window.setInterval(() => {
+    const timer = window.setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
-          window.clearInterval(t);
+          window.clearInterval(timer);
           playPhaseCue("complete", 0.7);
           api.completePopupAction({
             taskId: payload.task.id,
@@ -37,7 +43,7 @@ export const BreakOverlayApp: React.FC = () => {
         return prev - 1;
       });
     }, 1000);
-    return () => window.clearInterval(t);
+    return () => window.clearInterval(timer);
   }, [payload]);
 
   const startEmergencyHold = () => {
@@ -63,11 +69,20 @@ export const BreakOverlayApp: React.FC = () => {
 
   if (!payload) return null;
 
+  const locale: AppLocale = normalizeLocale(payload.language);
+  const t = getDict(locale);
+  const copy = resolveTaskCopy(payload.task, locale);
+
   return (
-    <div className="w-screen h-screen bg-slate-950/88 backdrop-blur-2xl flex flex-col items-center justify-center text-white select-none p-8">
+    <div
+      className="w-screen h-screen bg-[#111212]/92 backdrop-blur-2xl flex flex-col items-center justify-center text-[#F2F4F3] select-none p-8"
+      data-theme="dark"
+      lang={locale}
+    >
       <div className="max-w-md w-full text-center space-y-6">
-        <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 text-xs">
-          沉浸护眼与微休息模式
+        <span className="inline-flex items-center gap-2 px-3 py-1 rounded-[7px] bg-white/6 border border-white/10 text-[#9BA29E] text-[12px]">
+          <BrandGlyph size={14} />
+          <span>{t.overlay.badge}</span>
         </span>
 
         <ExerciseVisual
@@ -76,22 +91,23 @@ export const BreakOverlayApp: React.FC = () => {
           phaseProgress={(20 - secondsLeft) / 20}
           privacyMode={payload.privacy_mode}
           renderStyle={payload.animation_style === "gif" ? "gif" : "svg"}
+          locale={locale}
         />
 
-        <div className="space-y-2">
-          <h1 className="text-3xl font-bold tracking-tight">
-            {payload.privacy_mode ? "片刻静息放松" : payload.task.title}
+        <div className="space-y-1.5">
+          <h1 className="text-[28px] font-semibold tracking-[-0.02em]">
+            {payload.privacy_mode ? t.overlay.privacyTitle : copy.title}
           </h1>
-          <p className="text-sm text-slate-300 leading-relaxed">
-            {payload.task.subtitle}
+          <p className="text-[13.5px] text-[#9BA29E] leading-relaxed">
+            {payload.privacy_mode ? t.hud.privacyFallbackSub : copy.subtitle}
           </p>
         </div>
 
-        <div className="text-5xl font-mono font-bold text-emerald-400">
+        <div className="text-[52px] font-normal tracking-[-0.03em] tabular-nums text-[#58C4A3]">
           {secondsLeft}s
         </div>
 
-        <div className="flex items-center justify-center gap-3 pt-4">
+        <div className="flex items-center justify-center gap-2.5 pt-2">
           <button
             onClick={() =>
               api.completePopupAction({
@@ -100,9 +116,10 @@ export const BreakOverlayApp: React.FC = () => {
                 trainedSeconds: 20 - secondsLeft,
               })
             }
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition cursor-pointer"
+            className="dp-btn-primary px-5 py-2.5 text-[13px]"
           >
-            <Check className="w-4 h-4" /> 已休息完成
+            <Check className="w-4 h-4" />
+            {t.overlay.completeBtn}
           </button>
 
           <button
@@ -113,22 +130,22 @@ export const BreakOverlayApp: React.FC = () => {
                 snoozeMinutes: 5,
               })
             }
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-sm transition cursor-pointer"
+            className="dp-btn-secondary px-4 py-2.5 text-[13px]"
           >
-            <Clock className="w-4 h-4" /> 推迟 5 分钟
+            {t.overlay.snooze5m}
           </button>
 
           <button
             onMouseDown={startEmergencyHold}
             onMouseUp={stopEmergencyHold}
             onMouseLeave={stopEmergencyHold}
-            className="relative overflow-hidden px-4 py-2.5 rounded-xl bg-white/6 text-slate-400 hover:text-slate-200 text-xs transition cursor-pointer"
+            className="relative overflow-hidden px-4 py-2.5 rounded-[8px] bg-white/6 text-[#9BA29E] hover:text-white text-[12px] transition cursor-pointer"
           >
             <span
-              className="absolute inset-y-0 left-0 bg-rose-500/30 transition-all"
+              className="absolute inset-y-0 left-0 bg-[#E27878]/30 transition-all"
               style={{ width: `${holdProgress}%` }}
             />
-            <span className="relative">长按 1.2s 紧急跳过</span>
+            <span className="relative">{t.overlay.holdToSkip}</span>
           </button>
         </div>
       </div>

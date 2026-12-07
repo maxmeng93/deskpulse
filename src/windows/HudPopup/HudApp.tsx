@@ -1,41 +1,50 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
-  AlertCircle,
   ArrowLeft,
+  ArrowUpRight,
   Check,
-  CheckCircle2,
-  Clock,
-  Droplets,
-  ExternalLink,
-  EyeOff,
   Lock,
   Pause,
   Play,
-  Shield,
-  Sparkles,
   Volume2,
   VolumeX,
   X,
 } from "lucide-react";
-import { ActivePopupPayload, WorkoutModeSpec } from "../../types";
+import { ActivePopupPayload, AppLocale, WorkoutModeSpec } from "../../types";
 import { api } from "../../lib/ipc";
-import { EXERCISE_GUIDES, resolveWorkoutMode } from "../../lib/builtinTemplates";
+import {
+  getExerciseGuides,
+  resolveWorkoutMode,
+} from "../../lib/builtinTemplates";
+import {
+  getDict,
+  normalizeLocale,
+  resolveTaskCopy,
+} from "../../i18n";
+import { useResolvedTheme } from "../../lib/useTheme";
 import {
   playNotificationSound,
   playPhaseCue,
   SoundPreset,
 } from "../../lib/soundSynth";
 import { ExerciseVisual } from "../../components/animations/ExerciseAnimations";
+import {
+  BrandGlyph,
+  ModuleIcon,
+  NavIcon,
+} from "../../components/icons/DeskPulseIcons";
 
 export const HudApp: React.FC = () => {
   const [payload, setPayload] = useState<ActivePopupPayload | null>(null);
+  const [themeSetting, setThemeSetting] = useState<"system" | "light" | "dark">(
+    "system"
+  );
   const [localPrivacy, setLocalPrivacy] = useState(false);
   const [localAnimStyle, setLocalAnimStyle] = useState<"svg" | "gif">("svg");
   const [muted, setMuted] = useState(false);
   const [modeId, setModeId] = useState<string | null>(null);
 
-  // Guided player & in-place guide state
   const [showGuide, setShowGuide] = useState(false);
   const [guideDemoIdx, setGuideDemoIdx] = useState(0);
   const [guideDemoProg, setGuideDemoProg] = useState(0);
@@ -49,6 +58,8 @@ export const HudApp: React.FC = () => {
   const [trialNotice, setTrialNotice] = useState<string | null>(null);
 
   const volumeRef = useRef(0.72);
+
+  useResolvedTheme(themeSetting);
 
   const loadCurrentPopup = async () => {
     const data = await api.getActivePopup();
@@ -69,6 +80,7 @@ export const HudApp: React.FC = () => {
 
     try {
       const boot = await api.getBootstrapData();
+      setThemeSetting(boot.settings.theme ?? "system");
       volumeRef.current = boot.settings.sound_enabled
         ? boot.settings.sound_volume
         : 0;
@@ -94,19 +106,28 @@ export const HudApp: React.FC = () => {
     };
   }, []);
 
-  const guide = payload ? EXERCISE_GUIDES[payload.task.kind] : undefined;
+  const locale: AppLocale = normalizeLocale(payload?.language);
+  const t = getDict(locale);
+  const guides = getExerciseGuides(locale);
+
+  const guide = payload ? guides[payload.task.kind] : undefined;
   const activeMode: WorkoutModeSpec | null = useMemo(() => {
     if (!payload) return null;
     return resolveWorkoutMode(
       payload.task.kind,
       modeId ?? payload.task.selected_mode_id,
-      payload.task.custom_workout
+      payload.task.custom_workout,
+      locale
     );
-  }, [payload, modeId]);
+  }, [payload, modeId, locale]);
 
-  // Lightweight preview loop while the in-HUD Action Guide drawer is open
   useEffect(() => {
-    if (!showGuide || isPlaying || !activeMode || activeMode.phases.length === 0) {
+    if (
+      !showGuide ||
+      isPlaying ||
+      !activeMode ||
+      activeMode.phases.length === 0
+    ) {
       return;
     }
     let rafId = 0;
@@ -134,7 +155,6 @@ export const HudApp: React.FC = () => {
     return () => window.cancelAnimationFrame(rafId);
   }, [showGuide, isPlaying, activeMode, guideDemoIdx]);
 
-  // Smooth 60fps requestAnimationFrame phase timer while guided workout is playing
   useEffect(() => {
     if (!isPlaying || isPaused || !activeMode || finishedBanner) return;
 
@@ -182,27 +202,33 @@ export const HudApp: React.FC = () => {
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [isPlaying, isPaused, activeMode, phaseIndex, cycleIndex, muted, finishedBanner]);
+  }, [
+    isPlaying,
+    isPaused,
+    activeMode,
+    phaseIndex,
+    cycleIndex,
+    muted,
+    finishedBanner,
+  ]);
 
-  // Auto-submit completion slightly after finishedBanner appears
   useEffect(() => {
     if (!finishedBanner || !payload) return;
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       api.completePopupAction({
         taskId: payload.task.id,
         action: "complete",
         trainedSeconds: Math.max(1, totalTrainedSecs),
         modeName: activeMode?.name ?? null,
       });
-    }, 1100);
-    return () => window.clearTimeout(t);
+    }, 1000);
+    return () => window.clearTimeout(timer);
   }, [finishedBanner, payload, totalTrainedSecs]);
 
-  if (!payload) {
-    return null;
-  }
+  if (!payload) return null;
 
   const { task, is_pro, free_pro_trials_remaining } = payload;
+  const resolvedCopy = resolveTaskCopy(task, locale);
 
   const handleStartGuided = async () => {
     if (!activeMode) return;
@@ -220,18 +246,17 @@ export const HudApp: React.FC = () => {
               : prev
           );
           setTrialNotice(
-            `已启用进阶模式免费体验（剩余 ${updatedLic.free_pro_trials_remaining} 次）`
+            t.hud.trialStartedNotice(updatedLic.free_pro_trials_remaining)
           );
         } catch (err) {
           setTrialNotice(String(err));
           return;
         }
       } else {
-        // Switch automatically to starter free mode or open Pro upgrade
         const freeMode = guide?.modes.find((m) => !m.proOnly);
         if (freeMode) {
           setModeId(freeMode.id);
-          setTrialNotice("3 次进阶免费体验已用完，已为你切换至免费入门模式");
+          setTrialNotice(t.hud.switchedFreeNotice);
         }
         return;
       }
@@ -266,18 +291,16 @@ export const HudApp: React.FC = () => {
 
   const handleTogglePrivacy = () => {
     if (!is_pro && !localPrivacy && free_pro_trials_remaining === 0) {
-      setTrialNotice("工位防窥隐私皮肤为 Pro 专属（¥68 买断解锁）");
+      setTrialNotice(t.hud.privacyProNotice);
       return;
     }
     setLocalPrivacy((v) => !v);
   };
 
   const displayTitle =
-    localPrivacy && guide ? guide.privacyTitle : task.title;
+    localPrivacy && guide ? guide.privacyTitle : resolvedCopy.title;
   const displaySubtitle =
-    localPrivacy && guide
-      ? "跟随呼吸光圈与轻音提示调整节奏，保持平稳自然呼吸"
-      : task.subtitle;
+    localPrivacy && guide ? t.hud.privacyFallbackSub : resolvedCopy.subtitle;
 
   const currentPhase = activeMode?.phases[phaseIndex];
   const phaseProgress = currentPhase
@@ -288,25 +311,47 @@ export const HudApp: React.FC = () => {
     : 0;
 
   return (
-    <div className="w-screen h-screen overflow-hidden p-2 flex items-start justify-center">
-      <div className="animate-hud-in w-full max-h-full flex flex-col rounded-2xl bg-slate-900/95 text-slate-100 border border-white/12 shadow-2xl backdrop-blur-xl overflow-hidden">
-        {/* Top bar */}
-        <div className="flex items-center justify-between px-4 pt-3 pb-2 border-b border-white/8">
+    <div
+      className="w-screen h-screen overflow-hidden p-2 flex items-start justify-center select-none"
+      lang={locale}
+    >
+      <div
+        className="animate-hud-in w-full max-h-full flex flex-col rounded-[16px] backdrop-blur-xl overflow-hidden"
+        style={{
+          backgroundColor: "var(--dp-hud-bg)",
+          color: "var(--dp-hud-ink)",
+          border: "1px solid var(--dp-hud-border)",
+          boxShadow: "var(--dp-shadow-hud)",
+        }}
+      >
+        {/* Top Chrome */}
+        <div
+          className="flex items-center justify-between px-4 pt-3 pb-2.5 border-b"
+          style={{ borderColor: "var(--dp-hud-border)" }}
+        >
           <div className="flex items-center gap-2">
-            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="text-xs font-medium text-slate-300">
-              {localPrivacy ? "轻刻 · 专注节拍" : `轻刻提醒 · ${payload.triggered_at}`}
+            <BrandGlyph size={15} />
+            <span
+              className="text-[11.5px] font-medium tabular-nums"
+              style={{ color: "var(--dp-hud-muted)" }}
+            >
+              {localPrivacy
+                ? t.hud.focusCadence
+                : t.hud.reminderHeader(payload.triggered_at)}
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             {(guide || task.kind === "hydration") && (
               <button
                 onClick={() =>
                   setLocalAnimStyle((s) => (s === "svg" ? "gif" : "svg"))
                 }
-                title="切换矢量 SVG / 3D GIF 动图"
-                className="px-2 py-0.5 rounded-full text-[10.5px] font-mono bg-white/8 hover:bg-white/14 text-sky-300 transition cursor-pointer"
+                className="px-2 py-0.5 rounded-[5px] text-[10.5px] font-mono transition cursor-pointer"
+                style={{
+                  backgroundColor: "var(--dp-hud-subtle)",
+                  color: "var(--dp-hud-muted)",
+                }}
               >
                 {localAnimStyle.toUpperCase()}
               </button>
@@ -315,29 +360,30 @@ export const HudApp: React.FC = () => {
             {guide && (
               <button
                 onClick={handleTogglePrivacy}
-                title="切换工位防窥隐私光圈"
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] transition cursor-pointer ${
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] text-[11px] transition cursor-pointer"
+                style={
                   localPrivacy
-                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
-                    : "bg-white/6 text-slate-300 hover:bg-white/12"
-                }`}
+                    ? {
+                        backgroundColor: "var(--dp-accent-tint)",
+                        color: "var(--dp-accent)",
+                      }
+                    : {
+                        backgroundColor: "var(--dp-hud-subtle)",
+                        color: "var(--dp-hud-muted)",
+                      }
+                }
               >
-                {localPrivacy ? (
-                  <>
-                    <Shield className="w-3 h-3" /> 防窥中
-                  </>
-                ) : (
-                  <>
-                    <EyeOff className="w-3 h-3" /> 防窥
-                  </>
-                )}
+                <NavIcon name="privacy" size={12} />
+                <span>
+                  {localPrivacy ? t.hud.privacyOn : t.hud.privacyOff}
+                </span>
               </button>
             )}
 
             <button
               onClick={() => setMuted((m) => !m)}
-              title={muted ? "开启声音" : "静音"}
-              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+              className="p-1 rounded-[6px] transition cursor-pointer hover:opacity-80"
+              style={{ color: "var(--dp-hud-muted)" }}
             >
               {muted ? (
                 <VolumeX className="w-3.5 h-3.5" />
@@ -353,38 +399,44 @@ export const HudApp: React.FC = () => {
                   action: "skip",
                 })
               }
-              title="跳过本次"
-              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+              className="p-1 rounded-[6px] transition cursor-pointer hover:opacity-80"
+              style={{ color: "var(--dp-hud-muted)" }}
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Body */}
+        {/* Form Drawer State */}
         {!isPlaying && showGuide && guide ? (
           <div className="flex flex-col flex-1 min-h-0">
-            {/* Guide Subheader */}
-            <div className="shrink-0 flex items-center justify-between px-4 py-2 bg-white/[0.03] border-b border-white/6">
+            <div
+              className="shrink-0 flex items-center justify-between px-4 py-2 border-b"
+              style={{ borderColor: "var(--dp-hud-border)" }}
+            >
               <button
                 onClick={handleCloseGuide}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-300 hover:text-white transition cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11.5px] font-medium cursor-pointer hover:opacity-80"
+                style={{ color: "var(--dp-hud-muted)" }}
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> 返回提醒
+                <ArrowLeft className="w-3.5 h-3.5" />
+                {t.hud.back}
               </button>
               <button
                 onClick={() => api.openDashboardFromHud(task.kind)}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-300 hover:text-emerald-200 transition cursor-pointer"
-                title="打开主界面专项运动馆查看双视图大图与默认模式设置"
+                className="inline-flex items-center gap-1 text-[11.5px] font-medium cursor-pointer hover:opacity-80"
+                style={{ color: "var(--dp-accent)" }}
               >
-                运动馆详情 <ExternalLink className="w-3 h-3" />
+                {t.hud.openStudio}
+                <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            {/* Scrollable Guide Body */}
-            <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-2.5">
-              {/* Compact Live Animation Preview */}
-              <div className="flex items-center gap-3 rounded-xl bg-slate-950/65 border border-white/8 p-2.5">
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3">
+              <div
+                className="flex items-center gap-3 rounded-[10px] p-2.5 text-[#F2F4F3]"
+                style={{ backgroundColor: "var(--dp-stage-bg)" }}
+              >
                 <ExerciseVisual
                   kind={task.kind}
                   cue={
@@ -397,85 +449,117 @@ export const HudApp: React.FC = () => {
                   modeId={activeMode?.id}
                   phaseIndex={guideDemoIdx}
                   renderStyle={localAnimStyle}
+                  locale={locale}
                   compact
                 />
-                <div className="flex-1 min-w-0 space-y-1">
-                  <div className="text-xs font-semibold text-white truncate">
+                <div className="flex-1 min-w-0 space-y-0.5">
+                  <div className="text-[12px] font-semibold truncate">
                     {guide.name}
                   </div>
-                  <div className="text-[11px] text-emerald-300 font-medium">
-                    {activeMode?.phases[guideDemoIdx]?.label ?? "动作演示"}
+                  <div className="text-[11px] text-[#58C4A3] font-medium">
+                    {activeMode?.phases[guideDemoIdx]?.label ?? guide.name}
                   </div>
-                  <p className="text-[11px] text-slate-400 leading-snug line-clamp-2">
+                  <p className="text-[11px] text-[#9BA29E] leading-snug line-clamp-2">
                     {activeMode?.phases[guideDemoIdx]?.hint ?? guide.tagline}
                   </p>
                 </div>
               </div>
 
-              {/* How-to Steps */}
               <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold text-slate-200">
-                  动作发力要领
+                <div className="text-[11.5px] font-semibold">
+                  {t.workouts.formKeyPoints}
                 </div>
                 {guide.howToSteps.map((step, idx) => (
                   <div
                     key={idx}
-                    className="flex items-start gap-1.5 text-[11px] text-slate-300 leading-relaxed"
+                    className="flex items-start gap-2 text-[11.5px] leading-relaxed"
+                    style={{ color: "var(--dp-hud-muted)" }}
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                    <span
+                      className="mt-0.5 inline-flex w-4 h-4 rounded-full items-center justify-center text-[10px] font-mono shrink-0"
+                      style={{
+                        backgroundColor: "var(--dp-accent-tint)",
+                        color: "var(--dp-accent)",
+                      }}
+                    >
+                      {idx + 1}
+                    </span>
                     <span>{step}</span>
                   </div>
                 ))}
               </div>
 
-              {/* Cautions */}
               {guide.cautions.length > 0 && (
-                <div className="rounded-xl bg-amber-500/10 border border-amber-400/20 px-2.5 py-2 space-y-1">
-                  <div className="flex items-center gap-1 text-[11px] font-semibold text-amber-300">
-                    <AlertCircle className="w-3 h-3" /> 注意事项
-                  </div>
+                <div
+                  className="rounded-[9px] px-3 py-2 space-y-1 border"
+                  style={{
+                    backgroundColor: "var(--dp-warn-tint)",
+                    borderColor: "var(--dp-warn-border)",
+                  }}
+                >
                   {guide.cautions.map((c, idx) => (
                     <p
                       key={idx}
-                      className="text-[10.5px] text-amber-200/85 leading-relaxed"
+                      className="text-[11px] leading-relaxed"
+                      style={{ color: "var(--dp-warn)" }}
                     >
-                      • {c}
+                      {c}
                     </p>
                   ))}
                 </div>
               )}
             </div>
 
-            {/* Sticky Bottom Action */}
-            <div className="shrink-0 px-4 py-2.5 border-t border-white/8 bg-slate-900/95 flex items-center gap-2">
+            <div
+              className="shrink-0 px-4 py-2.5 border-t flex items-center gap-2"
+              style={{ borderColor: "var(--dp-hud-border)" }}
+            >
               <button
                 onClick={handleCloseGuide}
-                className="px-3 py-2 rounded-xl bg-white/8 hover:bg-white/14 text-[11px] text-slate-300 transition cursor-pointer"
+                className="dp-btn-secondary px-3 py-2 text-[11.5px]"
               >
-                收起
+                {t.hud.collapse}
               </button>
               <button
                 onClick={handleStartGuided}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs shadow-lg shadow-emerald-500/20 transition cursor-pointer"
+                className="flex-1 dp-btn-primary py-2 text-[12px]"
               >
-                <Play className="w-3.5 h-3.5 fill-current" /> 开始跟练 ·{" "}
-                {localPrivacy ? "专注节拍" : activeMode?.name}
+                <Play className="w-3.5 h-3.5 fill-current" />
+                {t.hud.startGuided}
               </button>
             </div>
           </div>
         ) : !isPlaying ? (
+          /* Compact Reminder Prompt State */
           <div className="px-4 py-3.5 space-y-3">
-            <div>
-              <h3 className="text-base font-semibold tracking-tight text-white">
-                {displayTitle}
-              </h3>
-              <p className="text-xs text-slate-300/85 mt-0.5 leading-relaxed line-clamp-2">
-                {displaySubtitle}
-              </p>
+            <div className="flex items-start gap-3">
+              <span
+                className="dp-icon-well !w-9 !h-9"
+                style={
+                  task.kind === "hydration"
+                    ? {
+                        backgroundColor: "var(--dp-water-tint)",
+                        color: "var(--dp-water)",
+                      }
+                    : undefined
+                }
+              >
+                <ModuleIcon kind={task.kind} size={20} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-[15px] font-semibold tracking-[-0.015em] leading-snug truncate">
+                  {displayTitle}
+                </h3>
+                <p
+                  className="text-[12px] mt-0.5 leading-snug line-clamp-2"
+                  style={{ color: "var(--dp-hud-muted)" }}
+                >
+                  {displaySubtitle}
+                </p>
+              </div>
             </div>
 
-            {/* Mode selector pill for guided workouts */}
-            {guide && !localPrivacy && (
+            {guide && !localPrivacy && guide.modes.length > 1 && (
               <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
                 {guide.modes.map((m) => {
                   const selected = activeMode?.id === m.id;
@@ -485,13 +569,20 @@ export const HudApp: React.FC = () => {
                     <button
                       key={m.id}
                       onClick={() => setModeId(m.id)}
-                      className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer ${
+                      className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[11px] font-medium transition cursor-pointer"
+                      style={
                         selected
-                          ? "bg-emerald-500 text-slate-950"
-                          : "bg-white/6 text-slate-300 hover:bg-white/12"
-                      }`}
+                          ? {
+                              backgroundColor: "var(--dp-accent-tint)",
+                              color: "var(--dp-accent)",
+                            }
+                          : {
+                              backgroundColor: "var(--dp-hud-subtle)",
+                              color: "var(--dp-hud-muted)",
+                            }
+                      }
                     >
-                      {locked && <Lock className="w-2.5 h-2.5 opacity-80" />}
+                      {locked && <Lock className="w-2.5 h-2.5 opacity-70" />}
                       {m.name}
                     </button>
                   );
@@ -500,63 +591,66 @@ export const HudApp: React.FC = () => {
             )}
 
             {trialNotice && (
-              <p className="text-[11px] text-amber-300/95 bg-amber-500/10 border border-amber-400/20 rounded-lg px-2.5 py-1">
+              <p
+                className="text-[11px] rounded-[7px] px-2.5 py-1 border"
+                style={{
+                  backgroundColor: "var(--dp-warn-tint)",
+                  borderColor: "var(--dp-warn-border)",
+                  color: "var(--dp-warn)",
+                }}
+              >
                 {trialNotice}
               </p>
             )}
 
-            {/* Primary Action */}
             {task.kind === "hydration" ? (
               <div className="space-y-2.5">
-                <div className="flex items-center gap-3">
-                  <ExerciseVisual
-                    kind="hydration"
-                    cue="focus"
-                    phaseProgress={0.5}
-                    compact
-                    renderStyle={localAnimStyle}
-                    waterRatio={
-                      payload.today_water_ml /
-                      Math.max(1, payload.daily_water_goal_ml)
-                    }
-                  />
-                  <div className="flex-1 space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
-                      <span>
-                        今日已饮水{" "}
-                        <strong className="text-sky-300">
-                          {payload.today_water_ml}
-                        </strong>{" "}
-                        / {payload.daily_water_goal_ml} ml
-                      </span>
-                      <span>
-                        {Math.min(
+                <div className="space-y-1.5">
+                  <div
+                    className="flex items-center justify-between text-[11.5px] tabular-nums"
+                    style={{ color: "var(--dp-hud-muted)" }}
+                  >
+                    <span>
+                      <strong
+                        className="font-semibold"
+                        style={{ color: "var(--dp-hud-ink)" }}
+                      >
+                        {payload.today_water_ml}
+                      </strong>{" "}
+                      / {payload.daily_water_goal_ml} ml
+                    </span>
+                    <span>
+                      {Math.min(
+                        100,
+                        Math.round(
+                          (payload.today_water_ml /
+                            Math.max(1, payload.daily_water_goal_ml)) *
+                            100
+                        )
+                      )}
+                      %
+                    </span>
+                  </div>
+                  <div
+                    className="h-[5px] rounded-full overflow-hidden"
+                    style={{ backgroundColor: "var(--dp-hud-subtle)" }}
+                  >
+                    <div
+                      className="h-full rounded-full transition-all"
+                      style={{
+                        width: `${Math.min(
                           100,
-                          Math.round(
-                            (payload.today_water_ml /
-                              Math.max(1, payload.daily_water_goal_ml)) *
-                              100
-                          )
-                        )}
-                        %
-                      </span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-white/8 overflow-hidden">
-                      <div
-                        className="h-full bg-gradient-to-r from-sky-400 to-emerald-400 rounded-full transition-all"
-                        style={{
-                          width: `${Math.min(
-                            100,
-                            (payload.today_water_ml /
-                              Math.max(1, payload.daily_water_goal_ml)) *
-                              100
-                          )}%`,
-                        }}
-                      />
-                    </div>
+                          (payload.today_water_ml /
+                            Math.max(1, payload.daily_water_goal_ml)) *
+                            100
+                        )}%`,
+                        backgroundColor: "var(--dp-water)",
+                      }}
+                    />
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2 pt-0.5">
+
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() =>
                       api.completePopupAction({
@@ -565,10 +659,9 @@ export const HudApp: React.FC = () => {
                         waterMlAdded: task.water_ml_step ?? 200,
                       })
                     }
-                    className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs transition cursor-pointer"
+                    className="dp-btn-primary py-2 text-[12px] tabular-nums"
                   >
-                    <Droplets className="w-3.5 h-3.5" /> 喝了一杯 (+
-                    {task.water_ml_step ?? 200}ml)
+                    {t.hud.logCup(task.water_ml_step ?? 200)}
                   </button>
                   <button
                     onClick={() =>
@@ -578,9 +671,9 @@ export const HudApp: React.FC = () => {
                         snoozeMinutes: 10,
                       })
                     }
-                    className="flex items-center justify-center gap-1 py-2 rounded-xl bg-white/8 hover:bg-white/14 text-slate-200 text-xs transition cursor-pointer"
+                    className="dp-btn-secondary py-2 text-[12px]"
                   >
-                    <Clock className="w-3.5 h-3.5" /> 10 分钟后再提醒
+                    {t.hud.snooze10m}
                   </button>
                 </div>
               </div>
@@ -588,23 +681,24 @@ export const HudApp: React.FC = () => {
               <div className="space-y-2">
                 <button
                   onClick={handleStartGuided}
-                  className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs shadow-lg shadow-emerald-500/20 transition cursor-pointer"
+                  className="w-full dp-btn-primary py-2.5 text-[12.5px]"
                 >
                   {activeMode.proOnly && !is_pro ? (
                     free_pro_trials_remaining > 0 ? (
                       <>
-                        <Sparkles className="w-3.5 h-3.5" /> 免费体验跟练（剩{" "}
-                        {free_pro_trials_remaining} 次）
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        {t.hud.freeTrialBtn(free_pro_trials_remaining)}
                       </>
                     ) : (
                       <>
-                        <Lock className="w-3.5 h-3.5" /> 解锁 Pro 或切回免费入门模式
+                        <Lock className="w-3.5 h-3.5" />
+                        {t.reminders.upgradeAction}
                       </>
                     )
                   ) : (
                     <>
-                      <Play className="w-3.5 h-3.5 fill-current" /> 开始跟练 ·{" "}
-                      {localPrivacy ? "专注节拍" : activeMode.name}
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      {t.hud.startGuided}
                     </>
                   )}
                 </button>
@@ -619,9 +713,9 @@ export const HudApp: React.FC = () => {
                         modeName: activeMode?.name ?? null,
                       })
                     }
-                    className="py-1.5 rounded-lg bg-white/6 hover:bg-white/12 text-[11px] text-slate-300 transition cursor-pointer"
+                    className="dp-btn-secondary py-1.5 text-[11.5px]"
                   >
-                    ✓ 直接打卡
+                    {t.hud.checkIn}
                   </button>
                   <button
                     onClick={() =>
@@ -631,20 +725,19 @@ export const HudApp: React.FC = () => {
                         snoozeMinutes: 5,
                       })
                     }
-                    className="py-1.5 rounded-lg bg-white/6 hover:bg-white/12 text-[11px] text-slate-300 transition cursor-pointer"
+                    className="dp-btn-secondary py-1.5 text-[11.5px]"
                   >
-                    推迟 5 分钟
+                    {t.hud.snooze5m}
                   </button>
                   <button
                     onClick={handleOpenGuide}
-                    className="py-1.5 rounded-lg bg-white/6 hover:bg-white/12 text-[11px] text-slate-300 transition cursor-pointer"
+                    className="dp-btn-secondary py-1.5 text-[11.5px]"
                   >
-                    动作指南
+                    {t.hud.guideBtn}
                   </button>
                 </div>
               </div>
             ) : (
-              /* Simple Custom Reminder */
               <div className="grid grid-cols-3 gap-2 pt-1">
                 <button
                   onClick={() =>
@@ -653,9 +746,10 @@ export const HudApp: React.FC = () => {
                       action: "complete",
                     })
                   }
-                  className="col-span-2 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition cursor-pointer"
+                  className="col-span-2 dp-btn-primary py-2 text-[12px]"
                 >
-                  <Check className="w-3.5 h-3.5" /> 已完成
+                  <Check className="w-3.5 h-3.5" />
+                  {t.common.done}
                 </button>
                 <button
                   onClick={() =>
@@ -665,92 +759,120 @@ export const HudApp: React.FC = () => {
                       snoozeMinutes: 5,
                     })
                   }
-                  className="py-2 rounded-xl bg-white/8 hover:bg-white/14 text-slate-200 text-xs transition cursor-pointer"
+                  className="dp-btn-secondary py-2 text-[12px]"
                 >
-                  推迟 5m
+                  {t.hud.snooze5m}
                 </button>
               </div>
             )}
           </div>
         ) : (
-          /* Expanded In-Place Guided Phase Player */
+          /* Guided Session Player State */
           <div className="px-4 py-3.5 flex flex-col items-center text-center space-y-2.5">
             {finishedBanner ? (
-              <div className="py-12 flex flex-col items-center space-y-3">
-                <div className="w-14 h-14 rounded-full bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400">
-                  <Check className="w-7 h-7" />
+              <div className="py-14 flex flex-col items-center space-y-3">
+                <div
+                  className="w-12 h-12 rounded-full flex items-center justify-center"
+                  style={{
+                    backgroundColor: "var(--dp-accent-tint)",
+                    color: "var(--dp-accent)",
+                  }}
+                >
+                  <Check className="w-6 h-6" />
                 </div>
-                <div className="text-base font-semibold text-white">
-                  太棒了！已完成本次健康微运动
-                </div>
-                <div className="text-xs text-slate-400">
-                  已自动记入今日健康习惯统计
+                <div className="text-[14.5px] font-semibold">
+                  {t.hud.sessionComplete}
                 </div>
               </div>
             ) : (
               <>
-                <div className="w-full flex items-center justify-between text-[11px] text-slate-400">
-                  <span>
+                <div
+                  className="w-full flex items-center justify-between text-[11.5px]"
+                  style={{ color: "var(--dp-hud-muted)" }}
+                >
+                  <span className="truncate">
                     {localPrivacy
-                      ? "专注节律进行中"
-                      : activeMode?.name ?? task.title}
+                      ? t.hud.focusCadence
+                      : activeMode?.name ?? resolvedCopy.title}
                   </span>
-                  <span className="font-mono text-emerald-300">
-                    第 {cycleIndex + 1} / {activeMode?.cycles ?? 1} 组
+                  <span
+                    className="font-mono tabular-nums font-medium"
+                    style={{ color: "var(--dp-accent)" }}
+                  >
+                    {t.hud.cycleProgress(
+                      cycleIndex + 1,
+                      activeMode?.cycles ?? 1
+                    )}
                   </span>
                 </div>
 
-                {/* Live Animated Vector Visual / 3D GIF / Privacy Orb */}
-                <ExerciseVisual
-                  kind={task.kind}
-                  cue={currentPhase?.cue ?? "focus"}
-                  phaseProgress={phaseProgress}
-                  privacyMode={localPrivacy}
-                  modeId={activeMode?.id}
-                  phaseIndex={phaseIndex}
-                  renderStyle={localAnimStyle}
-                />
+                <div
+                  className="w-full rounded-[12px] py-1"
+                  style={{ backgroundColor: "var(--dp-stage-bg)" }}
+                >
+                  <ExerciseVisual
+                    kind={task.kind}
+                    cue={currentPhase?.cue ?? "focus"}
+                    phaseProgress={phaseProgress}
+                    privacyMode={localPrivacy}
+                    modeId={activeMode?.id}
+                    phaseIndex={phaseIndex}
+                    renderStyle={localAnimStyle}
+                    locale={locale}
+                  />
+                </div>
 
-                {/* Current Phase Prompt & Countdown */}
                 <div className="space-y-1">
-                  <div className="flex items-baseline justify-center gap-2">
-                    <span className="text-lg font-bold text-white">
+                  <div className="flex items-baseline justify-center gap-2.5">
+                    <span className="text-[16px] font-semibold">
                       {localPrivacy
                         ? currentPhase?.privacyLabel
                         : currentPhase?.label}
                     </span>
-                    <span className="text-2xl font-mono font-bold text-emerald-400">
+                    <span
+                      className="text-[24px] font-mono tabular-nums font-semibold"
+                      style={{ color: "var(--dp-accent)" }}
+                    >
                       {phaseSecsLeft}s
                     </span>
                   </div>
-                  <p className="text-xs text-slate-300/85 max-w-[320px] min-h-[32px]">
+                  <p
+                    className="text-[12px] max-w-[320px] min-h-[30px]"
+                    style={{ color: "var(--dp-hud-muted)" }}
+                  >
                     {localPrivacy
                       ? currentPhase?.privacyHint
                       : currentPhase?.hint}
                   </p>
                 </div>
 
-                {/* Smooth Phase Progress Bar */}
-                <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <div
+                  className="w-full h-[4px] rounded-full overflow-hidden"
+                  style={{ backgroundColor: "var(--dp-hud-subtle)" }}
+                >
                   <div
-                    className="h-full bg-gradient-to-r from-emerald-400 to-sky-400"
-                    style={{ width: `${phaseProgress * 100}%` }}
+                    className="h-full"
+                    style={{
+                      width: `${phaseProgress * 100}%`,
+                      backgroundColor: "var(--dp-accent)",
+                    }}
                   />
                 </div>
 
-                {/* Controls */}
                 <div className="w-full grid grid-cols-2 gap-2 pt-1">
                   <button
                     onClick={() => setIsPaused((p) => !p)}
-                    className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white/8 hover:bg-white/14 text-xs text-slate-200 transition cursor-pointer"
+                    className="dp-btn-secondary py-2 text-[12px]"
                   >
                     {isPaused ? (
                       <>
-                        <Play className="w-3.5 h-3.5" /> 继续
+                        <Play className="w-3.5 h-3.5" />
+                        {t.common.resume}
                       </>
                     ) : (
                       <>
-                        <Pause className="w-3.5 h-3.5" /> 暂停
+                        <Pause className="w-3.5 h-3.5" />
+                        {t.common.pause}
                       </>
                     )}
                   </button>
@@ -763,9 +885,10 @@ export const HudApp: React.FC = () => {
                         modeName: activeMode?.name ?? null,
                       })
                     }
-                    className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-xs text-emerald-300 font-medium transition cursor-pointer"
+                    className="dp-btn-primary py-2 text-[12px]"
                   >
-                    <Check className="w-3.5 h-3.5" /> 完成打卡
+                    <Check className="w-3.5 h-3.5" />
+                    {t.common.done}
                   </button>
                 </div>
               </>

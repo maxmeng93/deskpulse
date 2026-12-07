@@ -1,14 +1,7 @@
 import React, { useEffect, useState } from "react";
+import { Check, Lock, Play } from "lucide-react";
 import {
-  AlertCircle,
-  CheckCircle2,
-  EyeOff,
-  Lock,
-  Play,
-  Shield,
-  Sparkles,
-} from "lucide-react";
-import {
+  AppLocale,
   AppSettings,
   CustomWorkoutParams,
   LicenseView,
@@ -16,11 +9,14 @@ import {
   ReminderTask,
   TaskKind,
 } from "../../types";
-import { EXERCISE_GUIDES } from "../../lib/builtinTemplates";
+import { getExerciseGuides } from "../../lib/builtinTemplates";
+import { getDict, getModuleShortName } from "../../i18n";
 import { ExerciseVisual } from "../../components/animations/ExerciseAnimations";
+import { ModuleIcon, NavIcon } from "../../components/icons/DeskPulseIcons";
 import { api } from "../../lib/ipc";
 
 interface Props {
+  locale: AppLocale;
   tasks: ReminderTask[];
   settings: AppSettings;
   license: LicenseView;
@@ -30,19 +26,20 @@ interface Props {
   onGoUpgrade: () => void;
 }
 
-const STUDIO_TABS: { kind: TaskKind; taskId: string; label: string }[] = [
-  { kind: "cervical", taskId: "builtin-cervical", label: "🧘 颈椎深度康复" },
-  { kind: "kegel", taskId: "builtin-kegel", label: "✨ 凯格尔训练" },
-  { kind: "calf_raise", taskId: "builtin-calf-raise", label: "🦶 提踵激活" },
-  { kind: "wrist", taskId: "builtin-wrist", label: "🖐️ 手腕腱鞘操" },
-  { kind: "upper_back", taskId: "builtin-upper-back", label: "🦅 W 字夹背开胸" },
-  { kind: "standing", taskId: "builtin-standing", label: "🦴 腰椎减压唤臀" },
-  { kind: "breathing", taskId: "builtin-breathing", label: "🌬️ 生理叹息呼吸" },
-  { kind: "eye_rest", taskId: "builtin-eye-rest", label: "👀 20-20-20 护眼" },
-  { kind: "micro_check", taskId: "builtin-micro-check", label: "😌 润眼 & 松牙关" },
+const STUDIO_MODULES: { kind: TaskKind; taskId: string }[] = [
+  { kind: "cervical", taskId: "builtin-cervical" },
+  { kind: "kegel", taskId: "builtin-kegel" },
+  { kind: "calf_raise", taskId: "builtin-calf-raise" },
+  { kind: "wrist", taskId: "builtin-wrist" },
+  { kind: "upper_back", taskId: "builtin-upper-back" },
+  { kind: "standing", taskId: "builtin-standing" },
+  { kind: "breathing", taskId: "builtin-breathing" },
+  { kind: "eye_rest", taskId: "builtin-eye-rest" },
+  { kind: "micro_check", taskId: "builtin-micro-check" },
 ];
 
 export const WorkoutsView: React.FC<Props> = ({
+  locale,
   tasks,
   settings,
   license,
@@ -51,8 +48,11 @@ export const WorkoutsView: React.FC<Props> = ({
   onRefresh,
   onGoUpgrade,
 }) => {
+  const t = getDict(locale);
+  const guides = getExerciseGuides(locale);
+
   const [selectedKind, setSelectedKind] = useState<TaskKind>(
-    focusKind && EXERCISE_GUIDES[focusKind] ? focusKind : "cervical"
+    focusKind && guides[focusKind] ? focusKind : "cervical"
   );
   const [previewPrivacy, setPreviewPrivacy] = useState(false);
   const [viewStyle, setViewStyle] = useState<"compare" | "svg" | "gif">(
@@ -64,10 +64,10 @@ export const WorkoutsView: React.FC<Props> = ({
   const [demoPhaseIdx, setDemoPhaseIdx] = useState(0);
   const [demoProgress, setDemoProgress] = useState(0);
 
-  const guide = EXERCISE_GUIDES[selectedKind];
+  const guide = guides[selectedKind];
   const tabMeta =
-    STUDIO_TABS.find((t) => t.kind === selectedKind) ?? STUDIO_TABS[0];
-  const boundTask = tasks.find((t) => t.id === tabMeta.taskId);
+    STUDIO_MODULES.find((x) => x.kind === selectedKind) ?? STUDIO_MODULES[0];
+  const boundTask = tasks.find((x) => x.id === tabMeta.taskId);
 
   const activePreviewMode =
     guide?.modes.find(
@@ -75,7 +75,7 @@ export const WorkoutsView: React.FC<Props> = ({
     ) ?? guide?.modes[0];
 
   useEffect(() => {
-    if (focusKind && EXERCISE_GUIDES[focusKind]) {
+    if (focusKind && guides[focusKind]) {
       setSelectedKind(focusKind);
     }
   }, [focusKind, focusSeq]);
@@ -86,16 +86,17 @@ export const WorkoutsView: React.FC<Props> = ({
     setDemoProgress(0);
   }, [selectedKind]);
 
-  // Smooth 60fps studio preview loop driven by the active mode's real phases
   useEffect(() => {
     if (!activePreviewMode || activePreviewMode.phases.length === 0) return;
 
     let rafId = 0;
     let lastTs = performance.now();
-    // Speed up long 15s-20s rest phases slightly in studio preview so user sees full cycle quickly
     const phasePreviewDurationMs = Math.min(
       3600,
-      Math.max(1600, (activePreviewMode.phases[demoPhaseIdx]?.durationSecs ?? 3) * 850)
+      Math.max(
+        1600,
+        (activePreviewMode.phases[demoPhaseIdx]?.durationSecs ?? 3) * 850
+      )
     );
 
     const step = (now: number) => {
@@ -150,52 +151,80 @@ export const WorkoutsView: React.FC<Props> = ({
   if (!guide) return null;
 
   return (
-    <div className="space-y-5">
-      {/* Sub-navigation pills */}
-      <div className="flex flex-wrap gap-2">
-        {STUDIO_TABS.map((t) => (
-          <button
-            key={t.kind}
-            onClick={() => setSelectedKind(t.kind)}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
-              selectedKind === t.kind
-                ? "bg-slate-900 dark:bg-emerald-500 text-white dark:text-slate-950 shadow-xs"
-                : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+    <div className="space-y-6">
+      {/* Header */}
+      <header className="flex items-center justify-between">
+        <h1 className="text-[22px] font-semibold tracking-[-0.02em]">
+          {t.nav.workouts}
+        </h1>
+        <button
+          onClick={async () => {
+            const nextDefault =
+              (settings.animation_style ?? "svg") === "svg" ? "gif" : "svg";
+            await api.updateSettings({
+              ...settings,
+              animation_style: nextDefault,
+            });
+            onRefresh();
+          }}
+          className="dp-btn-secondary px-3 py-1.5 text-[11.5px] font-mono"
+        >
+          {t.workouts.defaultRender(
+            (settings.animation_style ?? "svg").toUpperCase()
+          )}
+        </button>
+      </header>
+
+      {/* Module Selector Strip (Zero Emojis — Custom SVGs) */}
+      <div className="flex flex-wrap gap-1.5">
+        {STUDIO_MODULES.map((m) => {
+          const active = selectedKind === m.kind;
+          return (
+            <button
+              key={m.kind}
+              onClick={() => setSelectedKind(m.kind)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-[12px] font-medium transition cursor-pointer border ${
+                active
+                  ? "bg-[var(--dp-accent)] text-[var(--dp-accent-fg)] border-transparent"
+                  : "bg-[var(--dp-surface)] text-[var(--dp-ink-secondary)] border-[var(--dp-border)] hover:text-[var(--dp-ink)] hover:border-[var(--dp-border-strong)]"
+              }`}
+            >
+              <ModuleIcon kind={m.kind} size={15} />
+              <span>{getModuleShortName(m.kind, locale)}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Top Split: Live Vector / GIF Motion Preview + Anatomical Guide */}
+      {/* Stage + Form Guide */}
       <div
         className={`grid grid-cols-1 ${
           viewStyle === "compare" ? "" : "lg:grid-cols-5"
         } gap-4`}
       >
-        {/* Left / Top: Live Vector vs 3D GIF Animation Box */}
+        {/* Motion Stage */}
         <div
           className={`${
             viewStyle === "compare" ? "" : "lg:col-span-2"
-          } rounded-2xl bg-slate-900 text-white p-5 flex flex-col justify-between border border-slate-800`}
+          } rounded-[12px] p-5 flex flex-col justify-between border border-white/8 text-[#F2F4F3]`}
+          style={{ backgroundColor: "var(--dp-stage-bg)" }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex items-center rounded-lg bg-white/8 p-0.5 text-[11px]">
+            <div className="inline-flex items-center rounded-[8px] bg-white/8 p-0.5 text-[11.5px]">
               {(
                 [
-                  ["compare", "同屏对比"],
-                  ["svg", "矢量 SVG"],
-                  ["gif", "3D 动图 GIF"],
+                  ["compare", t.workouts.compareView],
+                  ["svg", t.workouts.vectorSvg],
+                  ["gif", t.workouts.gif3d],
                 ] as const
               ).map(([mode, lbl]) => (
                 <button
                   key={mode}
                   onClick={() => setViewStyle(mode)}
-                  className={`px-2.5 py-1 rounded-md font-medium transition cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-[6px] font-medium transition cursor-pointer ${
                     viewStyle === mode
-                      ? "bg-emerald-500 text-slate-950 font-semibold"
-                      : "text-slate-300 hover:text-white"
+                      ? "bg-[#58C4A3] text-[#0E241D]"
+                      : "text-[#9BA29E] hover:text-white"
                   }`}
                 >
                   {lbl}
@@ -203,47 +232,24 @@ export const WorkoutsView: React.FC<Props> = ({
               ))}
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <button
-                onClick={async () => {
-                  const nextDefault =
-                    (settings.animation_style ?? "svg") === "svg"
-                      ? "gif"
-                      : "svg";
-                  await api.updateSettings({
-                    ...settings,
-                    animation_style: nextDefault,
-                  });
-                  onRefresh();
-                }}
-                className="px-2.5 py-1 rounded-full text-[11px] bg-white/10 hover:bg-white/15 text-sky-300 transition cursor-pointer"
-                title="切换提醒弹窗默认使用的动画风格"
-              >
-                弹窗默认：{(settings.animation_style ?? "svg").toUpperCase()}（点此切换）
-              </button>
-
-              <button
-                onClick={() => setPreviewPrivacy((p) => !p)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] transition cursor-pointer ${
-                  previewPrivacy
-                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
-                    : "bg-white/10 text-slate-300 hover:bg-white/15"
-                }`}
-              >
-                {previewPrivacy ? (
-                  <>
-                    <Shield className="w-3 h-3" /> 防窥已开启
-                  </>
-                ) : (
-                  <>
-                    <EyeOff className="w-3 h-3" /> 防窥皮肤
-                  </>
-                )}
-              </button>
-            </div>
+            <button
+              onClick={() => setPreviewPrivacy((p) => !p)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[11.5px] transition cursor-pointer border ${
+                previewPrivacy
+                  ? "bg-[#58C4A3]/18 text-[#58C4A3] border-[#58C4A3]/35"
+                  : "bg-white/6 text-[#9BA29E] border-white/8 hover:text-white"
+              }`}
+            >
+              <NavIcon name="privacy" size={14} />
+              <span>
+                {previewPrivacy
+                  ? t.workouts.privacyActive
+                  : t.workouts.privacySkin}
+              </span>
+            </button>
           </div>
 
-          <div className="my-3">
+          <div className="my-4">
             <ExerciseVisual
               kind={selectedKind}
               cue={demoCue}
@@ -252,10 +258,10 @@ export const WorkoutsView: React.FC<Props> = ({
               modeId={activePreviewMode?.id}
               phaseIndex={demoPhaseIdx}
               renderStyle={viewStyle}
+              locale={locale}
             />
           </div>
 
-          {/* Quick mode preview switcher right inside the animation box */}
           {guide.modes.length > 1 && !previewPrivacy && (
             <div className="flex flex-wrap justify-center gap-1.5 mb-2">
               {guide.modes.map((m) => {
@@ -268,10 +274,10 @@ export const WorkoutsView: React.FC<Props> = ({
                       setDemoPhaseIdx(0);
                       setDemoProgress(0);
                     }}
-                    className={`px-2.5 py-0.5 rounded-full text-[10.5px] transition cursor-pointer ${
+                    className={`px-2.5 py-0.5 rounded-[6px] text-[11px] transition cursor-pointer border ${
                       active
-                        ? "bg-emerald-500/25 text-emerald-300 border border-emerald-400/40"
-                        : "bg-white/6 text-slate-400 hover:text-slate-200"
+                        ? "bg-[#58C4A3]/18 text-[#58C4A3] border-[#58C4A3]/35"
+                        : "bg-white/5 text-[#9BA29E] border-transparent hover:text-white"
                     }`}
                   >
                     {m.name}
@@ -281,82 +287,104 @@ export const WorkoutsView: React.FC<Props> = ({
             </div>
           )}
 
-          <div className="text-center space-y-1">
-            <div className="text-sm font-semibold text-emerald-300">
+          <div className="text-center">
+            <div className="text-[13px] font-medium text-[#F2F4F3]">
               {previewPrivacy
-                ? currentDemoPhase?.privacyLabel ?? "专注呼吸节律"
-                : `${currentDemoPhase?.label ?? "动作演示"} · ${
-                    currentDemoPhase?.hint ?? ""
-                  }`}
+                ? currentDemoPhase?.privacyLabel
+                : currentDemoPhase?.label}
             </div>
-            <p className="text-[11px] text-slate-400">
-              60fps 运动学实时渲染 · 严格同步自定义倒计时秒数与暂停状态
-            </p>
+            <div className="text-[11.5px] text-[#9BA29E] mt-0.5">
+              {previewPrivacy
+                ? currentDemoPhase?.privacyHint
+                : currentDemoPhase?.hint}
+            </div>
           </div>
         </div>
 
-        {/* Right / Bottom: Scientific Principle & Correct Form Guide */}
+        {/* Form Cues Card */}
         <div
           className={`${
             viewStyle === "compare" ? "" : "lg:col-span-3"
-          } rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 space-y-4 shadow-xs`}
+          } dp-card p-5 space-y-4`}
         >
-          <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              {guide.name}
-            </h2>
-            <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-0.5">
-              {guide.tagline}
-            </p>
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mt-2">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2.5">
+              <span className="dp-icon-well !w-8 !h-8">
+                <ModuleIcon kind={selectedKind} size={18} />
+              </span>
+              <div>
+                <h2 className="text-[16px] font-semibold tracking-[-0.015em]">
+                  {guide.name}
+                </h2>
+                <p className="text-[12px] text-[var(--dp-ink-secondary)]">
+                  {guide.tagline}
+                </p>
+              </div>
+            </div>
+            <p className="text-[12.5px] text-[var(--dp-ink-secondary)] leading-relaxed pt-1">
               {guide.whyItMatters}
             </p>
           </div>
 
-          <div className="space-y-1.5">
-            <div className="text-xs font-semibold text-slate-900 dark:text-white">
-              动作发力要领
+          <div className="space-y-2 pt-1 border-t border-[var(--dp-border)]">
+            <div className="text-[12px] font-semibold text-[var(--dp-ink)]">
+              {t.workouts.formKeyPoints}
             </div>
-            {guide.howToSteps.map((step, i) => (
-              <div
-                key={i}
-                className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{step}</span>
-              </div>
-            ))}
+            <div className="space-y-1.5">
+              {guide.howToSteps.map((step, i) => (
+                <div
+                  key={i}
+                  className="flex items-start gap-2.5 text-[12.5px] text-[var(--dp-ink-secondary)] leading-relaxed"
+                >
+                  <span
+                    className="mt-1 inline-flex w-4 h-4 rounded-full items-center justify-center text-[10px] font-mono shrink-0"
+                    style={{
+                      backgroundColor: "var(--dp-accent-tint)",
+                      color: "var(--dp-accent)",
+                    }}
+                  >
+                    {i + 1}
+                  </span>
+                  <span>{step}</span>
+                </div>
+              ))}
+            </div>
           </div>
 
-          <div className="rounded-xl bg-amber-500/8 border border-amber-500/20 p-3 space-y-1">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
-              <AlertCircle className="w-3.5 h-3.5" /> 常见误区与注意事项
-            </div>
-            {guide.cautions.map((c, i) => (
-              <p
-                key={i}
-                className="text-[11px] text-amber-800/90 dark:text-amber-200/85 pl-5"
+          {guide.cautions.length > 0 && (
+            <div
+              className="rounded-[9px] px-3.5 py-2.5 space-y-1 border"
+              style={{
+                backgroundColor: "var(--dp-warn-tint)",
+                borderColor: "var(--dp-warn-border)",
+              }}
+            >
+              <div
+                className="text-[11.5px] font-semibold"
+                style={{ color: "var(--dp-warn)" }}
               >
-                • {c}
-              </p>
-            ))}
-          </div>
+                {t.workouts.cautionsTitle}
+              </div>
+              {guide.cautions.map((c, i) => (
+                <p
+                  key={i}
+                  className="text-[11.5px] text-[var(--dp-ink-secondary)] leading-relaxed"
+                >
+                  {c}
+                </p>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Mode Cards & Custom Rhythm Builder */}
-      <div className="space-y-3">
+      {/* Routines Grid */}
+      <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-            选择默认跟练模式（到点弹窗将默认使用所选模式）
-          </h3>
+          <h3 className="text-[14px] font-semibold">{t.workouts.modesTitle}</h3>
           {!license.is_pro && (
-            <span className="text-xs text-slate-500">
-              Pro 进阶模式剩余免费体验：
-              <strong className="text-emerald-600 dark:text-emerald-400 mx-1">
-                {license.free_pro_trials_remaining}
-              </strong>
-              次
+            <span className="text-[12px] tabular-nums text-[var(--dp-ink-muted)]">
+              {t.workouts.trialsRemaining(license.free_pro_trials_remaining)}
             </span>
           )}
         </div>
@@ -373,53 +401,56 @@ export const WorkoutsView: React.FC<Props> = ({
             return (
               <div
                 key={mode.id}
-                className={`rounded-2xl p-4 border transition flex flex-col justify-between gap-3 ${
+                className="dp-card p-4 flex flex-col justify-between gap-3.5"
+                style={
                   isDefault
-                    ? "bg-emerald-500/6 border-emerald-500 dark:bg-emerald-500/10"
-                    : "bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800"
-                }`}
+                    ? { borderColor: "var(--dp-accent-border)" }
+                    : undefined
+                }
               >
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-sm text-slate-900 dark:text-white">
+                      <span className="font-medium text-[13.5px]">
                         {mode.name}
                       </span>
                       <span
-                        className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
-                          mode.proOnly
-                            ? "bg-violet-500/15 text-violet-600 dark:text-violet-300"
-                            : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        className={`dp-badge ${
+                          mode.proOnly ? "" : "dp-badge-accent"
                         }`}
                       >
                         {mode.badge}
                       </span>
                     </div>
                     {isDefault && (
-                      <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                        当前默认
+                      <span
+                        className="inline-flex items-center gap-1 text-[11px] font-medium"
+                        style={{ color: "var(--dp-accent)" }}
+                      >
+                        <Check className="w-3 h-3" />
+                        {t.common.defaultBadge}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+
+                  <p className="text-[12px] text-[var(--dp-ink-secondary)] tabular-nums">
                     {mode.id === "kegel-custom"
-                      ? `当前自定义：收缩 ${customParams.contract_secs}s · 保持 ${customParams.hold_secs}s · 放松 ${customParams.relax_secs}s × ${customParams.cycles} 组`
+                      ? `${customParams.contract_secs}s · ${customParams.hold_secs}s · ${customParams.relax_secs}s × ${customParams.cycles}`
                       : mode.summary}
                   </p>
 
-                  {/* Custom Kegel Rhythm Sliders */}
                   {mode.id === "kegel-custom" && (
                     <div className="pt-2 grid grid-cols-4 gap-2">
                       {(
                         [
-                          ["收缩(s)", "contract_secs", customParams.contract_secs],
-                          ["保持(s)", "hold_secs", customParams.hold_secs],
-                          ["放松(s)", "relax_secs", customParams.relax_secs],
-                          ["组数", "cycles", customParams.cycles],
+                          [t.workouts.contract, "contract_secs", customParams.contract_secs],
+                          [t.workouts.hold, "hold_secs", customParams.hold_secs],
+                          [t.workouts.relax, "relax_secs", customParams.relax_secs],
+                          [t.workouts.cycles, "cycles", customParams.cycles],
                         ] as const
                       ).map(([lbl, key, val]) => (
                         <div key={key}>
-                          <label className="block text-[10px] text-slate-400 mb-0.5">
+                          <label className="block text-[10.5px] text-[var(--dp-ink-muted)] mb-1">
                             {lbl}
                           </label>
                           <input
@@ -436,7 +467,7 @@ export const WorkoutsView: React.FC<Props> = ({
                                 ),
                               })
                             }
-                            className="w-full px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-mono text-center text-slate-900 dark:text-white disabled:opacity-50"
+                            className="w-full px-2 py-1 dp-input text-[12px] font-mono tabular-nums text-center disabled:opacity-45"
                           />
                         </div>
                       ))}
@@ -448,9 +479,10 @@ export const WorkoutsView: React.FC<Props> = ({
                   {locked ? (
                     <button
                       onClick={onGoUpgrade}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-semibold cursor-pointer"
+                      className="flex-1 dp-btn-secondary py-2 text-[12px]"
                     >
-                      <Lock className="w-3.5 h-3.5" /> 升级 Pro 解锁（¥68 买断）
+                      <Lock className="w-3.5 h-3.5" />
+                      {t.workouts.unlockPro}
                     </button>
                   ) : (
                     <>
@@ -458,24 +490,19 @@ export const WorkoutsView: React.FC<Props> = ({
                         onClick={() =>
                           api.triggerTaskNow(tabMeta.taskId, mode.id)
                         }
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold transition cursor-pointer"
+                        className="flex-1 dp-btn-primary py-2 text-[12px]"
                       >
-                        {mode.proOnly && !license.is_pro ? (
-                          <>
-                            <Sparkles className="w-3.5 h-3.5" /> 免费体验跟练
-                          </>
-                        ) : (
-                          <>
-                            <Play className="w-3.5 h-3.5 fill-current" /> 立即跟练
-                          </>
-                        )}
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        {mode.proOnly && !license.is_pro
+                          ? t.workouts.tryFree
+                          : t.common.start}
                       </button>
                       {!isDefault && (
                         <button
                           onClick={() => handleSelectDefaultMode(mode.id)}
-                          className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs text-slate-600 dark:text-slate-300 cursor-pointer"
+                          className="dp-btn-secondary px-3 py-2 text-[12px]"
                         >
-                          设为默认
+                          {t.common.setDefault}
                         </button>
                       )}
                     </>
@@ -485,7 +512,7 @@ export const WorkoutsView: React.FC<Props> = ({
             );
           })}
         </div>
-      </div>
+      </section>
     </div>
   );
 };

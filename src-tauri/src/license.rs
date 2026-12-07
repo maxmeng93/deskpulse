@@ -210,9 +210,14 @@ pub async fn activate_license_remote(
     settings: &AppSettings,
     existing_trials_used: u32,
 ) -> Result<PersistedLicense, String> {
+    let en = settings.language == "en";
     let key = raw_key.trim();
     if key.len() < 8 {
-        return Err("请输入有效的激活码（长度至少 8 位）".to_string());
+        return Err(if en {
+            "Invalid license key.".to_string()
+        } else {
+            "激活码无效。".to_string()
+        });
     }
 
     let device_name = get_device_name();
@@ -244,7 +249,13 @@ pub async fn activate_license_remote(
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(12))
         .build()
-        .map_err(|e| format!("网络客户端初始化失败: {e}"))?;
+        .map_err(|e| {
+            if en {
+                format!("Network client error: {e}")
+            } else {
+                format!("网络初始化失败：{e}")
+            }
+        })?;
 
     let resp = client
         .post(&url)
@@ -254,21 +265,41 @@ pub async fn activate_license_remote(
         })
         .send()
         .await
-        .map_err(|e| format!("连接授权服务失败，请检查网络后再试: {e}"))?;
+        .map_err(|e| {
+            if en {
+                format!("License service unreachable: {e}")
+            } else {
+                format!("授权服务连接失败：{e}")
+            }
+        })?;
 
     let status = resp.status();
     if !status.is_success() {
         let detail = resp.text().await.unwrap_or_default();
         if status.as_u16() == 400 || status.as_u16() == 422 {
-            return Err("激活失败：激活码无效，或已达 3 台设备上限（请先在旧设备上解绑）".to_string());
+            return Err(if en {
+                "Invalid key or 3-device limit reached.".to_string()
+            } else {
+                "激活码无效或已达 3 台设备上限。".to_string()
+            });
         }
-        return Err(format!("激活请求未通过 ({status}): {detail}"));
+        return Err(if en {
+            format!("Activation failed ({status}): {detail}")
+        } else {
+            format!("激活未通过 ({status})：{detail}")
+        });
     }
 
     let body: DodoActivateResp = resp
         .json()
         .await
-        .map_err(|e| format!("解析授权响应失败: {e}"))?;
+        .map_err(|e| {
+            if en {
+                format!("Invalid license response: {e}")
+            } else {
+                format!("授权响应异常：{e}")
+            }
+        })?;
 
     if !settings.dodo_product_id.trim().is_empty() {
         let returned_pid = body
@@ -277,7 +308,11 @@ pub async fn activate_license_remote(
             .and_then(|p| p.product_id.as_deref())
             .unwrap_or("");
         if returned_pid != settings.dodo_product_id.trim() {
-            return Err("该激活码不属于当前软件产品".to_string());
+            return Err(if en {
+                "License key does not match DeskPulse.".to_string()
+            } else {
+                "激活码与当前应用不匹配。".to_string()
+            });
         }
     }
 
@@ -307,6 +342,7 @@ pub async fn deactivate_license_remote(
     current: &PersistedLicense,
     settings: &AppSettings,
 ) -> Result<PersistedLicense, String> {
+    let en = settings.language == "en";
     if let (Some(key), Some(inst_id)) = (
         current.license_key.as_deref(),
         current.instance_id.as_deref(),
@@ -326,10 +362,20 @@ pub async fn deactivate_license_remote(
                 })
                 .send()
                 .await
-                .map_err(|e| format!("联网解绑失败，请确认网络畅通后重试: {e}"))?;
+                .map_err(|e| {
+                    if en {
+                        format!("Deactivation failed: {e}")
+                    } else {
+                        format!("解绑连接失败：{e}")
+                    }
+                })?;
 
             if !resp.status().is_success() && resp.status().as_u16() != 404 {
-                return Err(format!("远程解绑未成功 ({})", resp.status()));
+                return Err(if en {
+                    format!("Remote deactivation failed ({})", resp.status())
+                } else {
+                    format!("远程解绑失败 ({})", resp.status())
+                });
             }
         }
     }

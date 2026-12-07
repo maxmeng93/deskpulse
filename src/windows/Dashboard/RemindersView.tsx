@@ -1,17 +1,7 @@
 import React, { useState } from "react";
+import { Check, Lock, Play, Plus, SlidersHorizontal, Trash2, Volume2, X } from "lucide-react";
 import {
-  Check,
-  Clock,
-  Edit3,
-  Lock,
-  Play,
-  Plus,
-  Sparkles,
-  Trash2,
-  Volume2,
-  X,
-} from "lucide-react";
-import {
+  AppLocale,
   LicenseView,
   OfficePresetSpec,
   ReminderTask,
@@ -20,16 +10,27 @@ import {
 } from "../../types";
 import { api } from "../../lib/ipc";
 import {
-  OFFICE_SCENE_PRESETS,
-  WEEKDAY_LABELS,
+  getOfficePresets,
+  getWeekdayLabels,
 } from "../../lib/builtinTemplates";
 import {
+  getSoundPresets,
   playNotificationSound,
-  SOUND_PRESETS,
   SoundPreset,
 } from "../../lib/soundSynth";
+import {
+  formatTriggerSummary,
+  getDict,
+  resolveTaskCopy,
+} from "../../i18n";
+import {
+  ModuleIcon,
+  PresetIcon,
+  TactileSwitch,
+} from "../../components/icons/DeskPulseIcons";
 
 interface Props {
+  locale: AppLocale;
   tasks: ReminderTask[];
   scheduler: SchedulerSnapshot;
   license: LicenseView;
@@ -39,6 +40,7 @@ interface Props {
 }
 
 export const RemindersView: React.FC<Props> = ({
+  locale,
   tasks,
   scheduler,
   license,
@@ -46,14 +48,19 @@ export const RemindersView: React.FC<Props> = ({
   onRefresh,
   onGoUpgrade,
 }) => {
+  const t = getDict(locale);
   const [editingTask, setEditingTask] = useState<ReminderTask | null>(null);
   const [newTimeInput, setNewTimeInput] = useState("10:30");
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const statusMap = new Map(scheduler.statuses.map((s) => [s.task_id, s]));
-  const builtinTasks = tasks.filter((t) => t.builtin);
-  const customTasks = tasks.filter((t) => !t.builtin);
-  const enabledCustomCount = customTasks.filter((t) => t.enabled).length;
+  const builtinTasks = tasks.filter((x) => x.builtin);
+  const customTasks = tasks.filter((x) => !x.builtin);
+  const enabledCustomCount = customTasks.filter((x) => x.enabled).length;
+
+  const presets = getOfficePresets(locale);
+  const weekdays = getWeekdayLabels(locale);
+  const soundPresets = getSoundPresets(locale);
 
   const openNewCustomModal = () => {
     setErrorBanner(null);
@@ -78,10 +85,10 @@ export const RemindersView: React.FC<Props> = ({
     });
   };
 
-  const handleToggleTask = async (task: ReminderTask) => {
+  const handleToggleTask = async (task: ReminderTask, nextEnabled: boolean) => {
     setErrorBanner(null);
     try {
-      await api.saveTask({ ...task, enabled: !task.enabled });
+      await api.saveTask({ ...task, enabled: nextEnabled });
       onRefresh();
     } catch (err) {
       setErrorBanner(String(err).replace("PRO_LIMIT_CUSTOM_3:", ""));
@@ -95,7 +102,7 @@ export const RemindersView: React.FC<Props> = ({
 
   const handleApplyOfficePreset = async (preset: OfficePresetSpec) => {
     setErrorBanner(null);
-    const existing = tasks.find((t) => t.id === preset.presetId);
+    const existing = tasks.find((x) => x.id === preset.presetId);
     try {
       if (existing) {
         await api.saveTask({ ...existing, enabled: !existing.enabled });
@@ -106,7 +113,7 @@ export const RemindersView: React.FC<Props> = ({
           kind: "custom",
           title: preset.title,
           subtitle: preset.subtitle,
-          icon: "bell",
+          icon: preset.iconKey,
           enabled: true,
           trigger: structuredClone(preset.trigger),
           popup_intensity: "hud",
@@ -125,8 +132,10 @@ export const RemindersView: React.FC<Props> = ({
   const handleSaveModal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingTask) return;
-    if (!editingTask.title.trim()) {
-      setErrorBanner("请填写提醒标题");
+    const isBuiltinOrPreset =
+      editingTask.builtin || editingTask.id.startsWith("preset-");
+    if (!isBuiltinOrPreset && !editingTask.title.trim()) {
+      setErrorBanner(t.reminders.titleRequired);
       return;
     }
     try {
@@ -134,7 +143,7 @@ export const RemindersView: React.FC<Props> = ({
         ...editingTask,
         title: editingTask.title.trim(),
         subtitle:
-          editingTask.subtitle.trim() || "到点啦，停下来照顾一下自己吧",
+          editingTask.subtitle.trim() || t.reminders.defaultNote,
       });
       setEditingTask(null);
       setErrorBanner(null);
@@ -162,101 +171,123 @@ export const RemindersView: React.FC<Props> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
+      <header className="flex items-center justify-between">
+        <h1 className="text-[22px] font-semibold tracking-[-0.02em]">
+          {t.nav.reminders}
+        </h1>
+        <button
+          onClick={openNewCustomModal}
+          className="dp-btn-primary px-3.5 py-2 text-[12.5px]"
+        >
+          <Plus className="w-4 h-4" />
+          {t.reminders.newRule}
+        </button>
+      </header>
+
       {errorBanner && (
-        <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-4 py-3 flex items-center justify-between gap-4 text-xs text-amber-700 dark:text-amber-300">
+        <div
+          className="rounded-[10px] px-4 py-3 flex items-center justify-between gap-4 text-[12.5px] border"
+          style={{
+            backgroundColor: "var(--dp-warn-tint)",
+            borderColor: "var(--dp-warn-border)",
+            color: "var(--dp-warn)",
+          }}
+        >
           <span>{errorBanner}</span>
           {!license.is_pro && (
             <button
               onClick={onGoUpgrade}
-              className="shrink-0 px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-semibold cursor-pointer"
+              className="dp-btn-primary shrink-0 px-3 py-1.5 text-[12px]"
             >
-              升级 Pro 解锁
+              {t.reminders.upgradeAction}
             </button>
           )}
         </div>
       )}
 
-      {/* Built-in Health Reminders */}
+      {/* Built-in Wellness Modules */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-              内置久坐健康微习惯（共 {builtinTasks.length} 项）
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              默认精简开启核心 5 项免打扰，其余专项康复模块可按个人痛点随时开启或调整间隔
-            </p>
-          </div>
-          <span className="shrink-0 text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 font-medium">
-            运行中 {builtinTasks.filter((t) => t.enabled).length} / {builtinTasks.length}
+        <div className="flex items-center justify-between">
+          <h2 className="text-[14px] font-semibold">
+            {t.reminders.builtinTitle}
+          </h2>
+          <span className="text-[11.5px] tabular-nums text-[var(--dp-ink-muted)]">
+            {t.reminders.activeCount(
+              builtinTasks.filter((x) => x.enabled).length,
+              builtinTasks.length
+            )}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-3">
+        <div className="dp-card divide-y divide-[var(--dp-border)]">
           {builtinTasks.map((task) => {
             const st = statusMap.get(task.id);
+            const copy = resolveTaskCopy(task, locale);
             return (
               <div
                 key={task.id}
-                className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 flex items-center justify-between gap-4 shadow-xs"
+                className="px-4 py-3.5 flex items-center justify-between gap-4"
               >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-sm text-slate-900 dark:text-white">
-                      {task.title}
-                    </span>
-                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-300">
-                      {task.trigger.type === "interval"
-                        ? `每隔 ${task.trigger.every_minutes} 分钟`
-                        : task.trigger.type === "fixed_time"
-                          ? `定点 ${task.trigger.times.join(", ")}`
-                          : `${task.trigger.duration_minutes} 分钟后`}
-                    </span>
-                    {task.enabled && st && (
-                      <span className="text-[11px] font-mono text-slate-400">
-                        ({st.next_fire_label})
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className="dp-icon-well"
+                    style={
+                      task.kind === "hydration"
+                        ? {
+                            backgroundColor: "var(--dp-water-tint)",
+                            color: "var(--dp-water)",
+                          }
+                        : undefined
+                    }
+                  >
+                    <ModuleIcon kind={task.kind} size={19} />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13.5px] font-medium truncate">
+                        {copy.title}
                       </span>
-                    )}
+                      <span className="dp-badge tabular-nums">
+                        {formatTriggerSummary(task.trigger, locale)}
+                      </span>
+                      {task.enabled && st && (
+                        <span className="text-[11px] font-mono tabular-nums text-[var(--dp-ink-muted)]">
+                          {st.next_fire_label}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[12px] text-[var(--dp-ink-secondary)] truncate mt-0.5">
+                      {copy.subtitle}
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                    {task.subtitle}
-                  </p>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     onClick={() => api.triggerTaskNow(task.id)}
-                    title="立即弹出体验"
-                    className="p-2 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                    title={t.common.preview}
+                    className="dp-btn-ghost p-2"
                   >
-                    <Play className="w-4 h-4" />
+                    <Play className="w-3.5 h-3.5" />
                   </button>
                   <button
                     onClick={() => {
                       setErrorBanner(null);
                       setEditingTask(structuredClone(task));
                     }}
-                    title="调整定时规则"
-                    className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                    title={t.common.edit}
+                    className="dp-btn-ghost p-2"
                   >
-                    <Edit3 className="w-4 h-4" />
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
                   </button>
-                  <button
-                    onClick={() => handleToggleTask(task)}
-                    aria-label="切换开关"
-                    className={`w-11 h-6 rounded-full transition relative cursor-pointer ${
-                      task.enabled
-                        ? "bg-emerald-500"
-                        : "bg-slate-300 dark:bg-slate-700"
-                    }`}
-                  >
-                    <span
-                      className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                        task.enabled ? "translate-x-5" : "translate-x-0"
-                      }`}
+                  <div className="pl-1">
+                    <TactileSwitch
+                      checked={task.enabled}
+                      onChange={(next) => handleToggleTask(task, next)}
+                      ariaLabel={copy.title}
                     />
-                  </button>
+                  </div>
                 </div>
               </div>
             );
@@ -264,66 +295,64 @@ export const RemindersView: React.FC<Props> = ({
         </div>
       </section>
 
-      {/* One-Click Office Scenario Presets */}
+      {/* Workday Scenario Presets */}
       <section className="space-y-3">
-        <div>
-          <div className="flex items-center gap-1.5">
-            <Sparkles className="w-4 h-4 text-emerald-500" />
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-              办公场景快捷预设（一键启用）
-            </h2>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            无需手动构思时间，一键添加针对升降桌、餐后抗食困、翘二郎腿自查与走动接水的黄金提醒
-          </p>
-        </div>
+        <h2 className="text-[14px] font-semibold">
+          {t.reminders.presetsTitle}
+        </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {OFFICE_SCENE_PRESETS.map((preset) => {
-            const addedTask = tasks.find((t) => t.id === preset.presetId);
+          {presets.map((preset) => {
+            const addedTask = tasks.find((x) => x.id === preset.presetId);
             const isActive = Boolean(addedTask?.enabled);
             return (
               <div
                 key={preset.presetId}
-                className={`rounded-2xl p-4 border transition flex flex-col justify-between gap-3 ${
+                className="dp-card p-4 flex flex-col justify-between gap-3"
+                style={
                   isActive
-                    ? "bg-emerald-500/6 border-emerald-500/60 dark:bg-emerald-500/10"
-                    : "bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800"
-                }`}
+                    ? { borderColor: "var(--dp-accent-border)" }
+                    : undefined
+                }
               >
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-sm text-slate-900 dark:text-white">
-                      {preset.emoji} {preset.title}
-                    </span>
-                    <span className="shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-sky-500/12 text-sky-600 dark:text-sky-300 font-medium">
-                      {preset.badge}
-                    </span>
+                <div className="flex items-start gap-3">
+                  <span className="dp-icon-well">
+                    <PresetIcon iconKey={preset.iconKey} size={19} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13.5px] font-medium truncate">
+                        {preset.title}
+                      </span>
+                      <span className="dp-badge shrink-0">{preset.badge}</span>
+                    </div>
+                    <p className="text-[12px] text-[var(--dp-ink-secondary)] leading-relaxed mt-1">
+                      {preset.subtitle}
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                    {preset.subtitle}
-                  </p>
                 </div>
 
-                <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800/80">
-                  <span className="text-[11px] text-slate-400">
+                <div className="flex items-center justify-between pt-2.5 border-t border-[var(--dp-border)]">
+                  <span className="text-[11.5px] tabular-nums text-[var(--dp-ink-muted)]">
                     {preset.scheduleSummary}
                   </span>
                   <button
                     onClick={() => handleApplyOfficePreset(preset)}
-                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                    className={
                       isActive
-                        ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
-                        : "bg-slate-900 dark:bg-emerald-500 text-white dark:text-slate-950 hover:opacity-90"
-                    }`}
+                        ? "dp-btn-secondary px-3 py-1 text-[12px]"
+                        : "dp-btn-primary px-3 py-1 text-[12px]"
+                    }
                   >
                     {isActive ? (
                       <>
-                        <Check className="w-3.5 h-3.5" /> 已启用
+                        <Check className="w-3.5 h-3.5" />
+                        {t.common.enabled}
                       </>
                     ) : (
                       <>
-                        <Plus className="w-3.5 h-3.5" /> 一键启用
+                        <Plus className="w-3.5 h-3.5" />
+                        {t.common.enable}
                       </>
                     )}
                   </button>
@@ -334,111 +363,88 @@ export const RemindersView: React.FC<Props> = ({
         </div>
       </section>
 
-      {/* Custom Reminders */}
+      {/* Custom Rules */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                自定义提醒
-              </h2>
-              {!license.is_pro && (
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">
-                  免费版已启用 {enabledCustomCount} / 3 条
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              吃药、拿外卖、写日报、番茄钟倒计时……支持定点闹钟与开机循环间隔
-            </p>
+          <div className="flex items-center gap-2">
+            <h2 className="text-[14px] font-semibold">
+              {t.reminders.customTitle}
+            </h2>
+            {!license.is_pro && (
+              <span className="dp-badge tabular-nums">
+                {t.reminders.freeQuota(enabledCustomCount, 3)}
+              </span>
+            )}
           </div>
-
-          <button
-            onClick={openNewCustomModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> 新建自定义提醒
-          </button>
         </div>
 
         {customTasks.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 p-8 text-center space-y-2">
-            <Clock className="w-6 h-6 text-slate-400 mx-auto" />
-            <div className="text-sm font-medium text-slate-600 dark:text-slate-300">
-              还没有自定义提醒
-            </div>
-            <p className="text-xs text-slate-400">
-              点击右上角「新建自定义提醒」，支持设置每天几点几分或每隔多久弹窗提醒
-            </p>
+          <div className="dp-card py-9 px-4 text-center text-[12.5px] text-[var(--dp-ink-muted)]">
+            {t.reminders.emptyCustom}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3">
+          <div className="dp-card divide-y divide-[var(--dp-border)]">
             {customTasks.map((task) => {
               const st = statusMap.get(task.id);
+              const copy = resolveTaskCopy(task, locale);
               return (
                 <div
                   key={task.id}
-                  className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 flex items-center justify-between gap-4 shadow-xs"
+                  className="px-4 py-3.5 flex items-center justify-between gap-4"
                 >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-sm text-slate-900 dark:text-white">
-                        {task.title}
-                      </span>
-                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-300">
-                        {task.trigger.type === "interval"
-                          ? `每 ${task.trigger.every_minutes} 分钟`
-                          : task.trigger.type === "fixed_time"
-                            ? `定点 ${task.trigger.times.join(", ")}`
-                            : `单次 ${task.trigger.duration_minutes} 分钟`}
-                      </span>
-                      {task.enabled && st && (
-                        <span className="text-[11px] font-mono text-slate-400">
-                          ({st.next_fire_label})
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="dp-icon-well">
+                      <ModuleIcon kind={task.kind} size={18} />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[13.5px] font-medium truncate">
+                          {copy.title}
                         </span>
-                      )}
+                        <span className="dp-badge tabular-nums">
+                          {formatTriggerSummary(task.trigger, locale)}
+                        </span>
+                        {task.enabled && st && (
+                          <span className="text-[11px] font-mono tabular-nums text-[var(--dp-ink-muted)]">
+                            {st.next_fire_label}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[12px] text-[var(--dp-ink-secondary)] truncate mt-0.5">
+                        {copy.subtitle}
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                      {task.subtitle}
-                    </p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       onClick={() => api.triggerTaskNow(task.id)}
-                      title="立即测试弹窗"
-                      className="p-2 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                      title={t.common.preview}
+                      className="dp-btn-ghost p-2"
                     >
-                      <Play className="w-4 h-4" />
+                      <Play className="w-3.5 h-3.5" />
                     </button>
                     <button
                       onClick={() => setEditingTask(structuredClone(task))}
-                      title="编辑"
-                      className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                      title={t.common.edit}
+                      className="dp-btn-ghost p-2"
                     >
-                      <Edit3 className="w-4 h-4" />
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
                     </button>
                     <button
                       onClick={() => handleDelete(task.id)}
-                      title="删除"
-                      className="p-2 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+                      title={t.common.delete}
+                      className="dp-btn-ghost p-2 hover:!text-[var(--dp-danger)]"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      onClick={() => handleToggleTask(task)}
-                      className={`w-11 h-6 rounded-full transition relative cursor-pointer ${
-                        task.enabled
-                          ? "bg-emerald-500"
-                          : "bg-slate-300 dark:bg-slate-700"
-                      }`}
-                    >
-                      <span
-                        className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                          task.enabled ? "translate-x-5" : "translate-x-0"
-                        }`}
+                    <div className="pl-1">
+                      <TactileSwitch
+                        checked={task.enabled}
+                        onChange={(next) => handleToggleTask(task, next)}
+                        ariaLabel={copy.title}
                       />
-                    </button>
+                    </div>
                   </div>
                 </div>
               );
@@ -447,85 +453,90 @@ export const RemindersView: React.FC<Props> = ({
         )}
       </section>
 
-      {/* Task Editor Modal */}
+      {/* Rule Editor Modal */}
       {editingTask && (
-        <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveModal}
-            className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+            className="w-full max-w-[460px] dp-card !rounded-[14px] overflow-hidden shadow-2xl"
           >
-            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <h3 className="font-semibold text-sm text-slate-900 dark:text-white">
-                {editingTask.id ? `编辑提醒：${editingTask.title}` : "新建自定义提醒"}
+            <div className="px-5 py-3.5 border-b border-[var(--dp-border)] flex items-center justify-between">
+              <h3 className="font-semibold text-[14px]">
+                {editingTask.id
+                  ? `${t.reminders.editRule} · ${
+                      resolveTaskCopy(editingTask, locale).title
+                    }`
+                  : t.reminders.newRule}
               </h3>
               <button
                 type="button"
                 onClick={() => setEditingTask(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                className="dp-btn-ghost p-1"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 space-y-4 max-h-[72vh] overflow-y-auto">
-              <div className="grid grid-cols-1 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                    提醒标题
-                  </label>
-                  <input
-                    type="text"
-                    value={editingTask.title}
-                    disabled={editingTask.builtin}
-                    onChange={(e) =>
-                      setEditingTask({ ...editingTask, title: e.target.value })
-                    }
-                    placeholder="例如：吃维生素 / 站起来接杯水 / 提交日报"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white disabled:opacity-60"
-                  />
-                </div>
+            <div className="p-5 space-y-4 max-h-[72vh] overflow-y-auto text-[12.5px]">
+              {!editingTask.builtin && !editingTask.id.startsWith("preset-") && (
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-[var(--dp-ink-secondary)] mb-1">
+                      {t.reminders.titleField}
+                    </label>
+                    <input
+                      type="text"
+                      value={editingTask.title}
+                      onChange={(e) =>
+                        setEditingTask({
+                          ...editingTask,
+                          title: e.target.value,
+                        })
+                      }
+                      placeholder={t.reminders.titlePlaceholder}
+                      className="w-full px-3 py-2 dp-input text-[13px]"
+                    />
+                  </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                    提示说明语
-                  </label>
-                  <input
-                    type="text"
-                    value={editingTask.subtitle}
-                    onChange={(e) =>
-                      setEditingTask({
-                        ...editingTask,
-                        subtitle: e.target.value,
-                      })
-                    }
-                    placeholder="弹窗展示的一句话温馨备注"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
-                  />
+                  <div>
+                    <label className="block text-[var(--dp-ink-secondary)] mb-1">
+                      {t.reminders.noteField}
+                    </label>
+                    <input
+                      type="text"
+                      value={editingTask.subtitle}
+                      onChange={(e) =>
+                        setEditingTask({
+                          ...editingTask,
+                          subtitle: e.target.value,
+                        })
+                      }
+                      placeholder={t.reminders.notePlaceholder}
+                      className="w-full px-3 py-2 dp-input text-[13px]"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
-              {/* Trigger Mode Selector */}
+              {/* Trigger Selector */}
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-                  定时方式
+                <label className="block text-[var(--dp-ink-secondary)] mb-1.5">
+                  {t.reminders.scheduleType}
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="dp-segmented w-full grid grid-cols-3">
                   {(
                     [
-                      ["interval", "间隔多久循环"],
-                      ["fixed_time", "每天定点时刻"],
-                      ["countdown", "单次倒计时"],
+                      ["interval", t.reminders.typeInterval],
+                      ["fixed_time", t.reminders.typeFixed],
+                      ["countdown", t.reminders.typeCountdown],
                     ] as const
                   ).map(([tType, label]) => (
                     <button
                       key={tType}
                       type="button"
+                      data-active={editingTask.trigger.type === tType}
                       onClick={() => switchTriggerType(tType)}
-                      className={`py-2 px-3 rounded-xl text-xs font-medium border transition cursor-pointer ${
-                        editingTask.trigger.type === tType
-                          ? "bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300"
-                          : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
-                      }`}
+                      className="dp-segmented-item"
                     >
                       {label}
                     </button>
@@ -533,12 +544,11 @@ export const RemindersView: React.FC<Props> = ({
                 </div>
               </div>
 
-              {/* Trigger Specific Controls */}
               {editingTask.trigger.type === "interval" && (
-                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3.5 space-y-3">
+                <div className="dp-subtle p-3.5 space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-slate-600 dark:text-slate-300">
-                      循环间隔（分钟，从软件启动开始计时）
+                    <span className="text-[var(--dp-ink-secondary)]">
+                      {t.reminders.everyMinutes}
                     </span>
                     <input
                       type="number"
@@ -561,23 +571,23 @@ export const RemindersView: React.FC<Props> = ({
                           },
                         })
                       }
-                      className="w-24 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm text-center font-mono text-slate-900 dark:text-white"
+                      className="w-20 px-2.5 py-1 dp-input text-center font-mono tabular-nums"
                     />
                   </div>
 
-                  <label className="flex items-center justify-between text-xs cursor-pointer">
-                    <span className="text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                      离开电脑空闲时自动重置本周期
+                  <div className="flex items-center justify-between">
+                    <span className="text-[var(--dp-ink-secondary)] flex items-center gap-1.5">
+                      {t.reminders.idleReset}
                       {!license.is_pro && (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-300">
-                          <Lock className="w-2.5 h-2.5" /> Pro
+                        <span className="dp-badge !text-[10px]">
+                          <Lock className="w-2.5 h-2.5" />
+                          {t.common.proBadge}
                         </span>
                       )}
                     </span>
-                    <input
-                      type="checkbox"
+                    <TactileSwitch
                       checked={editingTask.trigger.reset_on_idle}
-                      onChange={(e) =>
+                      onChange={(checked) =>
                         setEditingTask({
                           ...editingTask,
                           trigger: {
@@ -586,29 +596,28 @@ export const RemindersView: React.FC<Props> = ({
                               editingTask.trigger.type === "interval"
                                 ? editingTask.trigger.every_minutes
                                 : 45,
-                            reset_on_idle: e.target.checked,
+                            reset_on_idle: checked,
                           },
                         })
                       }
-                      className="accent-emerald-500"
                     />
-                  </label>
+                  </div>
                 </div>
               )}
 
               {editingTask.trigger.type === "fixed_time" && (
-                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3.5 space-y-3">
+                <div className="dp-subtle p-3.5 space-y-3">
                   <div>
-                    <div className="text-xs font-medium text-slate-600 dark:text-slate-300 mb-2">
-                      提醒时刻（可添加多个时间点）
+                    <div className="text-[var(--dp-ink-secondary)] mb-2">
+                      {t.reminders.fixedTimes}
                     </div>
                     <div className="flex flex-wrap gap-1.5 mb-2">
-                      {editingTask.trigger.times.map((t) => (
+                      {editingTask.trigger.times.map((tm) => (
                         <span
-                          key={t}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-mono"
+                          key={tm}
+                          className="dp-badge dp-badge-accent font-mono tabular-nums"
                         >
-                          {t}
+                          {tm}
                           <button
                             type="button"
                             onClick={() => {
@@ -619,12 +628,12 @@ export const RemindersView: React.FC<Props> = ({
                                 trigger: {
                                   ...editingTask.trigger,
                                   times: editingTask.trigger.times.filter(
-                                    (x) => x !== t
+                                    (x) => x !== tm
                                   ),
                                 },
                               });
                             }}
-                            className="hover:text-rose-500 cursor-pointer"
+                            className="ml-1 hover:opacity-70 cursor-pointer"
                           >
                             ×
                           </button>
@@ -636,7 +645,7 @@ export const RemindersView: React.FC<Props> = ({
                         type="time"
                         value={newTimeInput}
                         onChange={(e) => setNewTimeInput(e.target.value)}
-                        className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white"
+                        className="px-2.5 py-1 dp-input font-mono tabular-nums"
                       />
                       <button
                         type="button"
@@ -646,7 +655,9 @@ export const RemindersView: React.FC<Props> = ({
                             !newTimeInput
                           )
                             return;
-                          if (!editingTask.trigger.times.includes(newTimeInput)) {
+                          if (
+                            !editingTask.trigger.times.includes(newTimeInput)
+                          ) {
                             setEditingTask({
                               ...editingTask,
                               trigger: {
@@ -659,19 +670,19 @@ export const RemindersView: React.FC<Props> = ({
                             });
                           }
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-700 text-white text-xs cursor-pointer"
+                        className="dp-btn-secondary px-3 py-1 text-[12px]"
                       >
-                        + 添加时刻
+                        + {t.reminders.addTime}
                       </button>
                     </div>
                   </div>
 
                   <div>
-                    <div className="text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-                      重复星期
+                    <div className="text-[var(--dp-ink-secondary)] mb-1.5">
+                      {t.reminders.weekdays}
                     </div>
                     <div className="flex items-center gap-1.5">
-                      {WEEKDAY_LABELS.map(({ day, short }) => {
+                      {weekdays.map(({ day, short }) => {
                         const active =
                           editingTask.trigger.type === "fixed_time" &&
                           editingTask.trigger.weekdays.includes(day);
@@ -694,10 +705,10 @@ export const RemindersView: React.FC<Props> = ({
                                 },
                               });
                             }}
-                            className={`w-8 h-8 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                            className={`w-8 h-8 rounded-[7px] text-[12px] font-medium transition cursor-pointer ${
                               active
-                                ? "bg-emerald-500 text-slate-950"
-                                : "bg-white dark:bg-slate-900 text-slate-500 border border-slate-200 dark:border-slate-700"
+                                ? "dp-btn-primary"
+                                : "dp-btn-secondary !text-[var(--dp-ink-secondary)]"
                             }`}
                           >
                             {short}
@@ -710,9 +721,9 @@ export const RemindersView: React.FC<Props> = ({
               )}
 
               {editingTask.trigger.type === "countdown" && (
-                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3.5 flex items-center justify-between">
-                  <span className="text-xs text-slate-600 dark:text-slate-300">
-                    倒计时分钟数（触发一次后自动停用）
+                <div className="dp-subtle p-3.5 flex items-center justify-between">
+                  <span className="text-[var(--dp-ink-secondary)]">
+                    {t.reminders.countdownMinutes}
                   </span>
                   <input
                     type="number"
@@ -731,16 +742,16 @@ export const RemindersView: React.FC<Props> = ({
                         },
                       })
                     }
-                    className="w-24 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm text-center font-mono text-slate-900 dark:text-white"
+                    className="w-20 px-2.5 py-1 dp-input text-center font-mono tabular-nums"
                   />
                 </div>
               )}
 
-              {/* Sound & Popup Style */}
+              {/* Sound & Presentation */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                    提醒音效
+                  <label className="block text-[var(--dp-ink-secondary)] mb-1">
+                    {t.reminders.soundField}
                   </label>
                   <div className="flex gap-1.5">
                     <select
@@ -751,15 +762,16 @@ export const RemindersView: React.FC<Props> = ({
                           sound: e.target.value as ReminderTask["sound"],
                         })
                       }
-                      className="flex-1 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
+                      className="flex-1 px-2.5 py-1.5 dp-input text-[12px]"
                     >
-                      {SOUND_PRESETS.map((sp) => (
+                      {soundPresets.map((sp) => (
                         <option
                           key={sp.id}
                           value={sp.id}
                           disabled={Boolean(sp.proOnly && !license.is_pro)}
                         >
-                          {sp.name} {sp.proOnly && !license.is_pro ? "(Pro)" : ""}
+                          {sp.name}{" "}
+                          {sp.proOnly && !license.is_pro ? "(Pro)" : ""}
                         </option>
                       ))}
                     </select>
@@ -771,8 +783,7 @@ export const RemindersView: React.FC<Props> = ({
                           soundVolume
                         )
                       }
-                      title="试听音效"
-                      className="px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-600 dark:text-slate-300 cursor-pointer"
+                      className="dp-btn-secondary px-2.5"
                     >
                       <Volume2 className="w-3.5 h-3.5" />
                     </button>
@@ -780,8 +791,8 @@ export const RemindersView: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                    弹窗强度
+                  <label className="block text-[var(--dp-ink-secondary)] mb-1">
+                    {t.reminders.popupMode}
                   </label>
                   <select
                     value={editingTask.popup_intensity}
@@ -791,30 +802,31 @@ export const RemindersView: React.FC<Props> = ({
                         popup_intensity: e.target.value as "hud" | "overlay",
                       })
                     }
-                    className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
+                    className="w-full px-2.5 py-1.5 dp-input text-[12px]"
                   >
-                    <option value="hud">角落无焦点悬浮卡（推荐）</option>
+                    <option value="hud">{t.reminders.popupHud}</option>
                     <option value="overlay" disabled={!license.is_pro}>
-                      全屏模糊沉浸休息遮罩 {!license.is_pro ? "(Pro 专属)" : ""}
+                      {t.reminders.popupOverlay}{" "}
+                      {!license.is_pro ? "(Pro)" : ""}
                     </option>
                   </select>
                 </div>
               </div>
             </div>
 
-            <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
+            <div className="px-5 py-3 border-t border-[var(--dp-border)] flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setEditingTask(null)}
-                className="px-4 py-2 rounded-xl text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700 cursor-pointer"
+                className="dp-btn-ghost px-3.5 py-1.5 text-[12.5px]"
               >
-                取消
+                {t.common.cancel}
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs cursor-pointer"
+                className="dp-btn-primary px-4 py-1.5 text-[12.5px]"
               >
-                保存规则
+                {t.common.save}
               </button>
             </div>
           </form>

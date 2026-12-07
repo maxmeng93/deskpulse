@@ -29,6 +29,7 @@ pub struct UpdateProgressEvent {
 fn build_configured_updater(
     app: &AppHandle,
     mirror_override: Option<String>,
+    lang: &str,
 ) -> Result<tauri_plugin_updater::Updater, String> {
     let mut builder = app.updater_builder();
 
@@ -47,32 +48,48 @@ fn build_configured_updater(
             }
             builder = builder.endpoints(endpoints).map_err(|e| e.to_string())?;
         } else {
-            return Err("自定义更新镜像 URL 格式不正确，请以 https:// 开头".to_string());
+            return Err(if lang == "en" {
+                "Invalid mirror URL (must start with https://).".to_string()
+            } else {
+                "更新镜像地址格式无效（需以 https:// 开头）。".to_string()
+            });
         }
     }
 
     builder.build().map_err(|e| e.to_string())
 }
 
-fn friendly_update_error(raw: &str) -> String {
+fn friendly_update_error(raw: &str, lang: &str) -> String {
     let lower = raw.to_lowercase();
+    let en = lang == "en";
     if lower.contains("404") || lower.contains("not found") || lower.contains("release") && lower.contains("valid") {
-        "R2 / GitHub 更新源尚未上传首个正式版本的 latest.json（发版执行 pnpm release:r2 后即可在线升级）".to_string()
+        if en {
+            "Update manifest unavailable.".to_string()
+        } else {
+            "暂未获取到远端更新清单。".to_string()
+        }
     } else if lower.contains("timed out") || lower.contains("connect") || lower.contains("dns") {
-        "连接更新服务器超时，请检查网络后重试".to_string()
+        if en {
+            "Update server timed out.".to_string()
+        } else {
+            "连接更新源超时。".to_string()
+        }
+    } else if en {
+        format!("Update check failed: {raw}")
     } else {
-        format!("检查更新暂不可用：{raw}")
+        format!("检查更新失败：{raw}")
     }
 }
 
 pub async fn check_remote_update(
     app: &AppHandle,
     mirror_override: Option<String>,
+    lang: &str,
 ) -> UpdateCheckInfo {
     let current_version = app.package_info().version.to_string();
     let checked_at = chrono::Local::now().format("%H:%M:%S").to_string();
 
-    let updater = match build_configured_updater(app, mirror_override) {
+    let updater = match build_configured_updater(app, mirror_override, lang) {
         Ok(u) => u,
         Err(err) => {
             return UpdateCheckInfo {
@@ -113,7 +130,7 @@ pub async fn check_remote_update(
             release_notes: None,
             published_at: None,
             checked_at,
-            error_hint: Some(friendly_update_error(&err.to_string())),
+            error_hint: Some(friendly_update_error(&err.to_string(), lang)),
         },
     }
 }
@@ -121,14 +138,19 @@ pub async fn check_remote_update(
 pub async fn download_and_install_remote_update(
     app: &AppHandle,
     mirror_override: Option<String>,
+    lang: &str,
 ) -> Result<String, String> {
-    let updater = build_configured_updater(app, mirror_override)?;
+    let updater = build_configured_updater(app, mirror_override, lang)?;
     let Some(update) = updater
         .check()
         .await
-        .map_err(|e| friendly_update_error(&e.to_string()))?
+        .map_err(|e| friendly_update_error(&e.to_string(), lang))?
     else {
-        return Err("当前已经是最新版本，无需下载更新".to_string());
+        return Err(if lang == "en" {
+            "Already up to date.".to_string()
+        } else {
+            "当前已是最新版本。".to_string()
+        });
     };
 
     let target_ver = update.version.clone();
@@ -166,7 +188,13 @@ pub async fn download_and_install_remote_update(
             },
         )
         .await
-        .map_err(|e| format!("下载或验证更新包签名失败：{e}"))?;
+        .map_err(|e| {
+            if lang == "en" {
+                format!("Package verification failed: {e}")
+            } else {
+                format!("更新包校验失败：{e}")
+            }
+        })?;
 
     let _ = app.emit(
         "updater-progress",

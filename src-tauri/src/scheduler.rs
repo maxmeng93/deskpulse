@@ -1,4 +1,6 @@
-use crate::models::{ReminderTask, RuntimeTaskStatus, SchedulerSnapshot, TriggerConfig};
+use crate::models::{
+    localized_builtin_title, ReminderTask, RuntimeTaskStatus, SchedulerSnapshot, TriggerConfig,
+};
 use chrono::{Datelike, DateTime, Local, NaiveTime, TimeZone, Timelike};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -372,6 +374,17 @@ impl SchedulerEngine {
         tasks: &[ReminderTask],
         system_idle_secs: u64,
     ) -> SchedulerSnapshot {
+        self.snapshot_localized(now_ts, tasks, system_idle_secs, "zh-CN")
+    }
+
+    pub fn snapshot_localized(
+        &self,
+        now_ts: i64,
+        tasks: &[ReminderTask],
+        system_idle_secs: u64,
+        lang: &str,
+    ) -> SchedulerSnapshot {
+        let en = lang == "en";
         let mut statuses = Vec::with_capacity(tasks.len());
         let mut nearest: Option<(String, i64)> = None;
 
@@ -380,7 +393,7 @@ impl SchedulerEngine {
                 statuses.push(RuntimeTaskStatus {
                     task_id: task.id.clone(),
                     seconds_remaining: None,
-                    next_fire_label: "已暂停".to_string(),
+                    next_fire_label: if en { "Paused" } else { "已暂停" }.to_string(),
                     snoozed: false,
                 });
                 continue;
@@ -388,9 +401,11 @@ impl SchedulerEngine {
             if let Some(entry) = self.entries.get(&task.id) {
                 if let Some(fire_ts) = entry.next_fire_ts {
                     let rem = (fire_ts - now_ts).max(0);
-                    let label = format_remaining_cn(rem);
+                    let label = format_remaining_localized(rem, lang);
+                    let disp_title =
+                        localized_builtin_title(&task.id, &task.title, lang).to_string();
                     if nearest.as_ref().map(|(_, best)| rem < *best).unwrap_or(true) {
-                        nearest = Some((task.title.clone(), rem));
+                        nearest = Some((disp_title, rem));
                     }
                     statuses.push(RuntimeTaskStatus {
                         task_id: task.id.clone(),
@@ -404,7 +419,7 @@ impl SchedulerEngine {
             statuses.push(RuntimeTaskStatus {
                 task_id: task.id.clone(),
                 seconds_remaining: None,
-                next_fire_label: "待定".to_string(),
+                next_fire_label: if en { "Pending" } else { "待定" }.to_string(),
                 snoozed: false,
             });
         }
@@ -425,8 +440,16 @@ impl SchedulerEngine {
 }
 
 pub fn format_remaining_cn(secs: i64) -> String {
+    format_remaining_localized(secs, "zh-CN")
+}
+
+pub fn format_remaining_localized(secs: i64, lang: &str) -> String {
     if secs < 60 {
-        format!("{secs}秒")
+        if lang == "en" {
+            format!("{secs}s")
+        } else {
+            format!("{secs}秒")
+        }
     } else if secs < 3600 {
         let m = secs / 60;
         let s = secs % 60;
@@ -434,7 +457,11 @@ pub fn format_remaining_cn(secs: i64) -> String {
     } else {
         let h = secs / 3600;
         let m = (secs % 3600) / 60;
-        format!("{h}小时{m:02}分")
+        if lang == "en" {
+            format!("{h}h {m:02}m")
+        } else {
+            format!("{h}小时{m:02}分")
+        }
     }
 }
 

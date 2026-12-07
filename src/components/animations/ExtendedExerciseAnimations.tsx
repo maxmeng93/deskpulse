@@ -19,7 +19,8 @@ export const CervicalMotionSvg: React.FC<{
   progress: number;
   modeId?: string | null;
   phaseIndex?: number;
-}> = ({ cue, progress, modeId, phaseIndex = 0 }) => {
+  en?: boolean;
+}> = ({ cue, progress, modeId, phaseIndex = 0, en = false }) => {
   const uid = useId().replace(/:/g, "");
   const wave = Math.sin(progress * Math.PI);
 
@@ -128,9 +129,6 @@ export const CervicalMotionSvg: React.FC<{
                   strokeWidth="2.2"
                   strokeLinecap="round"
                 />
-                <text x="140" y="18" textAnchor="middle" className="fill-emerald-300 text-[10px] font-semibold">
-                  掌抵前额 · 静力对抗保持头部不动
-                </text>
               </g>
             ) : (
               <g>
@@ -165,9 +163,6 @@ export const CervicalMotionSvg: React.FC<{
                   strokeWidth="2.2"
                   strokeLinecap="round"
                 />
-                <text x="140" y="18" textAnchor="middle" className="fill-emerald-300 text-[10px] font-semibold">
-                  掌托脑后 · 向后轻靠静力对抗
-                </text>
               </g>
             )}
           </svg>
@@ -229,9 +224,6 @@ export const CervicalMotionSvg: React.FC<{
             strokeWidth="2.2"
             strokeLinecap="round"
           />
-          <text x="140" y="18" textAnchor="middle" className="fill-emerald-300 text-[10px] font-semibold">
-            {isLeft ? "左手抵左侧 · 等长静力对抗" : "右手抵右侧 · 等长静力对抗"}
-          </text>
         </svg>
       </div>
     );
@@ -319,19 +311,9 @@ export const CervicalMotionSvg: React.FC<{
               textAnchor="middle"
               className="fill-sky-300 text-[9.5px] font-medium"
             >
-              沉肩
+              {en ? "Drop" : "沉肩"}
             </text>
           </g>
-
-          <text x="140" y="18" textAnchor="middle" className="fill-emerald-300 text-[10px] font-semibold">
-            {isLevator
-              ? dir < 0
-                ? "低头看左腋下 45° · 解开右侧肩胛提肌"
-                : "低头看右腋下 45° · 解开左侧肩胛提肌"
-              : dir < 0
-                ? "左耳轻找左肩 · 舒展右侧上斜方肌"
-                : "右耳轻找右肩 · 舒展左侧上斜方肌"}
-          </text>
         </svg>
       </div>
     );
@@ -420,7 +402,7 @@ export const CervicalMotionSvg: React.FC<{
             strokeLinejoin="round"
           />
           <text x="194" y="64" className="fill-emerald-300 text-[10px] font-semibold">
-            水平收下巴
+            {en ? "Chin Tuck" : "收下巴"}
           </text>
         </g>
         <path
@@ -515,10 +497,6 @@ export const WristMotionSvg: React.FC<{
               </g>
             );
           })}
-
-          <text x="140" y="22" textAnchor="middle" className="fill-emerald-300 text-[10px] font-semibold">
-            {openAmt > 0.5 ? "五指扇形完全张开 · 舒展掌筋膜" : "握拳收指 · 润滑指屈肌腱鞘"}
-          </text>
         </svg>
       </div>
     );
@@ -566,9 +544,6 @@ export const WristMotionSvg: React.FC<{
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <text x="140" y="22" textAnchor="middle" className="fill-emerald-300 text-[10px] font-semibold">
-            双手胸前合十缓缓下压 · 拉伸小臂腕屈肌
-          </text>
         </svg>
       </div>
     );
@@ -646,14 +621,6 @@ export const WristMotionSvg: React.FC<{
             strokeLinecap="round"
           />
         </g>
-
-        <text x="140" y="24" textAnchor="middle" className="fill-emerald-300 text-[10px] font-semibold">
-          {isCircle
-            ? "缓慢画圆绕腕 · 润滑腕关节滑囊"
-            : wristDeg < 0
-              ? "立掌向上勾腕 · 舒展腕管与正中神经"
-              : "温和向下垂腕 · 放松手背与小臂外侧"}
-        </text>
       </svg>
     </div>
   );
@@ -713,11 +680,6 @@ export const UpperBackSvg: React.FC<{
           />
           {/* Head */}
           <circle cx={headX + 2} cy={headY} r="11" fill="#E2E8F0" />
-
-          {/* Chest / Back direction cue */}
-          <text x="140" y="20" textAnchor="middle" className="fill-emerald-300 text-[10px] font-semibold">
-            {ext > 0.5 ? "吸气挺胸展肩（牛式打开胸椎）" : "呼气含胸拱背（猫式拉开肩胛）"}
-          </text>
         </svg>
       </div>
     );
@@ -823,10 +785,6 @@ export const UpperBackSvg: React.FC<{
             <path d="M 166 102 L 148 102 M 153 98 L 148 102 L 153 106" />
           </g>
         )}
-
-        <text x="140" y="18" textAnchor="middle" className="fill-emerald-300 text-[10px] font-semibold">
-          {squeeze > 0.4 ? "W 字沉肩后夹 · 激活肩胛骨缝肌群" : "柔和回放双臂 · 顺畅吸气"}
-        </text>
       </svg>
     </div>
   );
@@ -914,12 +872,6 @@ export const StandingLumbarSvg: React.FC<{
               strokeWidth="5.5"
               strokeLinecap="round"
             />
-
-            <text x="140" y="18" textAnchor="middle" className="fill-emerald-300 text-[10px] font-semibold">
-              {isRightSide
-                ? "右踝搭左膝挺腰微前倾 · 松解右臀梨状肌"
-                : "左踝搭右膝挺腰微前倾 · 松解左臀梨状肌"}
-            </text>
           </svg>
         </div>
       );
@@ -948,9 +900,6 @@ export const StandingLumbarSvg: React.FC<{
           />
           <circle cx="108" cy="42" r="11" fill="#E2E8F0" />
           <circle cx="110" cy="112" r="12" fill="#10B981" fillOpacity="0.35" />
-          <text x="140" y="20" textAnchor="middle" className="fill-emerald-300 text-[10px] font-semibold">
-            坐姿骨盆前后滚动 · 润滑下腰椎间盘
-          </text>
         </svg>
       </div>
     );
@@ -990,9 +939,6 @@ export const StandingLumbarSvg: React.FC<{
             fill="#10B981"
             fillOpacity={0.55 + wave * 0.4}
           />
-          <text x="140" y="18" textAnchor="middle" className="fill-emerald-300 text-[10px] font-semibold">
-            扶桌后展腿收紧臀肌 · 唤醒休眠臀大肌
-          </text>
         </svg>
       </div>
     );
@@ -1017,9 +963,6 @@ export const StandingLumbarSvg: React.FC<{
             strokeWidth="7.5"
             strokeLinecap="round"
           />
-          <text x="140" y="16" textAnchor="middle" className="fill-emerald-300 text-[10px] font-semibold">
-            高举双臂向上拔高 · 拉长侧腰与肋间肌
-          </text>
         </svg>
       </div>
     );
@@ -1095,10 +1038,6 @@ export const StandingLumbarSvg: React.FC<{
           strokeWidth="1.8"
           strokeLinecap="round"
         />
-
-        <text x="140" y="18" textAnchor="middle" className="fill-emerald-300 text-[10px] font-semibold">
-          双手托住后腰温和后展 · 释放腰椎间盘压力
-        </text>
       </svg>
     </div>
   );
@@ -1176,8 +1115,8 @@ export const BreathingSighSvg: React.FC<{
           <circle cx={dotX} cy={dotY} r="9" fill="#10B981" fillOpacity="0.35" />
           <circle cx={dotX} cy={dotY} r="4.8" fill="#6EE7B7" />
 
-          <text x="140" y="160" textAnchor="middle" className="fill-emerald-300 text-[10px] font-semibold">
-            4s 吸气 · 4s 屏息 · 4s 呼气 · 4s 静息
+          <text x="140" y="160" textAnchor="middle" className="fill-emerald-300 text-[10px] font-mono font-semibold">
+            4 · 4 · 4 · 4
           </text>
         </svg>
       </div>
@@ -1258,12 +1197,8 @@ export const BreathingSighSvg: React.FC<{
           />
         )}
 
-        <text x="140" y="166" textAnchor="middle" fill={color} className="text-[10.5px] font-semibold">
-          {cue === "contract"
-            ? `1. 鼻吸充盈 ${Math.round(lungFill * 100)}%`
-            : cue === "hold"
-              ? "2. 再短促补吸一口到 100%（撑开肺泡！）"
-              : "3. 用嘴细长缓慢呼气 6s · 心率回落"}
+        <text x="140" y="166" textAnchor="middle" fill={color} className="text-[11px] font-mono font-semibold">
+          {`${Math.round(lungFill * 100)}%`}
         </text>
       </svg>
     </div>
@@ -1317,9 +1252,6 @@ export const MicroCheckSvg: React.FC<{
             strokeWidth="2"
             strokeLinecap="round"
           />
-          <text x="140" y="20" textAnchor="middle" className="fill-emerald-300 text-[10px] font-semibold">
-            舌尖轻顶上颚 · 松开后槽牙 · 双肩下沉
-          </text>
         </svg>
       </div>
     );
@@ -1388,12 +1320,6 @@ export const MicroCheckSvg: React.FC<{
             )}
           </g>
         ))}
-
-        <text x="140" y="152" textAnchor="middle" className="fill-emerald-300 text-[10.5px] font-semibold">
-          {isSqueezing
-            ? "用力紧闭上下眼皮 · 挤出睑板腺锁水脂质"
-            : "柔和睁开轻眨 · 让温润泪膜均匀铺满角膜"}
-        </text>
       </svg>
     </div>
   );

@@ -1,16 +1,7 @@
 import React from "react";
+import { ArrowRight, Play } from "lucide-react";
 import {
-  BellOff,
-  BellRing,
-  Clock,
-  Droplets,
-  Eye,
-  Footprints,
-  Play,
-  Sparkles,
-  Timer,
-} from "lucide-react";
-import {
+  AppLocale,
   AppSettings,
   DailyStats,
   LicenseView,
@@ -18,8 +9,15 @@ import {
   SchedulerSnapshot,
 } from "../../types";
 import { api } from "../../lib/ipc";
+import {
+  formatTriggerSummary,
+  getDict,
+  resolveTaskCopy,
+} from "../../i18n";
+import { ModuleIcon } from "../../components/icons/DeskPulseIcons";
 
 interface Props {
+  locale: AppLocale;
   settings: AppSettings;
   tasks: ReminderTask[];
   todayStats: DailyStats;
@@ -42,14 +40,15 @@ function formatSecsClock(secs: number | null): string {
 }
 
 export const TodayView: React.FC<Props> = ({
+  locale,
   settings,
   tasks,
   todayStats,
   scheduler,
-  license,
   onRefresh,
   onNavigateTab,
 }) => {
+  const t = getDict(locale);
   const waterPct = Math.min(
     100,
     Math.round(
@@ -71,313 +70,385 @@ export const TodayView: React.FC<Props> = ({
     onRefresh();
   };
 
+  const enabledTasks = tasks.filter((x) => x.enabled);
+  const nearestTask = enabledTasks.reduce<{
+    task: ReminderTask;
+    secs: number;
+  } | null>((best, cur) => {
+    const rem = statusMap.get(cur.id)?.seconds_remaining;
+    if (rem === null || rem === undefined) return best;
+    if (!best || rem < best.secs) return { task: cur, secs: rem };
+    return best;
+  }, null);
+
+  const nearestCopy = nearestTask
+    ? resolveTaskCopy(nearestTask.task, locale)
+    : null;
+
+  const dateHeading = new Intl.DateTimeFormat(
+    locale === "en" ? "en-US" : "zh-CN",
+    {
+      month: "short",
+      day: "numeric",
+      weekday: "long",
+    }
+  ).format(new Date());
+
   return (
     <div className="space-y-6">
-      {/* Hero Banner: Next Reminder & Quick DND */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950 text-white p-6 shadow-lg border border-slate-800">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 text-xs text-emerald-300 bg-emerald-500/15 border border-emerald-400/25 px-2.5 py-0.5 rounded-full">
-              {scheduler.dnd_remaining_secs ? (
-                <>
-                  <BellOff className="w-3.5 h-3.5" /> 专注免打扰中 · 剩余{" "}
-                  {formatSecsClock(scheduler.dnd_remaining_secs)}
-                </>
-              ) : (
-                <>
-                  <Timer className="w-3.5 h-3.5" /> 后台守护运行中 · 键鼠空闲{" "}
-                  {scheduler.system_idle_secs}s
-                </>
-              )}
+      {/* Page Header */}
+      <header className="flex items-center justify-between">
+        <div>
+          <div className="text-[11px] font-medium uppercase tracking-[0.04em] text-[var(--dp-ink-muted)]">
+            {dateHeading}
+          </div>
+          <h1 className="text-[22px] font-semibold tracking-[-0.02em] mt-0.5">
+            {t.nav.today}
+          </h1>
+        </div>
+
+        {/* Status Indicator */}
+        <div className="flex items-center gap-2 text-[12px] text-[var(--dp-ink-secondary)]">
+          <span
+            className="inline-block w-2 h-2 rounded-full"
+            style={{
+              backgroundColor: scheduler.dnd_remaining_secs
+                ? "var(--dp-warn)"
+                : "var(--dp-accent)",
+            }}
+          />
+          <span className="tabular-nums">
+            {scheduler.dnd_remaining_secs
+              ? `${t.today.statusPaused} · ${formatSecsClock(
+                  scheduler.dnd_remaining_secs
+                )}`
+              : `${t.today.statusActive} · ${t.today.idleLabel} ${scheduler.system_idle_secs}s`}
+          </span>
+        </div>
+      </header>
+
+      {/* Primary Next-Break Card */}
+      <section className="dp-card p-6">
+        <div className="flex flex-wrap items-center justify-between gap-6">
+          <div className="space-y-2 min-w-0 flex-1">
+            <div className="text-[11.5px] font-medium text-[var(--dp-ink-muted)]">
+              {t.today.nextUp}
             </div>
-            <h2 className="text-2xl font-bold tracking-tight">
-              {scheduler.nearest_task_title
-                ? `下次提醒：${scheduler.nearest_task_title}`
-                : "当前暂无启用中的定时任务"}
-            </h2>
-            <p className="text-xs text-slate-300/80">
-              {license.is_pro && settings.smart_idle_reset
-                ? `智能感知已开启：离开电脑超过 ${Math.round(
-                    settings.idle_threshold_secs / 60
-                  )} 分钟将自动重置久坐间隔`
-                : "弹窗置顶但绝不抢占打字焦点，关闭此窗口后依然在菜单栏/托盘极省内存运行"}
-            </p>
+            <div className="flex items-center gap-3">
+              {nearestTask && (
+                <span className="dp-icon-well">
+                  <ModuleIcon kind={nearestTask.task.kind} size={20} />
+                </span>
+              )}
+              <div className="min-w-0">
+                <h2 className="text-[20px] font-semibold tracking-[-0.02em] truncate">
+                  {nearestCopy ? nearestCopy.title : t.today.noActiveRules}
+                </h2>
+                {nearestCopy && (
+                  <p className="text-[12.5px] text-[var(--dp-ink-secondary)] truncate mt-0.5">
+                    {nearestCopy.subtitle}
+                  </p>
+                )}
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-center gap-5">
+          <div className="flex items-center gap-5 shrink-0">
             <div className="text-right">
-              <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                倒计时
-              </div>
-              <div className="text-4xl font-mono font-bold text-emerald-400">
+              <div
+                className="text-[40px] leading-none font-normal tracking-[-0.03em] tabular-nums"
+                style={{ color: "var(--dp-ink)" }}
+              >
                 {formatSecsClock(scheduler.nearest_seconds)}
               </div>
             </div>
+            {nearestTask && (
+              <button
+                onClick={() => api.triggerTaskNow(nearestTask.task.id)}
+                className="dp-btn-primary px-4 py-2.5 text-[12.5px]"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                {t.common.start}
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Quick DND Action Strip */}
-        <div className="mt-5 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-slate-400">快捷免打扰：</span>
+        {/* Quiet Pause Controls */}
+        <div className="mt-5 pt-4 border-t border-[var(--dp-border)] flex flex-wrap items-center justify-between gap-3 text-[12px]">
+          <div className="flex items-center gap-2">
+            <span className="text-[var(--dp-ink-muted)] mr-1">
+              {t.today.pauseLabel}
+            </span>
             {scheduler.dnd_remaining_secs ? (
               <button
                 onClick={() => handleDnd(null)}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400 transition cursor-pointer"
+                className="dp-btn-primary px-3 py-1 text-[12px]"
               >
-                <BellRing className="w-3.5 h-3.5" /> 立即恢复提醒
+                {t.today.resumeNow}
               </button>
             ) : (
               <>
                 <button
                   onClick={() => handleDnd(30)}
-                  className="px-2.5 py-1 rounded-lg bg-white/8 hover:bg-white/15 text-slate-200 transition cursor-pointer"
+                  className="dp-btn-secondary px-2.5 py-1 text-[11.5px]"
                 >
-                  暂停 30 分钟
+                  {t.today.pause30m}
                 </button>
                 <button
                   onClick={() => handleDnd(60)}
-                  className="px-2.5 py-1 rounded-lg bg-white/8 hover:bg-white/15 text-slate-200 transition cursor-pointer"
+                  className="dp-btn-secondary px-2.5 py-1 text-[11.5px]"
                 >
-                  开会免打扰 1 小时
+                  {t.today.pause1h}
                 </button>
                 <button
                   onClick={() => handleDnd(180)}
-                  className="px-2.5 py-1 rounded-lg bg-white/8 hover:bg-white/15 text-slate-200 transition cursor-pointer"
+                  className="dp-btn-secondary px-2.5 py-1 text-[11.5px]"
                 >
-                  暂停 3 小时
+                  {t.today.pause3h}
                 </button>
               </>
             )}
           </div>
 
-          {!license.is_pro && (
-            <button
-              onClick={() => onNavigateTab("settings")}
-              className="text-xs text-amber-300 hover:text-amber-200 underline underline-offset-4 cursor-pointer"
-            >
-              升级 Pro 解锁全屏会议自动静默 & 防窥光圈（¥68 终身买断）→
-            </button>
-          )}
+          <button
+            onClick={() => onNavigateTab("workouts")}
+            className="inline-flex items-center gap-1 text-[12px] font-medium hover:opacity-80 transition cursor-pointer"
+            style={{ color: "var(--dp-accent)" }}
+          >
+            {t.nav.workouts}
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
         </div>
-      </div>
+      </section>
 
-      {/* 4 Core Daily Health Metric Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Hydration Card */}
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 flex flex-col justify-between shadow-xs">
+      {/* 4 Restrained Daily Metric Cards */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {/* Hydration */}
+        <div className="dp-card p-4 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                今日饮水进度
+              <span className="text-[12px] text-[var(--dp-ink-secondary)]">
+                {t.today.hydration}
               </span>
-              <Droplets className="w-4 h-4 text-sky-500" />
+              <span style={{ color: "var(--dp-water)" }}>
+                <ModuleIcon kind="hydration" size={18} />
+              </span>
             </div>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl font-bold text-slate-900 dark:text-white">
+            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
+              <span className="text-[24px] font-semibold tracking-[-0.02em]">
                 {todayStats.water_ml}
               </span>
-              <span className="text-xs text-slate-400">
-                / {settings.daily_water_goal_ml} ml ({waterPct}%)
+              <span className="text-[11.5px] text-[var(--dp-ink-muted)]">
+                / {settings.daily_water_goal_ml} ml
               </span>
             </div>
-            <div className="mt-2.5 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div className="mt-2.5 h-[5px] rounded-full bg-[var(--dp-surface-subtle)] overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-sky-400 to-emerald-400 rounded-full transition-all"
-                style={{ width: `${waterPct}%` }}
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  width: `${waterPct}%`,
+                  backgroundColor: "var(--dp-water)",
+                }}
               />
             </div>
           </div>
-          <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex gap-2">
+          <div className="mt-3.5 pt-2.5 border-t border-[var(--dp-border)] grid grid-cols-2 gap-1.5">
             <button
               onClick={() => handleQuickWater(150)}
-              className="flex-1 py-1.5 rounded-lg bg-sky-50 dark:bg-sky-500/10 hover:bg-sky-100 dark:hover:bg-sky-500/20 text-sky-600 dark:text-sky-300 text-xs font-medium transition cursor-pointer"
+              className="dp-btn-secondary py-1 text-[11.5px] tabular-nums"
             >
-              +150ml
+              +150 ml
             </button>
             <button
               onClick={() => handleQuickWater(250)}
-              className="flex-1 py-1.5 rounded-lg bg-sky-50 dark:bg-sky-500/10 hover:bg-sky-100 dark:hover:bg-sky-500/20 text-sky-600 dark:text-sky-300 text-xs font-medium transition cursor-pointer"
+              className="dp-btn-secondary py-1 text-[11.5px] tabular-nums"
             >
-              +250ml
+              +250 ml
             </button>
           </div>
         </div>
 
-        {/* Eye & Micro-Blink Card */}
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 flex flex-col justify-between shadow-xs">
+        {/* Vision */}
+        <div className="dp-card p-4 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                护眼远眺 & 润眼
+              <span className="text-[12px] text-[var(--dp-ink-secondary)]">
+                {t.today.vision}
               </span>
-              <Eye className="w-4 h-4 text-emerald-500" />
+              <span style={{ color: "var(--dp-accent)" }}>
+                <ModuleIcon kind="eye_rest" size={18} />
+              </span>
             </div>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl font-bold text-slate-900 dark:text-white">
+            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
+              <span className="text-[24px] font-semibold tracking-[-0.02em]">
                 {todayStats.eye_rest_count + (todayStats.micro_check_count ?? 0)}
               </span>
-              <span className="text-xs text-slate-400">次眼部舒缓</span>
+              <span className="text-[11.5px] text-[var(--dp-ink-muted)]">
+                {t.today.sessionsUnit}
+              </span>
             </div>
-            <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-              20-20-20 远眺放松睫状肌 + 18s 睑板腺挤脂润眼
-            </p>
           </div>
-          <button
-            onClick={() => api.triggerTaskNow("builtin-eye-rest")}
-            className="mt-3 w-full py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-medium transition cursor-pointer"
-          >
-            立即开启 20s 远眺
-          </button>
+          <div className="mt-3.5 pt-2.5 border-t border-[var(--dp-border)]">
+            <button
+              onClick={() => api.triggerTaskNow("builtin-eye-rest")}
+              className="w-full dp-btn-secondary py-1 text-[11.5px]"
+            >
+              {t.today.startEye20s}
+            </button>
+          </div>
         </div>
 
-        {/* Cervical, Wrist & Kegel Core Card */}
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 flex flex-col justify-between shadow-xs">
+        {/* Cervical & Pelvic Core */}
+        <div className="dp-card p-4 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                颈椎 / 凯格尔 / 手腕
+              <span className="text-[12px] text-[var(--dp-ink-secondary)]">
+                {t.today.upperBody}
               </span>
-              <Sparkles className="w-4 h-4 text-violet-500" />
+              <span style={{ color: "var(--dp-accent)" }}>
+                <ModuleIcon kind="cervical" size={18} />
+              </span>
             </div>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl font-bold text-slate-900 dark:text-white">
+            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
+              <span className="text-[24px] font-semibold tracking-[-0.02em]">
                 {(todayStats.cervical_count ?? 0) +
                   todayStats.kegel_count +
                   (todayStats.wrist_count ?? 0)}
               </span>
-              <span className="text-xs text-slate-400">
-                组（颈椎 {todayStats.cervical_count ?? 0} · 凯格尔{" "}
-                {todayStats.kegel_count}）
+              <span className="text-[11.5px] text-[var(--dp-ink-muted)]">
+                {t.common.sets}
               </span>
             </div>
-            <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-              收下巴与手掌抗阻护颈 · 多模式凯格尔防窥跟练
-            </p>
           </div>
-          <div className="mt-3 flex gap-1.5">
+          <div className="mt-3.5 pt-2.5 border-t border-[var(--dp-border)] grid grid-cols-2 gap-1.5">
             <button
               onClick={() => api.triggerTaskNow("builtin-cervical")}
-              className="flex-1 py-1.5 rounded-lg bg-violet-50 dark:bg-violet-500/10 hover:bg-violet-100 dark:hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 text-xs font-medium transition cursor-pointer"
+              className="dp-btn-secondary py-1 text-[11.5px]"
             >
-              练颈椎
+              {t.today.cervicalShort}
             </button>
             <button
               onClick={() => api.triggerTaskNow("builtin-kegel")}
-              className="flex-1 py-1.5 rounded-lg bg-violet-50 dark:bg-violet-500/10 hover:bg-violet-100 dark:hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 text-xs font-medium transition cursor-pointer"
+              className="dp-btn-secondary py-1 text-[11.5px]"
             >
-              练凯格尔
+              {t.today.kegelShort}
             </button>
           </div>
         </div>
 
-        {/* Calf Raise, Back, Lumbar & Breathing Card */}
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 flex flex-col justify-between shadow-xs">
+        {/* Circulation & Breath */}
+        <div className="dp-card p-4 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                提踵 / 肩背 / 腰臀 / 呼吸
+              <span className="text-[12px] text-[var(--dp-ink-secondary)]">
+                {t.today.circulation}
               </span>
-              <Footprints className="w-4 h-4 text-amber-500" />
+              <span style={{ color: "var(--dp-accent)" }}>
+                <ModuleIcon kind="calf_raise" size={18} />
+              </span>
             </div>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl font-bold text-slate-900 dark:text-white">
+            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
+              <span className="text-[24px] font-semibold tracking-[-0.02em]">
                 {todayStats.calf_raise_count +
                   todayStats.standing_count +
                   (todayStats.upper_back_count ?? 0) +
                   (todayStats.breathing_count ?? 0)}
               </span>
-              <span className="text-xs text-slate-400">
-                次全身循环激活
+              <span className="text-[11.5px] text-[var(--dp-ink-muted)]">
+                {t.common.sets}
               </span>
             </div>
-            <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-              比目鱼肌静脉泵 · W 字夹背 · 生理叹息抗脑雾
-            </p>
           </div>
-          <div className="mt-3 flex gap-1.5">
+          <div className="mt-3.5 pt-2.5 border-t border-[var(--dp-border)] grid grid-cols-2 gap-1.5">
             <button
               onClick={() => api.triggerTaskNow("builtin-calf-raise")}
-              className="flex-1 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-100 dark:hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-medium transition cursor-pointer"
+              className="dp-btn-secondary py-1 text-[11.5px]"
             >
-              坐姿提踵
+              {t.today.calfShort}
             </button>
             <button
               onClick={() => api.triggerTaskNow("builtin-breathing")}
-              className="flex-1 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-100 dark:hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-medium transition cursor-pointer"
+              className="dp-btn-secondary py-1 text-[11.5px]"
             >
-              生理叹息
+              {t.today.breathShort}
             </button>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Active Tasks Live Queue */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-        <div className="flex items-center justify-between mb-3.5">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-              运行中的提醒队列
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              点击右侧「弹窗预览」可立即测试右上角无焦点提醒卡片效果
-            </p>
-          </div>
+      {/* Active Queue List */}
+      <section className="dp-card px-5 py-4">
+        <div className="flex items-center justify-between pb-3 border-b border-[var(--dp-border)]">
+          <h3 className="text-[13.5px] font-semibold">{t.today.activeQueue}</h3>
           <button
             onClick={() => onNavigateTab("reminders")}
-            className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1 text-[12px] text-[var(--dp-ink-secondary)] hover:text-[var(--dp-ink)] transition cursor-pointer"
           >
-            管理全部规则 →
+            {t.today.allRules}
+            <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="divide-y divide-slate-100 dark:divide-slate-800">
-          {tasks
-            .filter((t) => t.enabled)
-            .map((task) => {
+        {enabledTasks.length === 0 ? (
+          <div className="py-8 text-center text-[12.5px] text-[var(--dp-ink-muted)]">
+            {t.today.noActiveRules}
+          </div>
+        ) : (
+          <div className="divide-y divide-[var(--dp-border)]">
+            {enabledTasks.map((task) => {
               const st = statusMap.get(task.id);
+              const copy = resolveTaskCopy(task, locale);
               return (
                 <div
                   key={task.id}
                   className="py-3 flex items-center justify-between gap-4"
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                        {task.title}
-                      </span>
-                      {st?.snoozed && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-300 text-[10px]">
-                          已推迟
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="dp-icon-well !w-8 !h-8 !rounded-[8px]">
+                      <ModuleIcon kind={task.kind} size={17} />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[13px] font-medium truncate">
+                          {copy.title}
                         </span>
-                      )}
+                        {st?.snoozed && (
+                          <span
+                            className="dp-badge !text-[10px]"
+                            style={{
+                              backgroundColor: "var(--dp-warn-tint)",
+                              color: "var(--dp-warn)",
+                              borderColor: "var(--dp-warn-border)",
+                            }}
+                          >
+                            {t.common.snoozed}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11.5px] text-[var(--dp-ink-muted)] truncate mt-0.5">
+                        {formatTriggerSummary(task.trigger, locale)}
+                      </div>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      {task.trigger.type === "interval"
-                        ? `每 ${task.trigger.every_minutes} 分钟循环`
-                        : task.trigger.type === "fixed_time"
-                          ? `定点提醒：${task.trigger.times.join("、")}`
-                          : `单次倒计时 ${task.trigger.duration_minutes} 分钟`}
-                    </p>
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="inline-flex items-center gap-1 text-xs font-mono text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg">
-                      <Clock className="w-3 h-3 text-emerald-500" />
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span className="text-[12px] font-mono tabular-nums text-[var(--dp-ink-secondary)] px-2 py-0.5 rounded-[6px] bg-[var(--dp-surface-subtle)]">
                       {st?.next_fire_label ?? "--"}
                     </span>
                     <button
                       onClick={() => api.triggerTaskNow(task.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs text-slate-700 dark:text-slate-200 transition cursor-pointer"
+                      className="dp-btn-secondary px-2.5 py-1 text-[11.5px]"
                     >
-                      <Play className="w-3 h-3" /> 弹窗预览
+                      {t.common.preview}
                     </button>
                   </div>
                 </div>
               );
             })}
-        </div>
-      </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 };

@@ -7,26 +7,99 @@ use std::sync::atomic::Ordering;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::AppHandle;
+use tauri::{AppHandle, Wry};
 
 pub const TRAY_ID: &str = "main-tray";
 
-pub fn setup_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
-    let item_open = MenuItem::with_id(app, "open_dashboard", "打开轻刻控制台", true, None::<&str>)?;
+fn build_tray_menu(app: &AppHandle, lang: &str) -> Result<Menu<Wry>, Box<dyn std::error::Error>> {
+    let en = lang == "en";
+    let item_open = MenuItem::with_id(
+        app,
+        "open_dashboard",
+        if en { "Open DeskPulse" } else { "打开轻刻" },
+        true,
+        None::<&str>,
+    )?;
     let sep1 = PredefinedMenuItem::separator(app)?;
-    let item_water = MenuItem::with_id(app, "quick_water", "💧 打卡喝水 (+200ml)", true, None::<&str>)?;
-    let item_eye = MenuItem::with_id(app, "quick_eye", "👀 立即 20s 护眼远眺", true, None::<&str>)?;
-    let item_cervical = MenuItem::with_id(app, "quick_cervical", "🧘 立即颈椎深度康复操", true, None::<&str>)?;
-    let item_kegel = MenuItem::with_id(app, "quick_kegel", "✨ 立即开始凯格尔训练", true, None::<&str>)?;
-    let item_calf = MenuItem::with_id(app, "quick_calf", "🦶 立即开始提踵激活", true, None::<&str>)?;
-    let item_breath = MenuItem::with_id(app, "quick_breath", "🌬️ 45s 生理叹息减压", true, None::<&str>)?;
+    let item_water = MenuItem::with_id(
+        app,
+        "quick_water",
+        if en { "Log Water (+200 ml)" } else { "记录饮水 (+200 ml)" },
+        true,
+        None::<&str>,
+    )?;
+    let item_eye = MenuItem::with_id(
+        app,
+        "quick_eye",
+        if en { "20-20-20 Eye Rest" } else { "20-20-20 远眺护眼" },
+        true,
+        None::<&str>,
+    )?;
+    let item_cervical = MenuItem::with_id(
+        app,
+        "quick_cervical",
+        if en { "Cervical Reset" } else { "颈椎复位" },
+        true,
+        None::<&str>,
+    )?;
+    let item_kegel = MenuItem::with_id(
+        app,
+        "quick_kegel",
+        if en { "Pelvic Floor Rhythm" } else { "凯格尔训练" },
+        true,
+        None::<&str>,
+    )?;
+    let item_calf = MenuItem::with_id(
+        app,
+        "quick_calf",
+        if en { "Soleus Calf Raise" } else { "比目鱼肌提踵" },
+        true,
+        None::<&str>,
+    )?;
+    let item_breath = MenuItem::with_id(
+        app,
+        "quick_breath",
+        if en { "Physiological Sigh" } else { "生理叹息" },
+        true,
+        None::<&str>,
+    )?;
     let sep2 = PredefinedMenuItem::separator(app)?;
-    let item_dnd_30 = MenuItem::with_id(app, "dnd_30", "🔕 专注免打扰 30 分钟", true, None::<&str>)?;
-    let item_dnd_60 = MenuItem::with_id(app, "dnd_60", "🔕 专注免打扰 1 小时", true, None::<&str>)?;
-    let item_dnd_clear = MenuItem::with_id(app, "dnd_clear", "🔔 恢复正常提醒", true, None::<&str>)?;
+    let item_dnd_30 = MenuItem::with_id(
+        app,
+        "dnd_30",
+        if en { "Pause for 30 min" } else { "暂停提醒 30 分钟" },
+        true,
+        None::<&str>,
+    )?;
+    let item_dnd_60 = MenuItem::with_id(
+        app,
+        "dnd_60",
+        if en { "Pause for 1 hour" } else { "暂停提醒 1 小时" },
+        true,
+        None::<&str>,
+    )?;
+    let item_dnd_clear = MenuItem::with_id(
+        app,
+        "dnd_clear",
+        if en { "Resume Reminders" } else { "恢复提醒" },
+        true,
+        None::<&str>,
+    )?;
     let sep3 = PredefinedMenuItem::separator(app)?;
-    let item_update = MenuItem::with_id(app, "check_update", "🔄 检查软件更新...", true, None::<&str>)?;
-    let item_quit = MenuItem::with_id(app, "quit_app", "退出轻刻 DeskPulse", true, None::<&str>)?;
+    let item_update = MenuItem::with_id(
+        app,
+        "check_update",
+        if en { "Check for Updates…" } else { "检查更新…" },
+        true,
+        None::<&str>,
+    )?;
+    let item_quit = MenuItem::with_id(
+        app,
+        "quit_app",
+        if en { "Quit DeskPulse" } else { "退出轻刻" },
+        true,
+        None::<&str>,
+    )?;
 
     let menu = Menu::with_items(
         app,
@@ -48,6 +121,23 @@ pub fn setup_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             &item_quit,
         ],
     )?;
+    Ok(menu)
+}
+
+pub fn refresh_tray_language(app: &AppHandle, lang: &str) {
+    let app_handle = app.clone();
+    let lang_owned = lang.to_string();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(tray) = app_handle.tray_by_id(TRAY_ID) {
+            if let Ok(menu) = build_tray_menu(&app_handle, &lang_owned) {
+                let _ = tray.set_menu(Some(menu));
+            }
+        }
+    });
+}
+
+pub fn setup_tray(app: &AppHandle, lang: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let menu = build_tray_menu(app, lang)?;
 
     #[cfg(target_os = "macos")]
     let icon = Image::from_bytes(include_bytes!("../icons/tray-template.png"))?;
@@ -60,7 +150,7 @@ pub fn setup_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
         .icon_as_template(is_macos)
-        .tooltip("轻刻 DeskPulse — 久坐健康与微运动助手")
+        .tooltip(if lang == "en" { "DeskPulse" } else { "轻刻 DeskPulse" })
         .menu(&menu)
         .show_menu_on_left_click(is_macos)
         .on_menu_event(|app, event| match event.id.as_ref() {
