@@ -788,6 +788,8 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
 
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(1));
         let mut checkpoint_ticks: u32 = 0;
+        let mut last_tray_title: Option<String> = None;
+        let mut last_tray_tooltip: Option<String> = None;
         loop {
             interval.tick().await;
             checkpoint_ticks = checkpoint_ticks.wrapping_add(1);
@@ -877,10 +879,14 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
 
             if let Some(tray) = app.tray_by_id(TRAY_ID) {
                 #[cfg(target_os = "macos")]
-                {
+                if last_tray_title.as_deref() != Some(tray_title.as_str()) {
                     let _ = tray.set_title(Some(&tray_title));
+                    last_tray_title = Some(tray_title);
                 }
-                let _ = tray.set_tooltip(Some(&tray_tooltip));
+                if last_tray_tooltip.as_deref() != Some(tray_tooltip.as_str()) {
+                    let _ = tray.set_tooltip(Some(&tray_tooltip));
+                    last_tray_tooltip = Some(tray_tooltip);
+                }
             }
 
             if let Some(snap) = snap_for_main {

@@ -7,38 +7,51 @@ pub const MAIN_WINDOW_LABEL: &str = "main";
 pub const HUD_WINDOW_LABEL: &str = "reminder-hud";
 pub const OVERLAY_WINDOW_LABEL: &str = "break-overlay";
 
+/// Guarantees all window creation, resizing, visibility, and macOS AppKit (`NSWindow` / `NSApplication`)
+/// mutations execute strictly on `com.apple.main-thread`.
+/// Calling `-[NSWindow setCollectionBehavior:]` or `orderFrontRegardless` from a Tokio background
+/// worker thread crashes on macOS with `SIGTRAP` ("Must only be used from the main thread").
+fn dispatch_to_main_thread(app: &AppHandle, f: impl FnOnce(AppHandle) + Send + 'static) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        f(handle);
+    });
+}
+
 /// Opens or focuses the main Dashboard window (re-creating its WebView on demand if closed to save RAM).
 pub fn open_or_focus_dashboard(app: &AppHandle) {
-    #[cfg(target_os = "macos")]
-    {
-        let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
-    }
+    dispatch_to_main_thread(app, |app_handle| {
+        #[cfg(target_os = "macos")]
+        {
+            let _ = app_handle.set_activation_policy(tauri::ActivationPolicy::Regular);
+        }
 
-    if let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
-        let _ = win.unminimize();
-        let _ = win.show();
-        let _ = win.set_focus();
-        activate_macos_app_and_window(&win);
-        return;
-    }
+        if let Some(win) = app_handle.get_webview_window(MAIN_WINDOW_LABEL) {
+            let _ = win.unminimize();
+            let _ = win.show();
+            let _ = win.set_focus();
+            activate_macos_app_and_window(&win);
+            return;
+        }
 
-    if let Ok(win) = WebviewWindowBuilder::new(
-        app,
-        MAIN_WINDOW_LABEL,
-        WebviewUrl::App("index.html#/dashboard".into()),
-    )
-    .title("轻刻 DeskPulse")
-    .inner_size(1000.0, 700.0)
-    .min_inner_size(880.0, 620.0)
-    .resizable(true)
-    .center()
-    .build()
-    {
-        attach_main_close_destroy_hook(app.clone(), &win);
-        let _ = win.show();
-        let _ = win.set_focus();
-        activate_macos_app_and_window(&win);
-    }
+        if let Ok(win) = WebviewWindowBuilder::new(
+            &app_handle,
+            MAIN_WINDOW_LABEL,
+            WebviewUrl::App("index.html#/dashboard".into()),
+        )
+        .title("轻刻 DeskPulse")
+        .inner_size(1000.0, 700.0)
+        .min_inner_size(880.0, 620.0)
+        .resizable(true)
+        .center()
+        .build()
+        {
+            attach_main_close_destroy_hook(app_handle.clone(), &win);
+            let _ = win.show();
+            let _ = win.set_focus();
+            activate_macos_app_and_window(&win);
+        }
+    });
 }
 
 #[cfg(target_os = "macos")]
@@ -59,8 +72,8 @@ fn activate_macos_app_and_window(win: &WebviewWindow) {
                 // NSWindowCollectionBehaviorMoveToActiveSpace = 1 << 1
                 let move_to_active_space: usize = 1 << 1;
                 let _: () = msg_send![ns_win, setCollectionBehavior: move_to_active_space];
-                let null_sender: *const AnyObject = std::ptr::null();
-                let _: () = msg_send![ns_win, makeKeyAndOrderFront: null_sender];
+                let sender: Option<&AnyObject> = None;
+                let _: () = msg_send![ns_win, makeKeyAndOrderFront: sender];
                 let _: () = msg_send![ns_win, orderFrontRegardless];
             }
         }
@@ -77,8 +90,11 @@ pub fn attach_main_close_destroy_hook(app: AppHandle, win: &WebviewWindow) {
         if let WindowEvent::Destroyed = event {
             #[cfg(target_os = "macos")]
             {
-                // Hide Dock icon when Dashboard is closed so it runs cleanly in the menu bar
-                let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                let app_for_policy = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    // Hide Dock icon when Dashboard is closed so it runs cleanly in the menu bar
+                    let _ = app_for_policy.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                });
             }
             let _ = &win_clone;
         }
@@ -87,97 +103,105 @@ pub fn attach_main_close_destroy_hook(app: AppHandle, win: &WebviewWindow) {
 
 /// Shows the non-activating corner HUD popup positioned on whichever monitor the mouse cursor is on.
 pub fn show_hud_popup(app: &AppHandle, expanded: bool) {
-    let width_logical = 392.0;
-    let height_logical = if expanded { 508.0 } else { 276.0 };
+    dispatch_to_main_thread(app, move |app_handle| {
+        let width_logical = 392.0;
+        let height_logical = if expanded { 508.0 } else { 276.0 };
 
-    let win = if let Some(existing) = app.get_webview_window(HUD_WINDOW_LABEL) {
-        existing
-    } else {
-        match WebviewWindowBuilder::new(
-            app,
-            HUD_WINDOW_LABEL,
-            WebviewUrl::App("index.html#/hud".into()),
+        let win = if let Some(existing) = app_handle.get_webview_window(HUD_WINDOW_LABEL) {
+            existing
+        } else {
+            match WebviewWindowBuilder::new(
+                &app_handle,
+                HUD_WINDOW_LABEL,
+                WebviewUrl::App("index.html#/hud".into()),
+            )
+            .title("DeskPulse Reminder")
+            .inner_size(width_logical, height_logical)
+            .resizable(false)
+            .decorations(false)
+            .transparent(true)
+            .always_on_top(true)
+            .visible_on_all_workspaces(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .visible(false)
+            .shadow(false)
+            .build()
+            {
+                Ok(w) => {
+                    configure_non_activating_topmost(&w);
+                    w
+                }
+                Err(_) => return,
+            }
+        };
+
+        position_hud_on_active_monitor(&app_handle, &win, width_logical, height_logical);
+        show_window_without_stealing_focus(&win);
+        let _ = app_handle.emit_to(HUD_WINDOW_LABEL, "hud-payload-updated", ());
+    });
+}
+
+pub fn resize_hud_popup(app: &AppHandle, width_logical: f64, height_logical: f64) {
+    dispatch_to_main_thread(app, move |app_handle| {
+        if let Some(win) = app_handle.get_webview_window(HUD_WINDOW_LABEL) {
+            position_hud_on_active_monitor(&app_handle, &win, width_logical, height_logical);
+        }
+    });
+}
+
+pub fn hide_hud_popup(app: &AppHandle) {
+    dispatch_to_main_thread(app, |app_handle| {
+        if let Some(win) = app_handle.get_webview_window(HUD_WINDOW_LABEL) {
+            let _ = win.hide();
+        }
+        if let Some(ov) = app_handle.get_webview_window(OVERLAY_WINDOW_LABEL) {
+            let _ = ov.close();
+        }
+    });
+}
+
+/// Shows the immersive screen blur break overlay (Pro optional mode).
+pub fn show_break_overlay(app: &AppHandle) {
+    dispatch_to_main_thread(app, |app_handle| {
+        if let Some(existing) = app_handle.get_webview_window(OVERLAY_WINDOW_LABEL) {
+            show_window_without_stealing_focus(&existing);
+            let _ = app_handle.emit_to(OVERLAY_WINDOW_LABEL, "hud-payload-updated", ());
+            return;
+        }
+
+        let target_mon = find_active_monitor(&app_handle);
+        let (pos_x, pos_y, w_phys, h_phys, scale) = if let Some(mon) = target_mon {
+            let p = mon.position();
+            let s = mon.size();
+            (p.x, p.y, s.width, s.height, mon.scale_factor())
+        } else {
+            (0, 0, 1440, 900, 1.0)
+        };
+
+        if let Ok(win) = WebviewWindowBuilder::new(
+            &app_handle,
+            OVERLAY_WINDOW_LABEL,
+            WebviewUrl::App("index.html#/overlay".into()),
         )
-        .title("DeskPulse Reminder")
-        .inner_size(width_logical, height_logical)
-        .resizable(false)
+        .title("DeskPulse Break")
+        .inner_size((w_phys as f64) / scale, (h_phys as f64) / scale)
         .decorations(false)
         .transparent(true)
         .always_on_top(true)
         .visible_on_all_workspaces(true)
         .skip_taskbar(true)
+        .resizable(false)
         .focused(false)
         .visible(false)
-        .shadow(false)
         .build()
         {
-            Ok(w) => {
-                configure_non_activating_topmost(&w);
-                w
-            }
-            Err(_) => return,
+            let _ = win.set_position(PhysicalPosition::new(pos_x, pos_y));
+            let _ = win.set_size(PhysicalSize::new(w_phys, h_phys));
+            configure_non_activating_topmost(&win);
+            show_window_without_stealing_focus(&win);
         }
-    };
-
-    position_hud_on_active_monitor(app, &win, width_logical, height_logical);
-    show_window_without_stealing_focus(&win);
-    let _ = app.emit_to(HUD_WINDOW_LABEL, "hud-payload-updated", ());
-}
-
-pub fn resize_hud_popup(app: &AppHandle, width_logical: f64, height_logical: f64) {
-    if let Some(win) = app.get_webview_window(HUD_WINDOW_LABEL) {
-        position_hud_on_active_monitor(app, &win, width_logical, height_logical);
-    }
-}
-
-pub fn hide_hud_popup(app: &AppHandle) {
-    if let Some(win) = app.get_webview_window(HUD_WINDOW_LABEL) {
-        let _ = win.hide();
-    }
-    if let Some(ov) = app.get_webview_window(OVERLAY_WINDOW_LABEL) {
-        let _ = ov.close();
-    }
-}
-
-/// Shows the immersive screen blur break overlay (Pro optional mode).
-pub fn show_break_overlay(app: &AppHandle) {
-    if let Some(existing) = app.get_webview_window(OVERLAY_WINDOW_LABEL) {
-        show_window_without_stealing_focus(&existing);
-        let _ = app.emit_to(OVERLAY_WINDOW_LABEL, "hud-payload-updated", ());
-        return;
-    }
-
-    let target_mon = find_active_monitor(app);
-    let (pos_x, pos_y, w_phys, h_phys, scale) = if let Some(mon) = target_mon {
-        let p = mon.position();
-        let s = mon.size();
-        (p.x, p.y, s.width, s.height, mon.scale_factor())
-    } else {
-        (0, 0, 1440, 900, 1.0)
-    };
-
-    if let Ok(win) = WebviewWindowBuilder::new(
-        app,
-        OVERLAY_WINDOW_LABEL,
-        WebviewUrl::App("index.html#/overlay".into()),
-    )
-    .title("DeskPulse Break")
-    .inner_size((w_phys as f64) / scale, (h_phys as f64) / scale)
-    .decorations(false)
-    .transparent(true)
-    .always_on_top(true)
-    .visible_on_all_workspaces(true)
-    .skip_taskbar(true)
-    .resizable(false)
-    .focused(false)
-    .visible(false)
-    .build()
-    {
-        let _ = win.set_position(PhysicalPosition::new(pos_x, pos_y));
-        let _ = win.set_size(PhysicalSize::new(w_phys, h_phys));
-        configure_non_activating_topmost(&win);
-        show_window_without_stealing_focus(&win);
-    }
+    });
 }
 
 fn find_active_monitor(app: &AppHandle) -> Option<tauri::Monitor> {
@@ -230,7 +254,7 @@ fn configure_non_activating_topmost(win: &WebviewWindow) {
     #[cfg(target_os = "macos")]
     {
         use objc2::msg_send;
-        use objc2::runtime::AnyObject;
+        use objc2::runtime::{AnyObject, Bool};
 
         if let Ok(ns_win_ptr) = win.ns_window() {
             let ns_win = ns_win_ptr as *mut AnyObject;
@@ -242,7 +266,7 @@ fn configure_non_activating_topmost(win: &WebviewWindow) {
                     // NSStatusWindowLevel = 25
                     let level: isize = 25;
                     let _: () = msg_send![ns_win, setLevel: level];
-                    let _: () = msg_send![ns_win, setHidesOnDeactivate: false];
+                    let _: () = msg_send![ns_win, setHidesOnDeactivate: Bool::NO];
                 }
             }
         }
