@@ -10,6 +10,7 @@ type HmacSha256 = Hmac<Sha256>;
 const APP_LICENSE_SALT: &str = "DeskPulse::ProLicense::v1::ed94a7c2";
 pub const FREE_PRO_TRIAL_LIMIT: u32 = 3;
 pub const MAX_LICENSE_DEVICES: u32 = 3;
+pub const ALLOW_DEV_SANDBOX: bool = cfg!(any(debug_assertions, test));
 
 static HARDWARE_FINGERPRINT: OnceLock<String> = OnceLock::new();
 static DEVICE_DISPLAY_NAME: OnceLock<String> = OnceLock::new();
@@ -96,7 +97,19 @@ pub fn compute_signature_mac(
     hex::encode(mac.finalize().into_bytes())
 }
 
+pub fn is_sandbox_instance(instance_id: &str) -> bool {
+    instance_id.starts_with("lki_sandbox_")
+}
+
 pub fn verify_persisted_license(lic: &PersistedLicense, hw_fp: &str) -> bool {
+    verify_persisted_license_with_policy(lic, hw_fp, ALLOW_DEV_SANDBOX)
+}
+
+pub fn verify_persisted_license_with_policy(
+    lic: &PersistedLicense,
+    hw_fp: &str,
+    allow_dev_sandbox: bool,
+) -> bool {
     if !lic.is_pro {
         return false;
     }
@@ -108,6 +121,9 @@ pub fn verify_persisted_license(lic: &PersistedLicense, hw_fp: &str) -> bool {
     ) else {
         return false;
     };
+    if is_sandbox_instance(inst) && !allow_dev_sandbox {
+        return false;
+    }
     let email = lic.customer_email.as_deref().unwrap_or("");
     let expected = compute_signature_mac(hw_fp, key, inst, email, at);
     expected == sig
@@ -224,25 +240,29 @@ pub async fn activate_license_remote(
     let now_iso = chrono::Local::now().to_rfc3339();
     let hw_fp = get_hardware_fingerprint();
 
-    // Built-in developer/sandbox test keys (works offline for local demo & verification)
-    let upper = key.to_uppercase();
-    if upper.starts_with("TEST-PRO-") || upper == "DP-PRO-2026-VIP" {
-        let inst_id = format!("lki_sandbox_{}", &uuid::Uuid::new_v4().to_string()[..8]);
-        let email = email_hint
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "sandbox@deskpulse.local".to_string());
-        let sig = compute_signature_mac(&hw_fp, key, &inst_id, &email, &now_iso);
-        return Ok(PersistedLicense {
-            is_pro: true,
-            license_key: Some(key.to_string()),
-            instance_id: Some(inst_id),
-            customer_email: Some(email),
-            device_name,
-            activated_at: Some(now_iso.clone()),
-            last_validated_at: Some(now_iso),
-            signature_mac: Some(sig),
-            free_pro_trials_used: existing_trials_used,
-        });
+    // Developer/test sandbox keys are strictly compiled out of production release binaries.
+    #[cfg(any(debug_assertions, test))]
+    {
+        let upper = key.to_uppercase();
+        if upper.starts_with("TEST-PRO-") || upper == "DP-PRO-2026-VIP" {
+            let inst_id = format!("lki_sandbox_{}", &uuid::Uuid::new_v4().to_string()[..8]);
+            let email = email_hint
+                .clone()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "sandbox@deskpulse.local".to_string());
+            let sig = compute_signature_mac(&hw_fp, key, &inst_id, &email, &now_iso);
+            return Ok(PersistedLicense {
+                is_pro: true,
+                license_key: Some(key.to_string()),
+                instance_id: Some(inst_id),
+                customer_email: Some(email),
+                device_name,
+                activated_at: Some(now_iso.clone()),
+                last_validated_at: Some(now_iso),
+                signature_mac: Some(sig),
+                free_pro_trials_used: existing_trials_used,
+            });
+        }
     }
 
     let url = format!("{}/licenses/activate", dodo_base_url(&settings.dodo_env));
@@ -347,7 +367,7 @@ pub async fn deactivate_license_remote(
         current.license_key.as_deref(),
         current.instance_id.as_deref(),
     ) {
-        if !inst_id.starts_with("lki_sandbox_") {
+        if !(ALLOW_DEV_SANDBOX && is_sandbox_instance(inst_id)) {
             let url = format!("{}/licenses/deactivate", dodo_base_url(&settings.dodo_env));
             let client = reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(10))
@@ -408,7 +428,7 @@ pub async fn silent_validate_if_due(
     ) else {
         return None;
     };
-    if inst_id.starts_with("lki_sandbox_") {
+    if ALLOW_DEV_SANDBOX && is_sandbox_instance(inst_id) {
         return None;
     }
 
@@ -491,5 +511,44 @@ mod tests {
     #[test]
     fn masks_license_key_cleanly() {
         assert_eq!(mask_license_key("7b3bc538-6256-4f05-99ab"), "7b3b••••••99ab");
+    }
+
+    #[test]
+    fn production_policy_rejects_sandbox_license_instances() {
+        let now = "2026-12-07T16:00:00+08:00";
+        let email = "user@example.com";
+
+        let sandbox_sig =
+            compute_signature_mac("mac-uuid-aaa", "TEST-PRO-1111", "lki_sandbox_abcd", email, now);
+        let sandbox_lic = PersistedLicense {
+            is_pro: true,
+            license_key: Some("TEST-PRO-1111".to_string()),
+            instance_id: Some("lki_sandbox_abcd".to_string()),
+            customer_email: Some(email.to_string()),
+            device_name: "Mac".to_string(),
+            activated_at: Some(now.to_string()),
+            last_validated_at: Some(now.to_string()),
+            signature_mac: Some(sandbox_sig),
+            free_pro_trials_used: 0,
+        };
+
+        // Allowed in dev/test policy, strictly rejected under production release policy (allow_dev_sandbox = false)
+        assert!(verify_persisted_license_with_policy(&sandbox_lic, "mac-uuid-aaa", true));
+        assert!(!verify_persisted_license_with_policy(&sandbox_lic, "mac-uuid-aaa", false));
+
+        let live_sig =
+            compute_signature_mac("mac-uuid-aaa", "7b3bc538-6256-4f05-99ab", "lki_live_9876", email, now);
+        let live_lic = PersistedLicense {
+            is_pro: true,
+            license_key: Some("7b3bc538-6256-4f05-99ab".to_string()),
+            instance_id: Some("lki_live_9876".to_string()),
+            customer_email: Some(email.to_string()),
+            device_name: "Mac".to_string(),
+            activated_at: Some(now.to_string()),
+            last_validated_at: Some(now.to_string()),
+            signature_mac: Some(live_sig),
+            free_pro_trials_used: 0,
+        };
+        assert!(verify_persisted_license_with_policy(&live_lic, "mac-uuid-aaa", false));
     }
 }

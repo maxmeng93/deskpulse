@@ -126,7 +126,7 @@ impl Default for AppSettings {
             daily_water_goal_ml: 2000,
             idle_threshold_secs: 300,
             smart_idle_reset: true,
-            smart_fullscreen_dnd: true,
+            smart_fullscreen_dnd: false,
             privacy_mode: false,
             sound_enabled: true,
             sound_volume: 0.72,
@@ -206,6 +206,8 @@ pub struct LicenseView {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ActivePopupPayload {
+    #[serde(default)]
+    pub session_id: String,
     pub task: ReminderTask,
     #[serde(default = "default_language")]
     pub language: String,

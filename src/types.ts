@@ -130,6 +130,7 @@ export interface LicenseView {
 }
 
 export interface ActivePopupPayload {
+  session_id?: string;
   task: ReminderTask;
   language?: AppLocale;
   privacy_mode: boolean;

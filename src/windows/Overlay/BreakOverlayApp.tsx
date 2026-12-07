@@ -16,10 +16,28 @@ export const BreakOverlayApp: React.FC = () => {
   const [secondsLeft, setSecondsLeft] = useState(20);
   const [holdProgress, setHoldProgress] = useState(0);
   const holdTimer = useRef<number | null>(null);
+  const submittedSessionRef = useRef<string | null>(null);
+
+  const submitOverlayAction = (params: {
+    action: "complete" | "snooze" | "skip";
+    snoozeMinutes?: number;
+    trainedSeconds?: number;
+  }) => {
+    if (!payload) return;
+    const sid = payload.session_id ?? `${payload.task.id}@${payload.triggered_at}`;
+    if (submittedSessionRef.current === sid) return;
+    submittedSessionRef.current = sid;
+    api.completePopupAction({
+      sessionId: payload.session_id ?? null,
+      taskId: payload.task.id,
+      ...params,
+    });
+  };
 
   useEffect(() => {
     api.getActivePopup().then((p) => {
       if (p) {
+        submittedSessionRef.current = null;
         setPayload(p);
         playNotificationSound("bowl", 0.65);
       }
@@ -33,8 +51,7 @@ export const BreakOverlayApp: React.FC = () => {
         if (prev <= 1) {
           window.clearInterval(timer);
           playPhaseCue("complete", 0.7);
-          api.completePopupAction({
-            taskId: payload.task.id,
+          submitOverlayAction({
             action: "complete",
             trainedSeconds: 20,
           });
@@ -54,8 +71,7 @@ export const BreakOverlayApp: React.FC = () => {
       setHoldProgress(pct);
       if (pct >= 100) {
         if (holdTimer.current) window.clearInterval(holdTimer.current);
-        api.completePopupAction({
-          taskId: payload.task.id,
+        submitOverlayAction({
           action: "skip",
         });
       }
@@ -117,8 +133,7 @@ export const BreakOverlayApp: React.FC = () => {
         <div className="flex items-center justify-center gap-2.5 pt-2">
           <button
             onClick={() =>
-              api.completePopupAction({
-                taskId: payload.task.id,
+              submitOverlayAction({
                 action: "complete",
                 trainedSeconds: 20 - secondsLeft,
               })
@@ -131,8 +146,7 @@ export const BreakOverlayApp: React.FC = () => {
 
           <button
             onClick={() =>
-              api.completePopupAction({
-                taskId: payload.task.id,
+              submitOverlayAction({
                 action: "snooze",
                 snoozeMinutes: 5,
               })

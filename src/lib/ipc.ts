@@ -40,6 +40,7 @@ export const api = {
   consumeProTrial: () => invoke<LicenseView>("consume_pro_trial"),
 
   completePopupAction: (params: {
+    sessionId?: string | null;
     taskId: string;
     action: "complete" | "snooze" | "skip";
     snoozeMinutes?: number;
@@ -48,6 +49,7 @@ export const api = {
     modeName?: string | null;
   }) =>
     invoke<void>("complete_popup_action", {
+      sessionId: params.sessionId ?? null,
       taskId: params.taskId,
       action: params.action,
       snoozeMinutes: params.snoozeMinutes ?? null,

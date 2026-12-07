@@ -1,6 +1,6 @@
 [package]
 name = "deskpulse"
-version = "0.1.5"
+version = "0.1.6"
 description = "轻刻 DeskPulse — 久坐健康提醒与引导式微运动桌面助手"
 authors = ["MaxMeng"]
 edition = "2021"
@@ -16,6 +16,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon", "macos-private-api", "image-png"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-shell = "2"
+tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 url = "2"
 serde = { version = "1", features = ["derive"] }

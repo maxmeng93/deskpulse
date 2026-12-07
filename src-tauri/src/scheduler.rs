@@ -1,7 +1,7 @@
 use crate::models::{
     localized_builtin_title, ReminderTask, RuntimeTaskStatus, SchedulerSnapshot, TriggerConfig,
 };
-use chrono::{Datelike, DateTime, Local, NaiveTime, TimeZone, Timelike};
+use chrono::{Datelike, DateTime, Local, NaiveTime, TimeZone};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -65,10 +65,20 @@ impl SchedulerEngine {
                                     // Crossed fixed time right during a quick app update restart
                                     Some(now_ts + 8)
                                 } else {
-                                    compute_next_fixed_ts(now_ts, times, weekdays)
+                                    compute_next_fixed_ts_after(
+                                        now_ts,
+                                        times,
+                                        weekdays,
+                                        saved.last_fixed_minute_key.as_deref(),
+                                    )
                                 }
                             } else {
-                                compute_next_fixed_ts(now_ts, times, weekdays)
+                                compute_next_fixed_ts_after(
+                                    now_ts,
+                                    times,
+                                    weekdays,
+                                    saved.last_fixed_minute_key.as_deref(),
+                                )
                             };
                             TaskTimerEntry {
                                 next_fire_ts: next_ts,
@@ -84,16 +94,12 @@ impl SchedulerEngine {
                                         snoozed: saved.snoozed,
                                         last_fixed_minute_key: None,
                                     }
-                                } else if offline_secs <= 300 && (now_ts - f_ts) <= 300 {
-                                    TaskTimerEntry {
-                                        next_fire_ts: Some(now_ts + 8),
-                                        snoozed: saved.snoozed,
-                                        last_fixed_minute_key: None,
-                                    }
                                 } else {
+                                    // Preserve expired one-shot countdown deadline across restarts/sleep
+                                    // so it surfaces promptly rather than silently restarting full duration.
                                     TaskTimerEntry {
-                                        next_fire_ts: compute_initial_fire_ts(now_ts, &task.trigger),
-                                        snoozed: false,
+                                        next_fire_ts: Some(now_ts + 5),
+                                        snoozed: saved.snoozed,
                                         last_fixed_minute_key: None,
                                     }
                                 }
@@ -211,6 +217,24 @@ impl SchedulerEngine {
         }
     }
 
+    pub fn requeue_interrupted_due_task(&mut self, now_ts: i64, task: &ReminderTask) {
+        if !task.enabled {
+            return;
+        }
+        let prev_key = self
+            .entries
+            .get(&task.id)
+            .and_then(|e| e.last_fixed_minute_key.clone());
+        self.entries.insert(
+            task.id.clone(),
+            TaskTimerEntry {
+                next_fire_ts: Some(now_ts + 60),
+                snoozed: true,
+                last_fixed_minute_key: prev_key,
+            },
+        );
+    }
+
     pub fn mark_completed_or_skipped(&mut self, now_ts: i64, task: &ReminderTask) -> bool {
         // Returns true if task was a one-shot Countdown that should now be auto-disabled
         match &task.trigger {
@@ -226,13 +250,32 @@ impl SchedulerEngine {
                 false
             }
             TriggerConfig::FixedTime { times, weekdays } => {
-                let next_ts = compute_next_fixed_ts(now_ts + 60, times, weekdays);
+                let existing = self.entries.get(&task.id).cloned();
+                let prev_key = existing
+                    .as_ref()
+                    .and_then(|e| e.last_fixed_minute_key.clone());
+
+                // If a subsequent fixed-time slot already became due while the user was finishing
+                // the previous slot's workout, keep that due slot rather than skipping past it.
+                if let Some(ref ex) = existing {
+                    if !ex.snoozed && prev_key.is_some() {
+                        if let Some(next_due) = ex.next_fire_ts {
+                            if next_due <= now_ts {
+                                return false;
+                            }
+                        }
+                    }
+                }
+
+                let exclude_key = prev_key.or_else(|| format_minute_key(now_ts));
+                let next_ts =
+                    compute_next_fixed_ts_after(now_ts, times, weekdays, exclude_key.as_deref());
                 self.entries.insert(
                     task.id.clone(),
                     TaskTimerEntry {
                         next_fire_ts: next_ts,
                         snoozed: false,
-                        last_fixed_minute_key: None,
+                        last_fixed_minute_key: exclude_key,
                     },
                 );
                 false
@@ -248,7 +291,10 @@ impl SchedulerEngine {
         self.dnd_until_ts = minutes.map(|m| now_ts + (m as i64) * 60);
     }
 
-    /// Advances the scheduler by one tick. Returns the first due ReminderTask (if any) to display.
+    /// Advances the scheduler clock and performs maintenance on every heartbeat.
+    /// When `allow_dequeue` is `false` (e.g., while an existing popup is open), clock tracking,
+    /// wake detection, DND expiry, and idle resets still execute so `last_tick_ts` never stalls,
+    /// while due tasks remain queued until the active popup closes.
     pub fn tick(
         &mut self,
         now_ts: i64,
@@ -257,6 +303,7 @@ impl SchedulerEngine {
         idle_threshold_secs: u32,
         smart_idle_enabled: bool,
         fullscreen_busy: bool,
+        allow_dequeue: bool,
     ) -> Option<ReminderTask> {
         // 1. Detect laptop sleep / wake wall-clock jump (> 45s between 1s ticks)
         let jump = now_ts - self.last_tick_ts;
@@ -299,7 +346,11 @@ impl SchedulerEngine {
             self.was_user_idle = false;
         }
 
-        // 4. Refresh any FixedTime entries whose target passed while disabled/edited
+        if !allow_dequeue {
+            return None;
+        }
+
+        // 4. Dequeue the first due task when allowed
         let dnd_active = self.dnd_until_ts.map(|u| now_ts < u).unwrap_or(false);
 
         for task in tasks {
@@ -321,20 +372,28 @@ impl SchedulerEngine {
                     continue;
                 }
 
-                // Prevent duplicate firing within same minute for FixedTime
-                let minute_key = Local
-                    .timestamp_opt(now_ts, 0)
-                    .single()
-                    .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
-                    .unwrap_or_default();
-
                 if let TriggerConfig::FixedTime { times, weekdays } = &task.trigger {
-                    if entry.last_fixed_minute_key.as_deref() == Some(minute_key.as_str()) {
-                        entry.next_fire_ts = compute_next_fixed_ts(now_ts + 60, times, weekdays);
+                    let fired_slot_key =
+                        format_minute_key(fire_ts).or_else(|| format_minute_key(now_ts));
+                    if fired_slot_key.is_some()
+                        && entry.last_fixed_minute_key == fired_slot_key
+                        && !entry.snoozed
+                    {
+                        entry.next_fire_ts = compute_next_fixed_ts_after(
+                            now_ts,
+                            times,
+                            weekdays,
+                            fired_slot_key.as_deref(),
+                        );
                         continue;
                     }
-                    entry.last_fixed_minute_key = Some(minute_key);
-                    entry.next_fire_ts = compute_next_fixed_ts(now_ts + 60, times, weekdays);
+                    entry.last_fixed_minute_key = fired_slot_key.clone();
+                    entry.next_fire_ts = compute_next_fixed_ts_after(
+                        now_ts,
+                        times,
+                        weekdays,
+                        fired_slot_key.as_deref(),
+                    );
                     entry.snoozed = false;
                 } else if let TriggerConfig::Interval { every_minutes, .. } = &task.trigger {
                     entry.next_fire_ts = Some(now_ts + (*every_minutes as i64).max(1) * 60);
@@ -354,17 +413,75 @@ impl SchedulerEngine {
     fn recalibrate_after_wake(&mut self, now_ts: i64, tasks: &[ReminderTask]) {
         for task in tasks {
             if !task.enabled {
+                self.entries.remove(&task.id);
                 continue;
             }
-            let next_ts = compute_initial_fire_ts(now_ts, &task.trigger);
-            self.entries.insert(
-                task.id.clone(),
-                TaskTimerEntry {
-                    next_fire_ts: next_ts,
-                    snoozed: false,
-                    last_fixed_minute_key: None,
-                },
-            );
+            let existing = self.entries.get(&task.id).cloned();
+            let updated_entry = match &task.trigger {
+                TriggerConfig::Countdown { .. } => {
+                    // Never restart a one-shot countdown's full duration on sleep/wake:
+                    // keep its original wall-clock deadline (if expired during sleep, fire on wake).
+                    if let Some(ex) = existing {
+                        if let Some(f_ts) = ex.next_fire_ts {
+                            TaskTimerEntry {
+                                next_fire_ts: Some(f_ts),
+                                snoozed: ex.snoozed,
+                                last_fixed_minute_key: None,
+                            }
+                        } else {
+                            ex
+                        }
+                    } else {
+                        TaskTimerEntry {
+                            next_fire_ts: compute_initial_fire_ts(now_ts, &task.trigger),
+                            snoozed: false,
+                            last_fixed_minute_key: None,
+                        }
+                    }
+                }
+                TriggerConfig::FixedTime { times, weekdays } => {
+                    let prev_key = existing
+                        .as_ref()
+                        .and_then(|e| e.last_fixed_minute_key.clone());
+                    if let Some(ref ex) = existing {
+                        if ex.snoozed {
+                            if let Some(f_ts) = ex.next_fire_ts {
+                                if f_ts > now_ts {
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+                    TaskTimerEntry {
+                        next_fire_ts: compute_next_fixed_ts_after(
+                            now_ts,
+                            times,
+                            weekdays,
+                            prev_key.as_deref(),
+                        ),
+                        snoozed: false,
+                        last_fixed_minute_key: prev_key,
+                    }
+                }
+                TriggerConfig::Interval { .. } => {
+                    // Preserve explicit future snooze across brief sleep; otherwise reset sitting interval
+                    if let Some(ref ex) = existing {
+                        if ex.snoozed {
+                            if let Some(f_ts) = ex.next_fire_ts {
+                                if f_ts > now_ts {
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+                    TaskTimerEntry {
+                        next_fire_ts: compute_initial_fire_ts(now_ts, &task.trigger),
+                        snoozed: false,
+                        last_fixed_minute_key: None,
+                    }
+                }
+            };
+            self.entries.insert(task.id.clone(), updated_entry);
         }
     }
 
@@ -487,7 +604,23 @@ fn compute_initial_fire_ts(now_ts: i64, trigger: &TriggerConfig) -> Option<i64> 
     }
 }
 
+fn format_minute_key(ts: i64) -> Option<String> {
+    Local
+        .timestamp_opt(ts, 0)
+        .single()
+        .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
+}
+
 pub fn compute_next_fixed_ts(now_ts: i64, times: &[String], weekdays: &[u8]) -> Option<i64> {
+    compute_next_fixed_ts_after(now_ts, times, weekdays, None)
+}
+
+pub fn compute_next_fixed_ts_after(
+    now_ts: i64,
+    times: &[String],
+    weekdays: &[u8],
+    exclude_minute_key: Option<&str>,
+) -> Option<i64> {
     if times.is_empty() || weekdays.is_empty() {
         return None;
     }
@@ -500,6 +633,7 @@ pub fn compute_next_fixed_ts(now_ts: i64, times: &[String], weekdays: &[u8]) -> 
         return None;
     }
     parsed_times.sort();
+    parsed_times.dedup();
 
     for day_offset in 0..8i64 {
         let candidate_date = now_dt.date_naive() + chrono::Duration::days(day_offset);
@@ -508,17 +642,17 @@ pub fn compute_next_fixed_ts(now_ts: i64, times: &[String], weekdays: &[u8]) -> 
             continue;
         }
         for nt in &parsed_times {
-            let Some(naive_dt) = candidate_date.and_time(*nt).into() else {
-                continue;
-            };
+            let naive_dt = candidate_date.and_time(*nt);
             let Some(local_dt) = Local.from_local_datetime(&naive_dt).earliest() else {
                 continue;
             };
+            let cand_key = local_dt.format("%Y-%m-%d %H:%M").to_string();
+            if exclude_minute_key == Some(cand_key.as_str()) {
+                continue;
+            }
             let ts = local_dt.timestamp();
-            if ts > now_ts || (day_offset == 0 && local_dt.hour() == now_dt.hour() && local_dt.minute() == now_dt.minute() && now_dt.second() == 0) {
-                if ts >= now_ts {
-                    return Some(ts);
-                }
+            if ts >= now_ts {
+                return Some(ts);
             }
         }
     }
@@ -559,10 +693,10 @@ mod tests {
 
         // Step second-by-second up to 1199s: must not fire early
         for ts in (t0 + 1)..(t0 + 1200) {
-            assert!(sched.tick(ts, &tasks, 0, 300, true, false).is_none());
+            assert!(sched.tick(ts, &tasks, 0, 300, true, false, true).is_none());
         }
         // Exactly at 20m (1200s): fires!
-        let fired = sched.tick(t0 + 1200, &tasks, 0, 300, true, false);
+        let fired = sched.tick(t0 + 1200, &tasks, 0, 300, true, false, true);
         assert!(fired.is_some());
         assert_eq!(fired.unwrap().id, "t1");
     }
@@ -574,10 +708,10 @@ mod tests {
         let mut sched = SchedulerEngine::new(t0, &tasks);
 
         for ts in (t0 + 1)..(t0 + 1200) {
-            let _ = sched.tick(ts, &tasks, 0, 300, true, false);
+            let _ = sched.tick(ts, &tasks, 0, 300, true, false, true);
         }
         // User has been idle for 6 minutes right when timer is due -> resets instead of firing
-        let fired = sched.tick(t0 + 1200, &tasks, 360, 300, true, false);
+        let fired = sched.tick(t0 + 1200, &tasks, 360, 300, true, false, true);
         assert!(fired.is_none());
 
         // When user returns 10 seconds later, timer was freshly reset to 20 min
@@ -594,7 +728,7 @@ mod tests {
 
         // Simulate 2 hours laptop sleep jump
         let wake_ts = t0 + 7200;
-        let fired = sched.tick(wake_ts, &tasks, 0, 300, true, false);
+        let fired = sched.tick(wake_ts, &tasks, 0, 300, true, false, true);
         assert!(fired.is_none());
     }
 
@@ -626,8 +760,87 @@ mod tests {
         // Next morning (+10 hours): resets cleanly to full 20m instead of firing immediately
         let morning_ts = t0 + 36_600;
         let mut restored = SchedulerEngine::from_persisted(morning_ts, &tasks, Some(saved));
-        assert!(restored.tick(morning_ts, &tasks, 0, 300, true, false).is_none());
+        assert!(restored.tick(morning_ts, &tasks, 0, 300, true, false, true).is_none());
         let snap = restored.snapshot(morning_ts, &tasks, 0);
         assert_eq!(snap.nearest_seconds, Some(1200));
+    }
+
+    #[test]
+    fn popup_open_over_45s_does_not_trigger_false_wake_reset() {
+        let t0 = 1_765_000_000;
+        let mut t2 = sample_interval_task(10); // 600s
+        t2.id = "t2".to_string();
+        let tasks = vec![sample_interval_task(20), t2];
+        let mut sched = SchedulerEngine::new(t0, &tasks);
+
+        // Advance 300s normally (t2 has 300s left)
+        for ts in (t0 + 1)..=(t0 + 300) {
+            let _ = sched.tick(ts, &tasks, 0, 300, true, false, true);
+        }
+
+        // Now a popup stays open for 90s (allow_dequeue = false)
+        for ts in (t0 + 301)..=(t0 + 390) {
+            assert!(sched.tick(ts, &tasks, 0, 300, true, false, false).is_none());
+        }
+
+        // Popup closes at t0 + 391: t2 must still have 209s remaining (NOT reset to 600s!)
+        assert!(sched.tick(t0 + 391, &tasks, 0, 300, true, false, true).is_none());
+        let snap = sched.snapshot(t0 + 391, &tasks, 0);
+        assert_eq!(snap.nearest_seconds, Some(209));
+    }
+
+    #[test]
+    fn countdown_deadline_preserved_and_fires_after_sleep_wake() {
+        let t0 = 1_765_000_000;
+        let mut cd = sample_interval_task(10);
+        cd.id = "cd-10m".to_string();
+        cd.trigger = TriggerConfig::Countdown {
+            duration_minutes: 10,
+        };
+        let tasks = vec![cd];
+        let mut sched = SchedulerEngine::new(t0, &tasks);
+
+        // Run for 9 minutes (540s)
+        for ts in (t0 + 1)..=(t0 + 540) {
+            assert!(sched.tick(ts, &tasks, 0, 300, true, false, true).is_none());
+        }
+
+        // Sleep for 3 minutes (180s -> wake at t0 + 720, past the t0 + 600 deadline!)
+        let wake_ts = t0 + 720;
+        let fired = sched.tick(wake_ts, &tasks, 0, 300, true, false, true);
+        assert!(
+            fired.is_some(),
+            "Expired one-shot countdown must fire on wake instead of restarting 10 minutes"
+        );
+        assert_eq!(fired.unwrap().id, "cd-10m");
+    }
+
+    #[test]
+    fn fixed_time_consecutive_minutes_not_skipped_at_mid_minute() {
+        let base_dt = Local
+            .with_ymd_and_hms(2026, 12, 7, 10, 0, 0)
+            .single()
+            .unwrap();
+        let ts_10_00_00 = base_dt.timestamp();
+        let ts_10_00_30 = ts_10_00_00 + 30;
+        let weekday = base_dt.weekday().number_from_monday() as u8;
+
+        let mut ft = sample_interval_task(10);
+        ft.id = "ft-consecutive".to_string();
+        ft.trigger = TriggerConfig::FixedTime {
+            times: vec!["10:00".to_string(), "10:01".to_string()],
+            weekdays: vec![weekday],
+        };
+        let tasks = vec![ft.clone()];
+        let mut sched = SchedulerEngine::new(ts_10_00_00, &tasks);
+
+        // Fires 10:00 reminder at 10:00:00
+        let fired = sched.tick(ts_10_00_00, &tasks, 0, 300, false, false, true);
+        assert!(fired.is_some());
+
+        // User completes the 10:00 reminder at 10:00:30 -> next fire MUST be 10:01:00 (30s left, NOT 86370s!)
+        sched.mark_completed_or_skipped(ts_10_00_30, &ft);
+        let snap = sched.snapshot(ts_10_00_30, &tasks, 0);
+        assert_eq!(snap.nearest_seconds, Some(30));
     }
 }

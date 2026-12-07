@@ -502,7 +502,9 @@ mod macos_panel {
             let non_activating_style: usize = 1 << 7;
             let _: () = msg_send![ns_win, setStyleMask: non_activating_style];
             let _: () = msg_send![ns_win, setFloatingPanel: Bool::YES];
-            let _: () = msg_send![ns_win, setBecomesKeyOnlyIfNeeded: Bool::NO];
+            // Keep keyboard focus in the user's active editor; buttons still respond on first click
+            // via `WryWebView`'s `acceptsFirstMouse: YES`.
+            let _: () = msg_send![ns_win, setBecomesKeyOnlyIfNeeded: Bool::YES];
             let _: () = msg_send![ns_win, setHidesOnDeactivate: Bool::NO];
             let _: () = msg_send![ns_win, setWorksWhenModal: Bool::YES];
             let _: () = msg_send![ns_win, setIgnoresMouseEvents: Bool::NO];
@@ -650,10 +652,9 @@ mod macos_panel {
                 }
             }
 
-            // Because `ns_win` is a `DeskPulseFloatingPanel` with `NSWindowStyleMaskNonActivatingPanel`,
-            // `makeKeyAndOrderFront:` makes the panel immediately key & clickable WITHOUT activating NSApp!
-            let sender: Option<&AnyObject> = None;
-            let _: () = msg_send![ns_win, makeKeyAndOrderFront: sender];
+            // Never call `makeKeyAndOrderFront:` on automatic reminder display so we never steal
+            // keyboard key-window focus while the user is typing. `orderFrontRegardless` +
+            // `acceptsFirstMouse: YES` keeps typing uninterrupted while allowing first-click taps.
             let _: () = msg_send![ns_win, orderFrontRegardless];
         }
     }

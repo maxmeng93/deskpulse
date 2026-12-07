@@ -15,7 +15,7 @@ use license::{
 };
 use models::{
     ActivePopupPayload, AppSettings, DailyStats, LicenseView, PersistedLicense, ReminderTask,
-    SchedulerSnapshot, StatsHistory, TaskKind, WorkoutLogItem,
+    SchedulerSnapshot, StatsHistory, TaskKind, TriggerConfig, WorkoutLogItem,
 };
 use platform_window::{
     attach_main_close_destroy_hook, hide_hud_popup, open_or_focus_dashboard, resize_hud_popup,
@@ -226,6 +226,51 @@ fn set_dnd_minutes(
     Ok(snap)
 }
 
+fn new_popup_session_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+/// When an unacknowledged scheduled popup (`preview_only == false`) is preempted by a manual
+/// preview/workout launch, re-queue it (`+60s`, `snoozed = true`) so one-shot Countdowns or due
+/// reminders never become orphaned with `next_fire_ts == None` ("Pending").
+fn retire_replaced_active_popup(guard: &mut AppSharedState, now_ts: i64) {
+    if let Some(prev) = guard.active_popup.take() {
+        if !prev.preview_only {
+            guard.scheduler.requeue_interrupted_due_task(now_ts, &prev.task);
+            let _ = guard
+                .storage
+                .save_scheduler_state(&guard.scheduler.export_state(now_ts));
+        }
+    }
+}
+
+/// When the user explicitly jumps from an active scheduled popup to the Dashboard Studio,
+/// finalize that scheduled reminder's lifecycle (auto-disabling one-shot Countdowns).
+fn acknowledge_popup_on_dashboard_jump(guard: &mut AppSharedState, now_ts: i64) {
+    if let Some(prev) = guard.active_popup.take() {
+        if !prev.preview_only {
+            let task_id = prev.task.id.clone();
+            let matched = guard
+                .tasks
+                .iter()
+                .find(|t| t.id == task_id)
+                .cloned()
+                .unwrap_or(prev.task);
+            let disable_countdown = guard.scheduler.mark_completed_or_skipped(now_ts, &matched);
+            if disable_countdown {
+                if let Some(t) = guard.tasks.iter_mut().find(|t| t.id == task_id) {
+                    t.enabled = false;
+                }
+                let tasks_clone = guard.tasks.clone();
+                let _ = guard.storage.save_tasks(&tasks_clone);
+            }
+            let _ = guard
+                .storage
+                .save_scheduler_state(&guard.scheduler.export_state(now_ts));
+        }
+    }
+}
+
 #[tauri::command]
 fn trigger_task_now(
     app: AppHandle,
@@ -242,6 +287,9 @@ fn trigger_task_now(
                 "未找到对应提醒。".to_string()
             });
         };
+        let now_ts = Local::now().timestamp();
+        retire_replaced_active_popup(&mut guard, now_ts);
+
         if let Some(m) = mode_override {
             task.selected_mode_id = Some(m);
         }
@@ -250,6 +298,7 @@ fn trigger_task_now(
         let pro = is_pro_unlocked(&guard.license);
         let trials_rem = FREE_PRO_TRIAL_LIMIT.saturating_sub(guard.license.free_pro_trials_used);
         let p = ActivePopupPayload {
+            session_id: new_popup_session_id(),
             language: guard.settings.language.clone(),
             privacy_mode: pro && guard.settings.privacy_mode,
             animation_style: guard.settings.animation_style.clone(),
@@ -270,6 +319,7 @@ fn trigger_task_now(
     } else {
         show_hud_popup(&app, false);
     }
+    let _ = app.emit("state-changed", ());
     Ok(())
 }
 
@@ -321,10 +371,29 @@ fn append_stat_log_and_hour(st: &mut DailyStats, hour: usize, item: WorkoutLogIt
     }
 }
 
+fn consume_matching_popup_session(
+    slot: &mut Option<ActivePopupPayload>,
+    session_id: Option<&str>,
+    task_id: &str,
+) -> Option<ActivePopupPayload> {
+    let active = slot.as_ref()?;
+    if active.task.id != task_id {
+        return None;
+    }
+    if !active.session_id.is_empty() {
+        let req_sid = session_id.map(str::trim).filter(|s| !s.is_empty())?;
+        if active.session_id != req_sid {
+            return None;
+        }
+    }
+    slot.take()
+}
+
 #[tauri::command]
 fn complete_popup_action(
     app: AppHandle,
     state: State<'_, SharedState>,
+    session_id: Option<String>,
     task_id: String,
     action: String, // "complete" | "snooze" | "skip"
     snooze_minutes: Option<u32>,
@@ -334,6 +403,14 @@ fn complete_popup_action(
 ) -> Result<(), String> {
     {
         let mut guard = state.lock().map_err(|e| e.to_string())?;
+        // Atomically validate and consume the active popup session once (idempotent against
+        // duplicate clicks or late completion timers firing after close/replacement).
+        let Some(consumed) =
+            consume_matching_popup_session(&mut guard.active_popup, session_id.as_deref(), &task_id)
+        else {
+            return Ok(());
+        };
+
         let now_ts = Local::now().timestamp();
         let today = today_key();
 
@@ -343,14 +420,17 @@ fn complete_popup_action(
                 guard.scheduler.snooze_task(now_ts, &task_id, mins);
             }
             "skip" => {
-                if let Some(task) = guard.tasks.iter().find(|t| t.id == task_id).cloned() {
-                    let disable_countdown = guard.scheduler.mark_completed_or_skipped(now_ts, &task);
-                    if disable_countdown {
-                        if let Some(t) = guard.tasks.iter_mut().find(|t| t.id == task_id) {
-                            t.enabled = false;
+                if !consumed.preview_only {
+                    if let Some(task) = guard.tasks.iter().find(|t| t.id == task_id).cloned() {
+                        let disable_countdown =
+                            guard.scheduler.mark_completed_or_skipped(now_ts, &task);
+                        if disable_countdown {
+                            if let Some(t) = guard.tasks.iter_mut().find(|t| t.id == task_id) {
+                                t.enabled = false;
+                            }
+                            let tasks_clone = guard.tasks.clone();
+                            let _ = guard.storage.save_tasks(&tasks_clone);
                         }
-                        let tasks_clone = guard.tasks.clone();
-                        let _ = guard.storage.save_tasks(&tasks_clone);
                     }
                 }
             }
@@ -366,13 +446,16 @@ fn complete_popup_action(
                     .unwrap_or_else(|| "健康打卡".to_string());
 
                 if let Some(task) = matched_task {
-                    let disable_countdown = guard.scheduler.mark_completed_or_skipped(now_ts, &task);
-                    if disable_countdown {
-                        if let Some(t) = guard.tasks.iter_mut().find(|t| t.id == task_id) {
-                            t.enabled = false;
+                    if !consumed.preview_only || !matches!(task.trigger, TriggerConfig::Countdown { .. }) {
+                        let disable_countdown =
+                            guard.scheduler.mark_completed_or_skipped(now_ts, &task);
+                        if disable_countdown {
+                            if let Some(t) = guard.tasks.iter_mut().find(|t| t.id == task_id) {
+                                t.enabled = false;
+                            }
+                            let tasks_clone = guard.tasks.clone();
+                            let _ = guard.storage.save_tasks(&tasks_clone);
                         }
-                        let tasks_clone = guard.tasks.clone();
-                        let _ = guard.storage.save_tasks(&tasks_clone);
                     }
                 }
 
@@ -420,7 +503,6 @@ fn complete_popup_action(
                 guard.stats = updated_history;
             }
         }
-        guard.active_popup = None;
         let _ = guard
             .storage
             .save_scheduler_state(&guard.scheduler.export_state(now_ts));
@@ -531,11 +613,13 @@ fn open_dashboard_from_hud(
     kind: Option<TaskKind>,
 ) {
     if let Ok(mut guard) = state.lock() {
+        let now_ts = Local::now().timestamp();
         guard.pending_workout_kind = kind.clone();
-        guard.active_popup = None;
+        acknowledge_popup_on_dashboard_jump(&mut guard, now_ts);
     }
     hide_hud_popup(&app);
     open_or_focus_dashboard(&app);
+    let _ = app.emit("state-changed", ());
     if let Some(k) = kind {
         let app_clone = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -752,6 +836,9 @@ pub fn trigger_instant_workout_from_tray(app: &AppHandle, task_id: &str) {
         let mut found = false;
         if let Ok(mut guard) = state.lock() {
             if let Some(task) = guard.tasks.iter().find(|t| t.id == task_id).cloned() {
+                let now_ts = Local::now().timestamp();
+                retire_replaced_active_popup(&mut guard, now_ts);
+
                 let today = today_key();
                 let today_water = guard.stats.get(&today).map(|s| s.water_ml).unwrap_or(0);
                 let pro = is_pro_unlocked(&guard.license);
@@ -759,6 +846,7 @@ pub fn trigger_instant_workout_from_tray(app: &AppHandle, task_id: &str) {
                     FREE_PRO_TRIAL_LIMIT.saturating_sub(guard.license.free_pro_trials_used);
                 show_ov = pro && task.popup_intensity == "overlay";
                 guard.active_popup = Some(ActivePopupPayload {
+                    session_id: new_popup_session_id(),
                     language: guard.settings.language.clone(),
                     privacy_mode: pro && guard.settings.privacy_mode,
                     animation_style: guard.settings.animation_style.clone(),
@@ -854,38 +942,40 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                 let tasks_clone = guard.tasks.clone();
                 let popup_already_open = guard.active_popup.is_some();
 
-                if !popup_already_open {
-                    if let Some(due_task) = guard.scheduler.tick(
-                        now_ts,
-                        &tasks_clone,
-                        idle_secs,
-                        idle_thresh,
-                        smart_idle,
-                        fullscreen_dnd,
-                    ) {
-                        let today = today_key();
-                        let today_water = guard.stats.get(&today).map(|s| s.water_ml).unwrap_or(0);
-                        let trials_rem = FREE_PRO_TRIAL_LIMIT
-                            .saturating_sub(guard.license.free_pro_trials_used);
-                        let use_overlay = pro && due_task.popup_intensity == "overlay";
-                        let payload = ActivePopupPayload {
-                            language: guard.settings.language.clone(),
-                            privacy_mode: pro && guard.settings.privacy_mode,
-                            animation_style: guard.settings.animation_style.clone(),
-                            is_pro: pro,
-                            free_pro_trials_remaining: trials_rem,
-                            today_water_ml: today_water,
-                            daily_water_goal_ml: guard.settings.daily_water_goal_ml,
-                            triggered_at: Local::now().format("%H:%M").to_string(),
-                            preview_only: false,
-                            task: due_task,
-                        };
-                        guard.active_popup = Some(payload.clone());
-                        fired_payload = Some((payload, use_overlay));
-                        let _ = guard
-                            .storage
-                            .save_scheduler_state(&guard.scheduler.export_state(now_ts));
-                    }
+                // Always advance scheduler clock & maintenance even while a popup is open so
+                // `last_tick_ts` never drifts into a false sleep/wake reset (>45s).
+                if let Some(due_task) = guard.scheduler.tick(
+                    now_ts,
+                    &tasks_clone,
+                    idle_secs,
+                    idle_thresh,
+                    smart_idle,
+                    fullscreen_dnd,
+                    !popup_already_open,
+                ) {
+                    let today = today_key();
+                    let today_water = guard.stats.get(&today).map(|s| s.water_ml).unwrap_or(0);
+                    let trials_rem = FREE_PRO_TRIAL_LIMIT
+                        .saturating_sub(guard.license.free_pro_trials_used);
+                    let use_overlay = pro && due_task.popup_intensity == "overlay";
+                    let payload = ActivePopupPayload {
+                        session_id: new_popup_session_id(),
+                        language: guard.settings.language.clone(),
+                        privacy_mode: pro && guard.settings.privacy_mode,
+                        animation_style: guard.settings.animation_style.clone(),
+                        is_pro: pro,
+                        free_pro_trials_remaining: trials_rem,
+                        today_water_ml: today_water,
+                        daily_water_goal_ml: guard.settings.daily_water_goal_ml,
+                        triggered_at: Local::now().format("%H:%M").to_string(),
+                        preview_only: false,
+                        task: due_task,
+                    };
+                    guard.active_popup = Some(payload.clone());
+                    fired_payload = Some((payload, use_overlay));
+                    let _ = guard
+                        .storage
+                        .save_scheduler_state(&guard.scheduler.export_state(now_ts));
                 }
 
                 if checkpoint_ticks % 30 == 0 {
@@ -972,6 +1062,9 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            open_or_focus_dashboard(app);
+        }))
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--minimized"]),
@@ -1053,4 +1146,148 @@ pub fn run() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::PersistedLicense;
+
+    fn make_test_state_with_countdown() -> (AppSharedState, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("deskpulse-test-{}", uuid::Uuid::new_v4()));
+        let storage = StoragePaths::new(dir.clone());
+        let cd_task = ReminderTask {
+            id: "cd-once".to_string(),
+            builtin: false,
+            kind: TaskKind::Custom,
+            title: "10m Countdown".to_string(),
+            subtitle: String::new(),
+            icon: "timer".to_string(),
+            enabled: true,
+            trigger: TriggerConfig::Countdown {
+                duration_minutes: 10,
+            },
+            popup_intensity: "hud".to_string(),
+            sound: "bowl".to_string(),
+            selected_mode_id: None,
+            custom_workout: None,
+            water_ml_step: None,
+        };
+        let tasks = vec![cd_task];
+        let scheduler = SchedulerEngine::new(1_765_000_000, &tasks);
+        let state = AppSharedState {
+            storage,
+            settings: AppSettings::default(),
+            tasks,
+            stats: StatsHistory::new(),
+            license: PersistedLicense {
+                is_pro: false,
+                license_key: None,
+                instance_id: None,
+                customer_email: None,
+                device_name: "TestMac".to_string(),
+                activated_at: None,
+                last_validated_at: None,
+                signature_mac: None,
+                free_pro_trials_used: 0,
+            },
+            scheduler,
+            active_popup: None,
+            latest_update_info: None,
+            pending_workout_kind: None,
+        };
+        (state, dir)
+    }
+
+    #[test]
+    fn replacing_fired_countdown_popup_requeues_instead_of_orphaning_pending() {
+        let (mut state, dir) = make_test_state_with_countdown();
+        let t0 = 1_765_000_000;
+        let fire_ts = t0 + 600;
+        let tasks_clone = state.tasks.clone();
+        let due = state
+            .scheduler
+            .tick(fire_ts, &tasks_clone, 0, 300, false, false, true)
+            .expect("countdown should fire at +600s");
+
+        state.active_popup = Some(ActivePopupPayload {
+            session_id: "sess-1".to_string(),
+            task: due,
+            language: "zh-CN".to_string(),
+            privacy_mode: false,
+            animation_style: "svg".to_string(),
+            is_pro: false,
+            free_pro_trials_remaining: 3,
+            today_water_ml: 0,
+            daily_water_goal_ml: 2000,
+            triggered_at: "10:10".to_string(),
+            preview_only: false,
+        });
+
+        // Preempting the open popup with another action must re-queue the unacknowledged countdown (+60s)
+        retire_replaced_active_popup(&mut state, fire_ts + 5);
+        let snap = state.scheduler.snapshot(fire_ts + 5, &state.tasks, 0);
+        assert_eq!(snap.nearest_seconds, Some(60));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn jumping_to_dashboard_from_hud_disables_fired_one_shot_countdown() {
+        let (mut state, dir) = make_test_state_with_countdown();
+        let t0 = 1_765_000_000;
+        let fire_ts = t0 + 600;
+        let tasks_clone = state.tasks.clone();
+        let due = state
+            .scheduler
+            .tick(fire_ts, &tasks_clone, 0, 300, false, false, true)
+            .unwrap();
+
+        state.active_popup = Some(ActivePopupPayload {
+            session_id: "sess-2".to_string(),
+            task: due,
+            language: "zh-CN".to_string(),
+            privacy_mode: false,
+            animation_style: "svg".to_string(),
+            is_pro: false,
+            free_pro_trials_remaining: 3,
+            today_water_ml: 0,
+            daily_water_goal_ml: 2000,
+            triggered_at: "10:10".to_string(),
+            preview_only: false,
+        });
+
+        acknowledge_popup_on_dashboard_jump(&mut state, fire_ts + 10);
+        assert!(state.active_popup.is_none());
+        assert!(!state.tasks[0].enabled, "one-shot countdown must auto-disable once acknowledged");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn popup_session_consumption_is_idempotent_and_rejects_stale_timers() {
+        let (state, dir) = make_test_state_with_countdown();
+        let mut slot = Some(ActivePopupPayload {
+            session_id: "sess-live".to_string(),
+            task: state.tasks[0].clone(),
+            language: "zh-CN".to_string(),
+            privacy_mode: false,
+            animation_style: "svg".to_string(),
+            is_pro: false,
+            free_pro_trials_remaining: 3,
+            today_water_ml: 0,
+            daily_water_goal_ml: 2000,
+            triggered_at: "10:10".to_string(),
+            preview_only: false,
+        });
+
+        // Stale timer with old session_id or missing session_id must NOT consume or clear current popup
+        assert!(consume_matching_popup_session(&mut slot, Some("sess-old"), "cd-once").is_none());
+        assert!(consume_matching_popup_session(&mut slot, None, "cd-once").is_none());
+        assert!(slot.is_some());
+
+        // Matching session_id consumes atomically once
+        assert!(consume_matching_popup_session(&mut slot, Some("sess-live"), "cd-once").is_some());
+        // Duplicate click / 1s banner auto-complete timer after consumption is a safe no-op
+        assert!(consume_matching_popup_session(&mut slot, Some("sess-live"), "cd-once").is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

@@ -57,12 +57,32 @@ export const HudApp: React.FC = () => {
   const [trialNotice, setTrialNotice] = useState<string | null>(null);
 
   const volumeRef = useRef(0.72);
+  const submittedSessionRef = useRef<string | null>(null);
+
+  const submitPopupAction = (params: {
+    action: "complete" | "snooze" | "skip";
+    snoozeMinutes?: number;
+    waterMlAdded?: number;
+    trainedSeconds?: number;
+    modeName?: string | null;
+  }) => {
+    if (!payload) return;
+    const sid = payload.session_id ?? `${payload.task.id}@${payload.triggered_at}`;
+    if (submittedSessionRef.current === sid) return;
+    submittedSessionRef.current = sid;
+    api.completePopupAction({
+      sessionId: payload.session_id ?? null,
+      taskId: payload.task.id,
+      ...params,
+    });
+  };
 
   useResolvedTheme(themeSetting);
 
   const loadCurrentPopup = async () => {
     const data = await api.getActivePopup();
     if (!data) return;
+    submittedSessionRef.current = null;
     setPayload(data);
     setLocalPrivacy(data.privacy_mode);
     setModeId(data.task.selected_mode_id ?? null);
@@ -213,8 +233,7 @@ export const HudApp: React.FC = () => {
   useEffect(() => {
     if (!finishedBanner || !payload) return;
     const timer = window.setTimeout(() => {
-      api.completePopupAction({
-        taskId: payload.task.id,
+      submitPopupAction({
         action: "complete",
         trainedSeconds: Math.max(1, totalTrainedSecs),
         modeName: activeMode?.name ?? null,
@@ -377,8 +396,7 @@ export const HudApp: React.FC = () => {
 
             <button
               onClick={() =>
-                api.completePopupAction({
-                  taskId: task.id,
+                submitPopupAction({
                   action: "skip",
                 })
               }
@@ -641,8 +659,7 @@ export const HudApp: React.FC = () => {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() =>
-                      api.completePopupAction({
-                        taskId: task.id,
+                      submitPopupAction({
                         action: "complete",
                         waterMlAdded: task.water_ml_step ?? 200,
                       })
@@ -653,8 +670,7 @@ export const HudApp: React.FC = () => {
                   </button>
                   <button
                     onClick={() =>
-                      api.completePopupAction({
-                        taskId: task.id,
+                      submitPopupAction({
                         action: "snooze",
                         snoozeMinutes: 10,
                       })
@@ -694,8 +710,7 @@ export const HudApp: React.FC = () => {
                 <div className="grid grid-cols-3 gap-1.5">
                   <button
                     onClick={() =>
-                      api.completePopupAction({
-                        taskId: task.id,
+                      submitPopupAction({
                         action: "complete",
                         trainedSeconds: 20,
                         modeName: activeMode?.name ?? null,
@@ -707,8 +722,7 @@ export const HudApp: React.FC = () => {
                   </button>
                   <button
                     onClick={() =>
-                      api.completePopupAction({
-                        taskId: task.id,
+                      submitPopupAction({
                         action: "snooze",
                         snoozeMinutes: 5,
                       })
@@ -729,8 +743,7 @@ export const HudApp: React.FC = () => {
               <div className="grid grid-cols-3 gap-2 pt-1">
                 <button
                   onClick={() =>
-                    api.completePopupAction({
-                      taskId: task.id,
+                    submitPopupAction({
                       action: "complete",
                     })
                   }
@@ -741,8 +754,7 @@ export const HudApp: React.FC = () => {
                 </button>
                 <button
                   onClick={() =>
-                    api.completePopupAction({
-                      taskId: task.id,
+                    submitPopupAction({
                       action: "snooze",
                       snoozeMinutes: 5,
                     })
@@ -865,8 +877,7 @@ export const HudApp: React.FC = () => {
                   </button>
                   <button
                     onClick={() =>
-                      api.completePopupAction({
-                        taskId: task.id,
+                      submitPopupAction({
                         action: "complete",
                         trainedSeconds: Math.max(5, totalTrainedSecs),
                         modeName: activeMode?.name ?? null,
