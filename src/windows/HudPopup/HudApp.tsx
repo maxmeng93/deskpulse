@@ -434,7 +434,7 @@ export const HudApp: React.FC = () => {
 
             <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3">
               <div
-                className="flex items-center gap-3 rounded-[10px] p-2.5 text-[#F2F4F3]"
+                className="flex items-center gap-3 rounded-[10px] p-2.5 border border-[var(--dp-border)] text-[var(--dp-ink)]"
                 style={{ backgroundColor: "var(--dp-stage-bg)" }}
               >
                 <ExerciseVisual
@@ -456,10 +456,16 @@ export const HudApp: React.FC = () => {
                   <div className="text-[12px] font-semibold truncate">
                     {guide.name}
                   </div>
-                  <div className="text-[11px] text-[#58C4A3] font-medium">
+                  <div
+                    className="text-[11px] font-medium"
+                    style={{ color: "var(--dp-accent)" }}
+                  >
                     {activeMode?.phases[guideDemoIdx]?.label ?? guide.name}
                   </div>
-                  <p className="text-[11px] text-[#9BA29E] leading-snug line-clamp-2">
+                  <p
+                    className="text-[11px] leading-snug line-clamp-2"
+                    style={{ color: "var(--dp-ink-secondary)" }}
+                  >
                     {activeMode?.phases[guideDemoIdx]?.hint ?? guide.tagline}
                   </p>
                 </div>
@@ -807,7 +813,7 @@ export const HudApp: React.FC = () => {
                 </div>
 
                 <div
-                  className="w-full rounded-[12px] py-1"
+                  className="w-full rounded-[12px] py-1 border border-[var(--dp-border)]"
                   style={{ backgroundColor: "var(--dp-stage-bg)" }}
                 >
                   <ExerciseVisual

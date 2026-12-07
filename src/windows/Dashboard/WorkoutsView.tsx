@@ -202,15 +202,14 @@ export const WorkoutsView: React.FC<Props> = ({
           viewStyle === "compare" ? "" : "lg:grid-cols-5"
         } gap-4`}
       >
-        {/* Motion Stage */}
+        {/* Motion Stage (Light Warm Stone) */}
         <div
           className={`${
             viewStyle === "compare" ? "" : "lg:col-span-2"
-          } rounded-[12px] p-5 flex flex-col justify-between border border-white/8 text-[#F2F4F3]`}
-          style={{ backgroundColor: "var(--dp-stage-bg)" }}
+          } dp-card p-5 flex flex-col justify-between`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex items-center rounded-[8px] bg-white/8 p-0.5 text-[11.5px]">
+            <div className="dp-segmented">
               {(
                 [
                   ["compare", t.workouts.compareView],
@@ -220,12 +219,10 @@ export const WorkoutsView: React.FC<Props> = ({
               ).map(([mode, lbl]) => (
                 <button
                   key={mode}
+                  type="button"
+                  data-active={viewStyle === mode}
                   onClick={() => setViewStyle(mode)}
-                  className={`px-2.5 py-1 rounded-[6px] font-medium transition cursor-pointer ${
-                    viewStyle === mode
-                      ? "bg-[#58C4A3] text-[#0E241D]"
-                      : "text-[#9BA29E] hover:text-white"
-                  }`}
+                  className="dp-segmented-item !px-2.5 !py-1 !text-[11.5px]"
                 >
                   {lbl}
                 </button>
@@ -234,10 +231,10 @@ export const WorkoutsView: React.FC<Props> = ({
 
             <button
               onClick={() => setPreviewPrivacy((p) => !p)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[11.5px] transition cursor-pointer border ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[11.5px] font-medium transition cursor-pointer border ${
                 previewPrivacy
-                  ? "bg-[#58C4A3]/18 text-[#58C4A3] border-[#58C4A3]/35"
-                  : "bg-white/6 text-[#9BA29E] border-white/8 hover:text-white"
+                  ? "bg-[var(--dp-accent-tint)] text-[var(--dp-accent)] border-[var(--dp-accent-border)]"
+                  : "bg-[var(--dp-surface-subtle)] text-[var(--dp-ink-secondary)] border-[var(--dp-border)] hover:text-[var(--dp-ink)]"
               }`}
             >
               <NavIcon name="privacy" size={14} />
@@ -249,7 +246,10 @@ export const WorkoutsView: React.FC<Props> = ({
             </button>
           </div>
 
-          <div className="my-4">
+          <div
+            className="my-4 rounded-[10px] p-3 border border-[var(--dp-border)]"
+            style={{ backgroundColor: "var(--dp-stage-bg)" }}
+          >
             <ExerciseVisual
               kind={selectedKind}
               cue={demoCue}
@@ -274,10 +274,10 @@ export const WorkoutsView: React.FC<Props> = ({
                       setDemoPhaseIdx(0);
                       setDemoProgress(0);
                     }}
-                    className={`px-2.5 py-0.5 rounded-[6px] text-[11px] transition cursor-pointer border ${
+                    className={`px-2.5 py-0.5 rounded-[6px] text-[11px] font-medium transition cursor-pointer border ${
                       active
-                        ? "bg-[#58C4A3]/18 text-[#58C4A3] border-[#58C4A3]/35"
-                        : "bg-white/5 text-[#9BA29E] border-transparent hover:text-white"
+                        ? "bg-[var(--dp-accent-tint)] text-[var(--dp-accent)] border-[var(--dp-accent-border)]"
+                        : "bg-[var(--dp-surface-subtle)] text-[var(--dp-ink-secondary)] border-[var(--dp-border)] hover:text-[var(--dp-ink)]"
                     }`}
                   >
                     {m.name}
@@ -288,12 +288,12 @@ export const WorkoutsView: React.FC<Props> = ({
           )}
 
           <div className="text-center">
-            <div className="text-[13px] font-medium text-[#F2F4F3]">
+            <div className="text-[13px] font-semibold text-[var(--dp-ink)]">
               {previewPrivacy
                 ? currentDemoPhase?.privacyLabel
                 : currentDemoPhase?.label}
             </div>
-            <div className="text-[11.5px] text-[#9BA29E] mt-0.5">
+            <div className="text-[11.5px] text-[var(--dp-ink-secondary)] mt-0.5">
               {previewPrivacy
                 ? currentDemoPhase?.privacyHint
                 : currentDemoPhase?.hint}

@@ -132,7 +132,7 @@ impl Default for AppSettings {
             sound_volume: 0.72,
             show_menubar_timer: true,
             autostart: false,
-            theme: "system".to_string(),
+            theme: "light".to_string(),
             animation_style: "svg".to_string(),
             auto_check_updates: true,
             update_endpoint_override: String::new(),

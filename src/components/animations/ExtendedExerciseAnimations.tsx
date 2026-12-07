@@ -38,8 +38,8 @@ export const CervicalMotionSvg: React.FC<{
           <svg viewBox="0 0 280 184" className="w-full h-full">
             <defs>
               <radialGradient id={`isoBg-${uid}`} cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#10B981" stopOpacity="0.22" />
-                <stop offset="100%" stopColor="#10B981" stopOpacity="0" />
+                <stop offset="0%" stopColor="#1E5B49" stopOpacity="0.22" />
+                <stop offset="100%" stopColor="#1E5B49" stopOpacity="0" />
               </radialGradient>
             </defs>
             <rect x="8" y="6" width="264" height="172" rx="18" fill={`url(#isoBg-${uid})`} />
@@ -50,7 +50,7 @@ export const CervicalMotionSvg: React.FC<{
               y1="18"
               x2="136"
               y2="164"
-              stroke="#10B981"
+              stroke="#1E5B49"
               strokeOpacity="0.35"
               strokeWidth="1.5"
               strokeDasharray="4 4"
@@ -59,14 +59,14 @@ export const CervicalMotionSvg: React.FC<{
             {/* Torso & Neck with glowing isometric muscle shield */}
             <path
               d="M 110 164 C 110 132, 120 116, 136 116 C 152 116, 162 132, 162 164 Z"
-              fill="#64748B"
+              fill="#78827C"
             />
             <line
               x1="136"
               y1="118"
               x2="136"
               y2="72"
-              stroke="#10B981"
+              stroke="#1E5B49"
               strokeWidth={11 + pulse * 3}
               strokeOpacity={0.28 + pulse * 0.25}
               strokeLinecap="round"
@@ -76,7 +76,7 @@ export const CervicalMotionSvg: React.FC<{
               y1="118"
               x2="136"
               y2="72"
-              stroke="#34D399"
+              stroke="#247A60"
               strokeWidth="8.5"
               strokeLinecap="round"
             />
@@ -89,9 +89,9 @@ export const CervicalMotionSvg: React.FC<{
                  C 161 58, 159 60, 158 66
                  C 156 72, 144 73, 134 70
                  C 122 68, 116 60, 116 50 Z"
-              fill="#E2E8F0"
+              fill="#525B56"
             />
-            <circle cx="136" cy="52" r="3.8" fill="#10B981" />
+            <circle cx="136" cy="52" r="3.8" fill="#1E5B49" />
 
             {/* Stylized Hand Palm + Forearm pressing against Forehead or Occiput */}
             {isFront ? (
@@ -100,7 +100,7 @@ export const CervicalMotionSvg: React.FC<{
                 <path
                   d="M 164 34 L 164 56 L 184 86 L 154 116"
                   fill="none"
-                  stroke="#BAE6FD"
+                  stroke="#3B7A9E"
                   strokeWidth="6.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -111,21 +111,21 @@ export const CervicalMotionSvg: React.FC<{
                   cy="44"
                   r={6 + pulse * 4}
                   fill="none"
-                  stroke="#34D399"
+                  stroke="#247A60"
                   strokeWidth="2"
                 />
                 {/* Opposing force arrows: Head -> <- Hand */}
                 <path
                   d="M 142 44 L 156 44 M 151 40 L 156 44 L 151 48"
                   fill="none"
-                  stroke="#6EE7B7"
+                  stroke="#1E5B49"
                   strokeWidth="2.2"
                   strokeLinecap="round"
                 />
                 <path
                   d="M 184 44 L 169 44 M 174 40 L 169 44 L 174 48"
                   fill="none"
-                  stroke="#38BDF8"
+                  stroke="#2B6486"
                   strokeWidth="2.2"
                   strokeLinecap="round"
                 />
@@ -136,7 +136,7 @@ export const CervicalMotionSvg: React.FC<{
                 <path
                   d="M 113 34 L 113 58 L 92 86 L 120 116"
                   fill="none"
-                  stroke="#BAE6FD"
+                  stroke="#3B7A9E"
                   strokeWidth="6.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -146,20 +146,20 @@ export const CervicalMotionSvg: React.FC<{
                   cy="46"
                   r={6 + pulse * 4}
                   fill="none"
-                  stroke="#34D399"
+                  stroke="#247A60"
                   strokeWidth="2"
                 />
                 <path
                   d="M 132 46 L 119 46 M 124 42 L 119 46 L 124 50"
                   fill="none"
-                  stroke="#6EE7B7"
+                  stroke="#1E5B49"
                   strokeWidth="2.2"
                   strokeLinecap="round"
                 />
                 <path
                   d="M 94 46 L 108 46 M 103 42 L 108 46 L 103 50"
                   fill="none"
-                  stroke="#38BDF8"
+                  stroke="#2B6486"
                   strokeWidth="2.2"
                   strokeLinecap="round"
                 />
@@ -184,22 +184,22 @@ export const CervicalMotionSvg: React.FC<{
             width="24"
             height="46"
             rx="10"
-            fill="#10B981"
+            fill="#1E5B49"
             fillOpacity={0.22 + pulse * 0.25}
           />
-          <rect x="131" y="78" width="18" height="44" rx="9" fill="#CBD5E1" />
+          <rect x="131" y="78" width="18" height="44" rx="9" fill="#6A746E" />
           {/* Head upright */}
-          <rect x="118" y="32" width="44" height="52" rx="22" fill="#E2E8F0" />
+          <rect x="118" y="32" width="44" height="52" rx="22" fill="#525B56" />
           {/* Shoulders */}
           <path
             d="M 72 164 C 76 128, 100 116, 140 116 C 180 116, 204 128, 208 164 Z"
-            fill="#475569"
+            fill="#9BA49E"
           />
           {/* Hand pressing temple */}
           <path
             d={`M ${isLeft ? 104 : 176} 122 L ${elbowX} 92 L ${handX} 44 L ${handX} 64`}
             fill="none"
-            stroke="#BAE6FD"
+            stroke="#3B7A9E"
             strokeWidth="6.5"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -209,7 +209,7 @@ export const CervicalMotionSvg: React.FC<{
             cy="54"
             r={6 + pulse * 3.5}
             fill="none"
-            stroke="#34D399"
+            stroke="#247A60"
             strokeWidth="2"
           />
           {/* Opposing force arrows */}
@@ -220,7 +220,7 @@ export const CervicalMotionSvg: React.FC<{
                 : "M 144 54 L 159 54 M 154 50 L 159 54 L 154 58"
             }
             fill="none"
-            stroke="#6EE7B7"
+            stroke="#1E5B49"
             strokeWidth="2.2"
             strokeLinecap="round"
           />
@@ -257,16 +257,16 @@ export const CervicalMotionSvg: React.FC<{
               transformOrigin: "140px 118px",
             }}
           >
-            <rect x="131" y="76" width="18" height="48" rx="9" fill="#CBD5E1" />
-            <circle cx="116" cy="60" r="4.5" fill="#CBD5E1" />
-            <circle cx="164" cy="60" r="4.5" fill="#CBD5E1" />
-            <rect x="118" y="30" width="44" height="54" rx="22" fill="#E2E8F0" />
+            <rect x="131" y="76" width="18" height="48" rx="9" fill="#6A746E" />
+            <circle cx="116" cy="60" r="4.5" fill="#6A746E" />
+            <circle cx="164" cy="60" r="4.5" fill="#6A746E" />
+            <rect x="118" y="30" width="44" height="54" rx="22" fill="#525B56" />
             {isLevator && (
               <circle
                 cx={dir < 0 ? 130 : 150}
                 cy="62"
                 r="2.8"
-                fill="#0EA5E9"
+                fill="#35789E"
               />
             )}
           </g>
@@ -275,12 +275,12 @@ export const CervicalMotionSvg: React.FC<{
             d={`M 68 166
                 C 72 ${128 + (dir > 0 ? shoulderDrop : 0)}, 98 116, 140 116
                 C 182 116, 208 ${128 + (dir < 0 ? shoulderDrop : 0)}, 212 166 Z`}
-            fill="#475569"
+            fill="#9BA49E"
           />
           <path
             d="M 96 126 Q 140 133 184 126"
             fill="none"
-            stroke="#94A3B8"
+            stroke="#87918B"
             strokeWidth="2.2"
             strokeLinecap="round"
           />
@@ -291,7 +291,7 @@ export const CervicalMotionSvg: React.FC<{
                 Q ${(mastoidX + acromionX) / 2} ${(mastoidY + acromionY) / 2 + 6}
                   ${acromionX} ${acromionY.toFixed(1)}`}
             fill="none"
-            stroke={isLevator ? "#38BDF8" : "#10B981"}
+            stroke={isLevator ? "#2B6486" : "#1E5B49"}
             strokeWidth={4.8 + wave * 2.2}
             strokeLinecap="round"
           />
@@ -300,7 +300,7 @@ export const CervicalMotionSvg: React.FC<{
             <path
               d="M 0 0 L 0 18 M -4.5 13 L 0 18 L 4.5 13"
               fill="none"
-              stroke="#38BDF8"
+              stroke="#2B6486"
               strokeWidth="2.2"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -333,8 +333,8 @@ export const CervicalMotionSvg: React.FC<{
       <svg viewBox="0 0 280 184" className="w-full h-full">
         <defs>
           <radialGradient id={`ctBg-${uid}`} cx="50%" cy="52%" r="50%">
-            <stop offset="0%" stopColor="#10B981" stopOpacity="0.2" />
-            <stop offset="100%" stopColor="#10B981" stopOpacity="0" />
+            <stop offset="0%" stopColor="#1E5B49" stopOpacity="0.2" />
+            <stop offset="100%" stopColor="#1E5B49" stopOpacity="0" />
           </radialGradient>
         </defs>
         <rect x="8" y="6" width="264" height="172" rx="18" fill={`url(#ctBg-${uid})`} />
@@ -344,7 +344,7 @@ export const CervicalMotionSvg: React.FC<{
           y1="14"
           x2="126"
           y2="168"
-          stroke="#10B981"
+          stroke="#1E5B49"
           strokeOpacity="0.45"
           strokeWidth="1.6"
           strokeDasharray="4 4"
@@ -358,14 +358,14 @@ export const CervicalMotionSvg: React.FC<{
 
         <path
           d="M 102 164 C 102 130, 112 114, 126 114 C 142 114, 150 132, 150 164 Z"
-          fill="#64748B"
+          fill="#78827C"
         />
-        <circle cx="126" cy="122" r="9" fill="#38BDF8" fillOpacity="0.45" />
+        <circle cx="126" cy="122" r="9" fill="#2B6486" fillOpacity="0.45" />
 
         <path
           d={`M 126 116 Q ${126 + headShiftX * 0.55} 92 ${126 + headShiftX} 70`}
           fill="none"
-          stroke="#34D399"
+          stroke="#247A60"
           strokeWidth="9"
           strokeLinecap="round"
         />
@@ -387,28 +387,28 @@ export const CervicalMotionSvg: React.FC<{
                C 151 56, 149 58, 148 64
                C 146 70, 134 71, 124 68
                C 112 66, 106 58, 106 48 Z"
-            fill="#E2E8F0"
+            fill="#525B56"
           />
-          <circle cx="126" cy="50" r="4" fill={retract > 0.75 ? "#10B981" : "#38BDF8"} />
+          <circle cx="126" cy="50" r="4" fill={retract > 0.75 ? "#1E5B49" : "#2B6486"} />
         </g>
 
         <g>
           <path
             d="M 188 60 L 160 60 M 167 54 L 160 60 L 167 66"
             fill="none"
-            stroke="#6EE7B7"
+            stroke="#1E5B49"
             strokeWidth="2.4"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <text x="194" y="64" className="fill-emerald-300 text-[10px] font-semibold">
+          <text x="194" y="64" className="fill-[#1E5B49] text-[10px] font-semibold">
             {en ? "Chin Tuck" : "收下巴"}
           </text>
         </g>
         <path
           d="M 126 24 L 126 14 M 122 18 L 126 14 L 130 18"
           fill="none"
-          stroke="#6EE7B7"
+          stroke="#1E5B49"
           strokeWidth="2"
           strokeLinecap="round"
         />
@@ -441,28 +441,28 @@ export const WristMotionSvg: React.FC<{
         <svg viewBox="0 0 280 184" className="w-full h-full">
           <defs>
             <radialGradient id={`wrGlow-${uid}`} cx="50%" cy="56%" r="48%">
-              <stop offset="0%" stopColor="#10B981" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="#10B981" stopOpacity="0" />
+              <stop offset="0%" stopColor="#1E5B49" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#1E5B49" stopOpacity="0" />
             </radialGradient>
           </defs>
           <rect x="8" y="6" width="264" height="172" rx="18" fill={`url(#wrGlow-${uid})`} />
 
           {/* Forearm & Carpal Tunnel Band */}
-          <rect x="124" y="124" width="32" height="44" rx="10" fill="#94A3B8" />
+          <rect x="124" y="124" width="32" height="44" rx="10" fill="#87918B" />
           <rect
             x="121"
             y="116"
             width="38"
             height="12"
             rx="6"
-            fill="#10B981"
+            fill="#1E5B49"
             fillOpacity="0.38"
-            stroke="#34D399"
+            stroke="#247A60"
             strokeWidth="1.4"
           />
 
           {/* Palm */}
-          <rect x="116" y="76" width="48" height="44" rx="16" fill="#E2E8F0" />
+          <rect x="116" y="76" width="48" height="44" rx="16" fill="#525B56" />
 
           {/* 5 Articulated Fingers curling & fanning */}
           {fingerAngles.map((deg, idx) => {
@@ -480,7 +480,7 @@ export const WristMotionSvg: React.FC<{
                   y1={by}
                   x2={tx}
                   y2={ty}
-                  stroke="#E2E8F0"
+                  stroke="#525B56"
                   strokeWidth={idx === 0 ? 8 : 7}
                   strokeLinecap="round"
                 />
@@ -490,7 +490,7 @@ export const WristMotionSvg: React.FC<{
                   y1={120}
                   x2={bx}
                   y2={by}
-                  stroke="#34D399"
+                  stroke="#247A60"
                   strokeWidth="1.2"
                   strokeOpacity={0.35 + openAmt * 0.45}
                 />
@@ -513,13 +513,13 @@ export const WristMotionSvg: React.FC<{
             {/* Forearms extending outward with glowing flexor stretch */}
             <path
               d="M 52 108 L 134 102 M 228 108 L 146 102"
-              stroke="#CBD5E1"
+              stroke="#6A746E"
               strokeWidth="13"
               strokeLinecap="round"
             />
             <path
               d="M 68 114 L 132 108 M 212 114 L 148 108"
-              stroke="#10B981"
+              stroke="#1E5B49"
               strokeWidth="4"
               strokeLinecap="round"
               opacity={0.55 + wave * 0.45}
@@ -527,19 +527,19 @@ export const WristMotionSvg: React.FC<{
             {/* Pressed Left & Right Palms pointing up */}
             <path
               d="M 135 104 L 135 46 M 145 104 L 145 46"
-              stroke="#F1F5F9"
+              stroke="#3E4642"
               strokeWidth="8.5"
               strokeLinecap="round"
             />
             {/* Glowing wrist crease */}
-            <circle cx="140" cy="103" r="6" fill="#34D399" fillOpacity="0.6" />
+            <circle cx="140" cy="103" r="6" fill="#247A60" fillOpacity="0.6" />
           </g>
 
           {/* Gentle downward press indicator */}
           <path
             d="M 140 132 L 140 152 M 134 146 L 140 152 L 146 146"
             fill="none"
-            stroke="#6EE7B7"
+            stroke="#1E5B49"
             strokeWidth="2.2"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -565,7 +565,7 @@ export const WristMotionSvg: React.FC<{
         {/* Forearm horizontal from left to wrist pivot (156, 98) */}
         <path
           d="M 54 102 L 154 98"
-          stroke="#CBD5E1"
+          stroke="#6A746E"
           strokeWidth="16"
           strokeLinecap="round"
         />
@@ -577,7 +577,7 @@ export const WristMotionSvg: React.FC<{
               : "M 72 92 Q 114 88 152 93"
           }
           fill="none"
-          stroke="#10B981"
+          stroke="#1E5B49"
           strokeWidth="4.5"
           strokeLinecap="round"
         />
@@ -589,7 +589,7 @@ export const WristMotionSvg: React.FC<{
             cy="98"
             r="46"
             fill="none"
-            stroke="#38BDF8"
+            stroke="#2B6486"
             strokeOpacity="0.35"
             strokeWidth="1.5"
             strokeDasharray="4 4"
@@ -597,8 +597,8 @@ export const WristMotionSvg: React.FC<{
         )}
 
         {/* Wrist Pivot Joint */}
-        <circle cx="156" cy="98" r="8.5" fill="#10B981" fillOpacity="0.35" />
-        <circle cx="156" cy="98" r="4.5" fill="#34D399" />
+        <circle cx="156" cy="98" r="8.5" fill="#1E5B49" fillOpacity="0.35" />
+        <circle cx="156" cy="98" r="4.5" fill="#247A60" />
 
         {/* Articulated Hand + Fingers pivoting smoothly around Wrist (156, 98) */}
         <g
@@ -609,14 +609,14 @@ export const WristMotionSvg: React.FC<{
         >
           <path
             d="M 156 98 L 194 96 L 218 95"
-            stroke="#F1F5F9"
+            stroke="#3E4642"
             strokeWidth="11"
             strokeLinecap="round"
           />
           {/* Thumb */}
           <path
             d="M 174 95 L 188 80"
-            stroke="#E2E8F0"
+            stroke="#525B56"
             strokeWidth="6.5"
             strokeLinecap="round"
           />
@@ -648,14 +648,14 @@ export const UpperBackSvg: React.FC<{
       <div className="relative flex items-center justify-center w-64 h-44 mx-auto select-none">
         <svg viewBox="0 0 280 184" className="w-full h-full">
           {/* Chair seat */}
-          <rect x="78" y="136" width="68" height="8" rx="4" fill="#475569" />
-          <line x1="108" y1="144" x2="108" y2="166" stroke="#334155" strokeWidth="5" />
+          <rect x="78" y="136" width="68" height="8" rx="4" fill="#9BA49E" />
+          <line x1="108" y1="144" x2="108" y2="166" stroke="#B4BCB7" strokeWidth="5" />
 
           {/* Seated Thigh & Lower Leg */}
           <path
             d="M 102 128 L 164 128 L 168 164"
             fill="none"
-            stroke="#94A3B8"
+            stroke="#87918B"
             strokeWidth="13"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -665,7 +665,7 @@ export const UpperBackSvg: React.FC<{
           <path
             d={`M 102 128 Q ${spineCtrlX.toFixed(1)} 88 ${headX.toFixed(1)} ${(headY + 18).toFixed(1)}`}
             fill="none"
-            stroke={ext > 0.5 ? "#34D399" : "#38BDF8"}
+            stroke={ext > 0.5 ? "#247A60" : "#2B6486"}
             strokeWidth="12"
             strokeLinecap="round"
           />
@@ -673,13 +673,13 @@ export const UpperBackSvg: React.FC<{
           <path
             d={`M ${headX + 2} ${headY + 24} L 132 104 L 160 124`}
             fill="none"
-            stroke="#E2E8F0"
+            stroke="#525B56"
             strokeWidth="6.5"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
           {/* Head */}
-          <circle cx={headX + 2} cy={headY} r="11" fill="#E2E8F0" />
+          <circle cx={headX + 2} cy={headY} r="11" fill="#525B56" />
         </svg>
       </div>
     );
@@ -703,23 +703,23 @@ export const UpperBackSvg: React.FC<{
           <radialGradient id={`rhom-${uid}`} cx="50%" cy="55%" r="45%">
             <stop
               offset="0%"
-              stopColor="#10B981"
+              stopColor="#1E5B49"
               stopOpacity={0.18 + squeeze * 0.42}
             />
-            <stop offset="100%" stopColor="#10B981" stopOpacity="0" />
+            <stop offset="100%" stopColor="#1E5B49" stopOpacity="0" />
           </radialGradient>
         </defs>
 
         <rect x="8" y="6" width="264" height="172" rx="18" fill={`url(#rhom-${uid})`} />
 
         {/* Head & Neck (Rear View) */}
-        <circle cx="140" cy="40" r="15" fill="#CBD5E1" />
-        <rect x="134" y="52" width="12" height="20" rx="6" fill="#94A3B8" />
+        <circle cx="140" cy="40" r="15" fill="#6A746E" />
+        <rect x="134" y="52" width="12" height="20" rx="6" fill="#87918B" />
 
         {/* Back Torso Silhouette */}
         <path
           d="M 102 72 Q 140 68 178 72 L 170 162 L 110 162 Z"
-          fill="#475569"
+          fill="#9BA49E"
         />
 
         {/* Central Thoracic Spine Line */}
@@ -728,7 +728,7 @@ export const UpperBackSvg: React.FC<{
           y1="68"
           x2="140"
           y2="156"
-          stroke="#94A3B8"
+          stroke="#87918B"
           strokeOpacity="0.45"
           strokeWidth="2"
           strokeDasharray="3 4"
@@ -740,22 +740,22 @@ export const UpperBackSvg: React.FC<{
           cy="104"
           rx={16 - squeeze * 4}
           ry="24"
-          fill="#10B981"
+          fill="#1E5B49"
           fillOpacity={0.15 + squeeze * 0.55}
         />
 
         {/* Left & Right Triangular Shoulder Blades (Scapulae) gliding inward */}
         <polygon
           points={`${112 + scapShift},82 ${130 + scapShift},86 ${124 + scapShift},122`}
-          fill="rgba(226,232,240,0.22)"
-          stroke={squeeze > 0.4 ? "#6EE7B7" : "#94A3B8"}
+          fill="rgba(82,91,86,0.14)"
+          stroke={squeeze > 0.4 ? "#1E5B49" : "#87918B"}
           strokeWidth="2"
           strokeLinejoin="round"
         />
         <polygon
           points={`${168 - scapShift},82 ${150 - scapShift},86 ${156 - scapShift},122`}
-          fill="rgba(226,232,240,0.22)"
-          stroke={squeeze > 0.4 ? "#6EE7B7" : "#94A3B8"}
+          fill="rgba(82,91,86,0.14)"
+          stroke={squeeze > 0.4 ? "#1E5B49" : "#87918B"}
           strokeWidth="2"
           strokeLinejoin="round"
         />
@@ -764,7 +764,7 @@ export const UpperBackSvg: React.FC<{
         <path
           d={`M 104 78 L ${78 + squeeze * 12} ${110 + elbowDrop} L ${58 + squeeze * 8} ${74 + elbowDrop * 0.5}`}
           fill="none"
-          stroke="#E2E8F0"
+          stroke="#525B56"
           strokeWidth="9.5"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -772,7 +772,7 @@ export const UpperBackSvg: React.FC<{
         <path
           d={`M 176 78 L ${202 - squeeze * 12} ${110 + elbowDrop} L ${222 - squeeze * 8} ${74 + elbowDrop * 0.5}`}
           fill="none"
-          stroke="#E2E8F0"
+          stroke="#525B56"
           strokeWidth="9.5"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -780,7 +780,7 @@ export const UpperBackSvg: React.FC<{
 
         {/* Inward Scapular Squeeze Arrows */}
         {squeeze > 0.2 && (
-          <g stroke="#6EE7B7" strokeWidth="2.2" fill="none" strokeLinecap="round">
+          <g stroke="#1E5B49" strokeWidth="2.2" fill="none" strokeLinecap="round">
             <path d="M 114 102 L 132 102 M 127 98 L 132 102 L 127 106" />
             <path d="M 166 102 L 148 102 M 153 98 L 148 102 L 153 106" />
           </g>
@@ -814,15 +814,15 @@ export const StandingLumbarSvg: React.FC<{
         <div className="relative flex items-center justify-center w-64 h-44 mx-auto select-none">
           <svg viewBox="0 0 280 184" className="w-full h-full">
             {/* Chair seat & stem */}
-            <rect x="92" y="126" width="96" height="7" rx="3.5" fill="#475569" />
-            <line x1="140" y1="133" x2="140" y2="164" stroke="#334155" strokeWidth="5" />
+            <rect x="92" y="126" width="96" height="7" rx="3.5" fill="#9BA49E" />
+            <line x1="140" y1="133" x2="140" y2="164" stroke="#B4BCB7" strokeWidth="5" />
 
             {/* Head, Neck & Upright Leaning Torso */}
-            <circle cx="140" cy={38 + lean * 0.8} r="11.5" fill="#E2E8F0" />
-            <rect x="135" y={48 + lean * 0.8} width="10" height="12" rx="5" fill="#CBD5E1" />
+            <circle cx="140" cy={38 + lean * 0.8} r="11.5" fill="#525B56" />
+            <rect x="135" y={48 + lean * 0.8} width="10" height="12" rx="5" fill="#6A746E" />
             <path
               d={`M 118 ${60 + lean} Q 140 ${56 + lean} 162 ${60 + lean} L 156 122 L 124 122 Z`}
-              fill="#64748B"
+              fill="#78827C"
             />
 
             {/* Glowing stretched piriformis / deep glute */}
@@ -830,7 +830,7 @@ export const StandingLumbarSvg: React.FC<{
               cx={isRightSide ? 152 : 128}
               cy="120"
               r={11 + wave * 3.5}
-              fill="#10B981"
+              fill="#1E5B49"
               fillOpacity="0.58"
             />
 
@@ -841,7 +841,7 @@ export const StandingLumbarSvg: React.FC<{
                   ? "M 126 122 L 124 162"
                   : "M 154 122 L 156 162"
               }
-              stroke="#94A3B8"
+              stroke="#87918B"
               strokeWidth="11"
               strokeLinecap="round"
             />
@@ -854,7 +854,7 @@ export const StandingLumbarSvg: React.FC<{
                   : "M 128 120 L 98 102 L 155 116"
               }
               fill="none"
-              stroke="#F1F5F9"
+              stroke="#3E4642"
               strokeWidth="10"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -868,7 +868,7 @@ export const StandingLumbarSvg: React.FC<{
                   : `M 122 ${66 + lean} L 104 100 M 158 ${66 + lean} L 154 114`
               }
               fill="none"
-              stroke="#CBD5E1"
+              stroke="#6A746E"
               strokeWidth="5.5"
               strokeLinecap="round"
             />
@@ -882,11 +882,11 @@ export const StandingLumbarSvg: React.FC<{
     return (
       <div className="relative flex items-center justify-center w-64 h-44 mx-auto select-none">
         <svg viewBox="0 0 280 184" className="w-full h-full">
-          <rect x="84" y="132" width="68" height="8" rx="4" fill="#475569" />
+          <rect x="84" y="132" width="68" height="8" rx="4" fill="#9BA49E" />
           <path
             d="M 108 124 L 166 124 L 168 164"
             fill="none"
-            stroke="#94A3B8"
+            stroke="#87918B"
             strokeWidth="12"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -894,12 +894,12 @@ export const StandingLumbarSvg: React.FC<{
           <path
             d={`M 108 124 Q ${108 + tilt * 14} 92 108 58`}
             fill="none"
-            stroke="#34D399"
+            stroke="#247A60"
             strokeWidth="12"
             strokeLinecap="round"
           />
-          <circle cx="108" cy="42" r="11" fill="#E2E8F0" />
-          <circle cx="110" cy="112" r="12" fill="#10B981" fillOpacity="0.35" />
+          <circle cx="108" cy="42" r="11" fill="#525B56" />
+          <circle cx="110" cy="112" r="12" fill="#1E5B49" fillOpacity="0.35" />
         </svg>
       </div>
     );
@@ -912,23 +912,23 @@ export const StandingLumbarSvg: React.FC<{
     return (
       <div className="relative flex items-center justify-center w-64 h-44 mx-auto select-none">
         <svg viewBox="0 0 280 184" className="w-full h-full">
-          <line x1="44" y1="162" x2="236" y2="162" stroke="#475569" strokeWidth="2.5" />
-          <rect x="178" y="92" width="54" height="5.5" rx="2.75" fill="#475569" />
-          <line x1="218" y1="97" x2="218" y2="162" stroke="#334155" strokeWidth="4" />
+          <line x1="44" y1="162" x2="236" y2="162" stroke="#9BA49E" strokeWidth="2.5" />
+          <rect x="178" y="92" width="54" height="5.5" rx="2.75" fill="#9BA49E" />
+          <line x1="218" y1="97" x2="218" y2="162" stroke="#B4BCB7" strokeWidth="4" />
 
-          <circle cx="136" cy="36" r="10" fill="#E2E8F0" />
-          <line x1="134" y1="48" x2="134" y2="92" stroke="#CBD5E1" strokeWidth="14" strokeLinecap="round" />
-          <path d="M 136 56 L 160 76 L 182 92" fill="none" stroke="#E2E8F0" strokeWidth="6" strokeLinecap="round" />
+          <circle cx="136" cy="36" r="10" fill="#525B56" />
+          <line x1="134" y1="48" x2="134" y2="92" stroke="#6A746E" strokeWidth="14" strokeLinecap="round" />
+          <path d="M 136 56 L 160 76 L 182 92" fill="none" stroke="#525B56" strokeWidth="6" strokeLinecap="round" />
 
           {/* Standing support leg */}
-          <line x1="134" y1="92" x2="134" y2="158" stroke="#94A3B8" strokeWidth="12" strokeLinecap="round" />
+          <line x1="134" y1="92" x2="134" y2="158" stroke="#87918B" strokeWidth="12" strokeLinecap="round" />
           {/* Active hip-extension leg + glowing Gluteus Maximus */}
           <line
             x1="132"
             y1="92"
             x2={132 - kick}
             y2={156 - kick * 0.25}
-            stroke="#E2E8F0"
+            stroke="#525B56"
             strokeWidth="11.5"
             strokeLinecap="round"
           />
@@ -936,7 +936,7 @@ export const StandingLumbarSvg: React.FC<{
             cx="125"
             cy="92"
             r={9 + wave * 3}
-            fill="#10B981"
+            fill="#1E5B49"
             fillOpacity={0.55 + wave * 0.4}
           />
         </svg>
@@ -950,16 +950,16 @@ export const StandingLumbarSvg: React.FC<{
     return (
       <div className="relative flex items-center justify-center w-64 h-44 mx-auto select-none">
         <svg viewBox="0 0 280 184" className="w-full h-full">
-          <circle cx="140" cy="62" r="11" fill="#E2E8F0" />
-          <path d="M 124 80 Q 140 76 156 80 L 152 132 L 128 132 Z" fill="#64748B" />
-          <line x1="133" y1="132" x2="131" y2="166" stroke="#CBD5E1" strokeWidth="10" strokeLinecap="round" />
-          <line x1="147" y1="132" x2="149" y2="166" stroke="#CBD5E1" strokeWidth="10" strokeLinecap="round" />
+          <circle cx="140" cy="62" r="11" fill="#525B56" />
+          <path d="M 124 80 Q 140 76 156 80 L 152 132 L 128 132 Z" fill="#78827C" />
+          <line x1="133" y1="132" x2="131" y2="166" stroke="#6A746E" strokeWidth="10" strokeLinecap="round" />
+          <line x1="147" y1="132" x2="149" y2="166" stroke="#6A746E" strokeWidth="10" strokeLinecap="round" />
           {/* Arms reaching high overhead */}
           <path
             d={`M 126 82 Q 112 ${56 - reach * 12} 124 ${28 - reach * 8}
                 M 154 82 Q 168 ${56 - reach * 12} 156 ${28 - reach * 8}`}
             fill="none"
-            stroke="#34D399"
+            stroke="#247A60"
             strokeWidth="7.5"
             strokeLinecap="round"
           />
@@ -977,18 +977,18 @@ export const StandingLumbarSvg: React.FC<{
       <svg viewBox="0 0 280 184" className="w-full h-full">
         <defs>
           <radialGradient id={`lumBg-${uid}`} cx="50%" cy="56%" r="48%">
-            <stop offset="0%" stopColor="#10B981" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#10B981" stopOpacity="0" />
+            <stop offset="0%" stopColor="#1E5B49" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#1E5B49" stopOpacity="0" />
           </radialGradient>
         </defs>
         <rect x="8" y="6" width="264" height="172" rx="18" fill={`url(#lumBg-${uid})`} />
-        <line x1="64" y1="162" x2="216" y2="162" stroke="#475569" strokeWidth="2.5" />
+        <line x1="64" y1="162" x2="216" y2="162" stroke="#9BA49E" strokeWidth="2.5" />
 
         {/* Standing Legs + Feet facing right */}
         <path
           d={`M ${hipX.toFixed(1)} 106 L 140 158 L 156 159`}
           fill="none"
-          stroke="#CBD5E1"
+          stroke="#6A746E"
           strokeWidth="12"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -999,7 +999,7 @@ export const StandingLumbarSvg: React.FC<{
           cx={hipX - 7}
           cy="94"
           r={13 + arch * 0.35}
-          fill="#10B981"
+          fill="#1E5B49"
           fillOpacity="0.38"
         />
 
@@ -1007,7 +1007,7 @@ export const StandingLumbarSvg: React.FC<{
         <path
           d={`M ${hipX.toFixed(1)} 106 Q ${(hipX + 4).toFixed(1)} 82 ${shX.toFixed(1)} 56`}
           fill="none"
-          stroke="#34D399"
+          stroke="#247A60"
           strokeWidth="13.5"
           strokeLinecap="round"
         />
@@ -1016,7 +1016,7 @@ export const StandingLumbarSvg: React.FC<{
         <g transform={`translate(${(shX - 134).toFixed(1)}, 0)`}>
           <path
             d="M 122 38 C 122 25, 142 23, 147 32 C 149 36, 152 39, 151 42 C 149 45, 146 49, 134 48 C 126 47, 122 43, 122 38 Z"
-            fill="#E2E8F0"
+            fill="#525B56"
           />
         </g>
 
@@ -1024,7 +1024,7 @@ export const StandingLumbarSvg: React.FC<{
         <path
           d={`M ${shX.toFixed(1)} 60 L ${(shX - 18).toFixed(1)} 78 L ${(hipX - 7).toFixed(1)} 95`}
           fill="none"
-          stroke="#F1F5F9"
+          stroke="#3E4642"
           strokeWidth="6.5"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -1034,7 +1034,7 @@ export const StandingLumbarSvg: React.FC<{
         <path
           d="M 164 68 Q 160 54 150 48 M 156 47 L 150 48 L 152 54"
           fill="none"
-          stroke="#6EE7B7"
+          stroke="#1E5B49"
           strokeWidth="1.8"
           strokeLinecap="round"
         />
@@ -1095,7 +1095,7 @@ export const BreathingSighSvg: React.FC<{
             width={sz}
             height={sz}
             rx="20"
-            fill="rgba(15,23,42,0.6)"
+            fill="rgba(255,255,255,0.82)"
             stroke="rgba(56,189,248,0.35)"
             strokeWidth="2.5"
           />
@@ -1106,16 +1106,16 @@ export const BreathingSighSvg: React.FC<{
             width={60 * coreScale}
             height={60 * coreScale}
             rx={12 * coreScale}
-            fill="#10B981"
+            fill="#1E5B49"
             fillOpacity="0.24"
-            stroke="#34D399"
+            stroke="#247A60"
             strokeWidth="1.8"
           />
           {/* Gliding Pearl */}
-          <circle cx={dotX} cy={dotY} r="9" fill="#10B981" fillOpacity="0.35" />
-          <circle cx={dotX} cy={dotY} r="4.8" fill="#6EE7B7" />
+          <circle cx={dotX} cy={dotY} r="9" fill="#1E5B49" fillOpacity="0.35" />
+          <circle cx={dotX} cy={dotY} r="4.8" fill="#1E5B49" />
 
-          <text x="140" y="160" textAnchor="middle" className="fill-emerald-300 text-[10px] font-mono font-semibold">
+          <text x="140" y="160" textAnchor="middle" className="fill-[#1E5B49] text-[10px] font-mono font-semibold">
             4 · 4 · 4 · 4
           </text>
         </svg>
@@ -1133,7 +1133,7 @@ export const BreathingSighSvg: React.FC<{
 
   const scale = 0.78 + lungFill * 0.28;
   const color =
-    cue === "hold" ? "#6EE7B7" : cue === "contract" ? "#38BDF8" : "#A78BFA";
+    cue === "hold" ? "#1E5B49" : cue === "contract" ? "#2B6486" : "#4A6B82";
 
   return (
     <div className="relative flex items-center justify-center w-64 h-44 mx-auto select-none">
@@ -1157,7 +1157,7 @@ export const BreathingSighSvg: React.FC<{
           <path
             d="M 140 38 L 140 72 M 140 72 L 122 86 M 140 72 L 158 86"
             fill="none"
-            stroke="#BAE6FD"
+            stroke="#3B7A9E"
             strokeWidth="4"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -1191,7 +1191,7 @@ export const BreathingSighSvg: React.FC<{
             cy="90"
             r={48 + progress * 9}
             fill="none"
-            stroke="#6EE7B7"
+            stroke="#1E5B49"
             strokeWidth="2"
             opacity={1 - progress * 0.6}
           />
@@ -1227,28 +1227,28 @@ export const MicroCheckSvg: React.FC<{
           {/* Upper Head */}
           <path
             d="M 112 58 C 112 28, 168 28, 168 58 L 164 72 L 116 72 Z"
-            fill="#E2E8F0"
+            fill="#525B56"
           />
           {/* Lower Jaw gently dropping open by a few millimeters (松开后槽牙) */}
           <path
             d={`M 117 ${72 + jawGap} Q 140 ${94 + jawGap} 163 ${72 + jawGap}`}
-            fill="#CBD5E1"
-            stroke="#34D399"
+            fill="#6A746E"
+            stroke="#247A60"
             strokeWidth="2"
           />
           {/* Neck */}
-          <rect x="132" y="88" width="16" height="32" rx="7" fill="#94A3B8" />
+          <rect x="132" y="88" width="16" height="32" rx="7" fill="#87918B" />
           {/* Dropping Relaxed Shoulders */}
           <path
             d={`M 72 164 C 78 ${122 + shoulderDrop}, 104 ${114 + shoulderDrop}, 140 ${114 + shoulderDrop}
                 C 176 ${114 + shoulderDrop}, 202 ${122 + shoulderDrop}, 208 164 Z`}
-            fill="#475569"
+            fill="#9BA49E"
           />
           {/* Downward shoulder release arrows */}
           <path
             d="M 92 108 L 92 124 M 88 119 L 92 124 L 96 119 M 188 108 L 188 124 M 184 119 L 188 124 L 192 119"
             fill="none"
-            stroke="#38BDF8"
+            stroke="#2B6486"
             strokeWidth="2"
             strokeLinecap="round"
           />
@@ -1266,8 +1266,8 @@ export const MicroCheckSvg: React.FC<{
       <svg viewBox="0 0 280 184" className="w-full h-full">
         <defs>
           <radialGradient id={`meibo-${uid}`} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#10B981" stopOpacity="0.2" />
-            <stop offset="100%" stopColor="#10B981" stopOpacity="0" />
+            <stop offset="0%" stopColor="#1E5B49" stopOpacity="0.2" />
+            <stop offset="100%" stopColor="#1E5B49" stopOpacity="0" />
           </radialGradient>
         </defs>
         <rect x="8" y="6" width="264" height="172" rx="18" fill={`url(#meibo-${uid})`} />
@@ -1281,14 +1281,14 @@ export const MicroCheckSvg: React.FC<{
                 <path
                   d={`M ${cx - 28} 86 Q ${cx} ${92 + squeezeAmt * 4} ${cx + 28} 86`}
                   fill="none"
-                  stroke="#34D399"
+                  stroke="#247A60"
                   strokeWidth="4"
                   strokeLinecap="round"
                 />
                 <path
                   d={`M ${cx - 24} 81 Q ${cx} 86 ${cx + 24} 81`}
                   fill="none"
-                  stroke="#6EE7B7"
+                  stroke="#1E5B49"
                   strokeWidth="1.6"
                   strokeLinecap="round"
                   opacity="0.7"
@@ -1300,7 +1300,7 @@ export const MicroCheckSvg: React.FC<{
                     cx={cx + dx}
                     cy={93 + squeezeAmt * 3}
                     r={2 + squeezeAmt * 1.2}
-                    fill="#FCD34D"
+                    fill="#C27D2B"
                   />
                 ))}
               </>
@@ -1309,11 +1309,11 @@ export const MicroCheckSvg: React.FC<{
                 {/* Refreshed Open Sparkling Eyes coated with tear film */}
                 <path
                   d={`M ${cx - 30} 86 Q ${cx} 62 ${cx + 30} 86 Q ${cx} 110 ${cx - 30} 86 Z`}
-                  fill="rgba(15,23,42,0.8)"
-                  stroke="#38BDF8"
+                  fill="#FFFFFF"
+                  stroke="#2B6486"
                   strokeWidth="2.4"
                 />
-                <circle cx={cx} cy="86" r="10" fill="#0EA5E9" fillOpacity="0.45" />
+                <circle cx={cx} cy="86" r="10" fill="#35789E" fillOpacity="0.45" />
                 <circle cx={cx} cy="86" r="4.8" fill="#0F172A" />
                 <circle cx={cx - 2.5} cy="83.5" r="2.2" fill="#F8FAFC" />
               </>

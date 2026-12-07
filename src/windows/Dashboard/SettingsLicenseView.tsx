@@ -361,30 +361,6 @@ export const SettingsLicenseView: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Appearance Theme */}
-          <div className="py-3 flex items-center justify-between gap-4">
-            <span className="font-medium">{t.settings.themeLabel}</span>
-            <div className="dp-segmented">
-              {(
-                [
-                  ["system", t.settings.themeSystem],
-                  ["light", t.settings.themeLight],
-                  ["dark", t.settings.themeDark],
-                ] as const
-              ).map(([mode, lbl]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  data-active={(settings.theme ?? "system") === mode}
-                  onClick={() => patchSettings({ theme: mode })}
-                  className="dp-segmented-item"
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* Default Motion Engine */}
           <div className="py-3 flex items-center justify-between gap-4">
             <span className="font-medium">{t.settings.animStyleLabel}</span>
