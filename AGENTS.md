@@ -4,10 +4,14 @@
 
 - **未经用户明确同意，严禁升级或修改版本号**：不得擅自修改 `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` 中的 `version` 字段。
 - **未经用户明确同意，严禁执行发布操作**：
-  - 禁止运行 `pnpm release:r2` 或 `node scripts/publish-r2.mjs` 上传产物/更新远程 `latest.json` 清单；
   - 禁止创建或推送发版 Git Tag（如 `v*`）及触发 GitHub Actions / Releases 发布流程；
+  - 禁止运行 `pnpm release:r2` 或 `node scripts/publish-r2.mjs` 上传产物或更新远程 `latest.json` 清单；
   - 禁止在未获用户确认前自行执行“升版 + 构建 + 发布”连带操作。
-- **本地打包与正式发布分离**：当用户仅要求“打包”或本地实机验证时，保持当前版本号不变，仅在本地执行构建（必要时同步至 `/Applications/DeskPulse.app`），绝不触碰远程更新源。
+- **正式发布统一通过 Git Tag 触发 GitHub Actions 双端自动构建**：
+  - 获用户明确同意发布新版后，标准发版流程固定为：**同步更新三处 `version` 并通过测试校验 → 提交并推送至 `main` → 创建并推送 `v<version>` Git Tag（`git tag v<version> && git push origin v<version>`）**；
+  - 统一由 `.github/workflows/release.yml` 自动并行构建 **macOS Universal（`darwin-aarch64` + `darwin-x86_64`）** 与 **Windows（`windows-x86_64`）** 安装包及签名热更新包，并汇总发布至 GitHub Releases 与 Cloudflare R2；
+  - **禁止再使用本地单机运行 `pnpm release:r2` 直接发版**，以免单机单架构覆盖线上三架构 `latest.json` 清单。
+- **本地打包与正式发布分离**：当用户仅要求“打包”或本地实机验证时，保持当前版本号不变，仅在本地执行构建（必要时同步至 `/Applications/DeskPulse.app`），绝不推送 `v*` Tag 或触碰远程更新源。
 
 ## 2. 设计、视觉与文案约束
 
