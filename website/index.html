@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-site-lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>轻刻 DeskPulse — 久坐健康提醒与引导式微运动桌面助手 (macOS &amp; Windows)</title>
+  <meta name="description" content="轻刻 DeskPulse 是一款运行于 macOS 与 Windows 菜单栏的久坐健康与引导式微运动桌面应用，提供非抢焦悬浮提醒、13 项循证矢量跟练、锁屏自动冻结与 100% 本地隐私存储。" />
+  <meta name="dp-title-zh" content="轻刻 DeskPulse — 久坐健康提醒与引导式微运动桌面助手 (macOS & Windows)" />
+  <meta name="dp-title-en" content="DeskPulse — Sedentary Wellness & Guided Micro-Workouts for macOS & Windows" />
+  <link rel="canonical" href="https://deskpulse.maxmeng.top/" />
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script>
+    (function () {
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var q = params.get("lang");
+        var saved = localStorage.getItem("dp_site_lang");
+        var nav = (navigator.language || "").toLowerCase();
+        var lang = q === "en" || q === "zh" ? q : (saved === "en" || saved === "zh" ? saved : (nav.indexOf("zh") === 0 ? "zh" : "en"));
+        document.documentElement.setAttribute("data-site-lang", lang);
+        document.documentElement.setAttribute("lang", lang === "en" ? "en" : "zh-CN");
+      } catch (_) {}
+    })();
+  </script>
+</head>
+<body>
+  <!-- Sticky Header -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="./index.html" class="brand-link" aria-label="DeskPulse Home">
+        <img src="./assets/favicon.svg" alt="DeskPulse Logo" width="30" height="30" />
+        <span data-lang="zh">轻刻 DeskPulse</span>
+        <span data-lang="en">DeskPulse</span>
+        <span class="brand-version">v0.1.8</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">
+          <span data-lang="zh">核心特性</span>
+          <span data-lang="en">Features</span>
+        </a>
+        <a href="#workouts">
+          <span data-lang="zh">13 项微运动</span>
+          <span data-lang="en">Workouts</span>
+        </a>
+        <a href="#download">
+          <span data-lang="zh">下载客户端</span>
+          <span data-lang="en">Download</span>
+        </a>
+        <a href="#pricing">
+          <span data-lang="zh">定价与授权</span>
+          <span data-lang="en">Pricing</span>
+        </a>
+        <a href="#faq">
+          <span data-lang="zh">常见问题</span>
+          <span data-lang="en">FAQ</span>
+        </a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="lang-switch" role="group" aria-label="Language switcher">
+          <button type="button" class="lang-btn" data-set-lang="zh" data-active="true">中文</button>
+          <button type="button" class="lang-btn" data-set-lang="en" data-active="false">EN</button>
+        </div>
+        <a href="#download" class="btn btn-primary btn-sm">
+          <span data-lang="zh">免费下载</span>
+          <span data-lang="en">Download</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <span class="eyebrow">
+          <span class="eyebrow-dot"></span>
+          <span data-lang="zh">macOS 11+ &amp; Windows 10/11 · 原生菜单栏常驻</span>
+          <span data-lang="en">macOS 11+ &amp; Windows 10/11 · Native Menu-Bar Companion</span>
+        </span>
+
+        <h1 class="hero-title" data-lang="zh">不打断专注心流的<br />久坐健康与微运动桌面助手</h1>
+        <h1 class="hero-title" data-lang="en">Quiet Sedentary Wellness &amp;<br />Guided Micro-Workouts at Your Desk</h1>
+
+        <p class="hero-sub" data-lang="zh">
+          专为长时间伏案工作者设计。右上角非抢焦悬浮提醒、13 项运动医学循证矢量跟练、零权限锁屏自动冻结计时，所有健康数据 100% 存储于本机。
+        </p>
+        <p class="hero-sub" data-lang="en">
+          Engineered for deep desk work. Non-activating corner HUD reminders, 13 physical-therapy backed kinematic SVG routines, zero-permission screen-lock pause, and 100% local data privacy.
+        </p>
+
+        <div class="hero-cta-row">
+          <a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-macOS.dmg" class="btn btn-primary btn-lg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/>
+            </svg>
+            <span data-lang="zh">下载 macOS 通用版 (.dmg)</span>
+            <span data-lang="en">Download for macOS (.dmg)</span>
+          </a>
+
+          <a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-Windows-Setup.exe" class="btn btn-secondary btn-lg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="8" height="7" rx="1"/>
+              <rect x="13" y="4" width="8" height="7" rx="1"/>
+              <rect x="3" y="13" width="8" height="7" rx="1"/>
+              <rect x="13" y="13" width="8" height="7" rx="1"/>
+            </svg>
+            <span data-lang="zh">下载 Windows 版 (.exe)</span>
+            <span data-lang="en">Download for Windows (.exe)</span>
+          </a>
+
+          <a href="#pricing" class="btn btn-secondary btn-lg">
+            <span data-lang="zh">购买 Pro 终身版 · ¥68</span>
+            <span data-lang="en">Buy Pro Lifetime · CN¥68</span>
+          </a>
+        </div>
+
+        <div class="hero-meta">
+          <span data-lang="zh">安装包约 3.3 MB · 基础版永久免费 · Pro 一次买断支持 3 台设备</span>
+          <span data-lang="en">~3.3 MB lightweight native binary · Free core tier forever · One-time Pro license for 3 devices</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive App Screenshot Showcase -->
+    <section class="showcase-section" aria-label="Application Screenshots">
+      <div class="container">
+        <div class="showcase-tabs" role="tablist">
+          <button type="button" class="showcase-tab" data-showcase-tab="studio" data-active="true">
+            <span data-lang="zh">13 项矢量训练库</span>
+            <span data-lang="en">13-Module Studio</span>
+          </button>
+          <button type="button" class="showcase-tab" data-showcase-tab="hud" data-active="false">
+            <span data-lang="zh">非抢焦悬浮跟练</span>
+            <span data-lang="en">Corner Guided HUD</span>
+          </button>
+          <button type="button" class="showcase-tab" data-showcase-tab="overview" data-active="false">
+            <span data-lang="zh">今日守护概览</span>
+            <span data-lang="en">Daily Overview</span>
+          </button>
+          <button type="button" class="showcase-tab" data-showcase-tab="schedule" data-active="false">
+            <span data-lang="zh">提醒规则与场景预设</span>
+            <span data-lang="en">Smart Schedule</span>
+          </button>
+          <button type="button" class="showcase-tab" data-showcase-tab="analytics" data-active="false">
+            <span data-lang="zh">六维均衡与统计</span>
+            <span data-lang="en">6-Axis Analytics</span>
+          </button>
+        </div>
+
+        <div class="showcase-frame">
+          <div class="showcase-window">
+            <div class="showcase-pane" data-showcase-pane="studio" data-active="true">
+              <img src="./assets/screenshots/studio.png" alt="DeskPulse Workouts Studio with 13 vector SVG guided modules" />
+            </div>
+            <div class="showcase-pane hud-pane" data-showcase-pane="hud" data-active="false">
+              <img src="./assets/screenshots/hud-guided.png" alt="DeskPulse non-activating corner HUD guided timer" />
+            </div>
+            <div class="showcase-pane" data-showcase-pane="overview" data-active="false">
+              <img src="./assets/screenshots/overview.png" alt="DeskPulse daily overview and active reminder queue" />
+            </div>
+            <div class="showcase-pane" data-showcase-pane="schedule" data-active="false">
+              <img src="./assets/screenshots/schedule.png" alt="DeskPulse reminder rules and workday presets" />
+            </div>
+            <div class="showcase-pane" data-showcase-pane="analytics" data-active="false">
+              <img src="./assets/screenshots/analytics.png" alt="DeskPulse 6-axis body balance radar and workout trends" />
+            </div>
+          </div>
+        </div>
+
+        <p class="showcase-caption" data-lang="zh">
+          实机界面截图（v0.1.8 · Warm Stone 暖石浅色设计系统，纯矢量 60fps 运动学演示）
+        </p>
+        <p class="showcase-caption" data-lang="en">
+          Live desktop capture (v0.1.8 · Warm Stone Light design system with pure 60fps kinematic vector SVG motion)
+        </p>
+      </div>
+    </section>
+
+    <!-- Core Product Architecture -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title" data-lang="zh">克制、精准、真正懂桌面工作流</h2>
+          <h2 class="section-title" data-lang="en">Restrained Engineering Built Around Deep Focus</h2>
+          <p class="section-desc" data-lang="zh">
+            告别粗暴打断打字的弹窗与臃肿的资源占用，把物理治疗级的微活动自然融入每小时的工作间隙。
+          </p>
+          <p class="section-desc" data-lang="en">
+            No stolen keyboard focus and no bloated Electron runtime—just brief, clinical-grade movement snacks woven naturally into your workday.
+          </p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="card">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M13 8h5v4h-5z"/></svg>
+            </span>
+            <h3 data-lang="zh">非抢焦右上角悬浮卡</h3>
+            <h3 data-lang="en">Non-Activating Corner HUD</h3>
+            <p data-lang="zh">原生 NSPanel / Topmost 无焦点悬浮技术，自动弹出时不抢夺编辑器键盘输入焦点，并支持在 macOS 全屏应用空间直接展示与一键点击。</p>
+            <p data-lang="en">Native macOS NSPanel and Windows no-activate windowing keep keyboard focus inside your active editor while remaining clickable on the first tap—even over macOS Full Screen Spaces.</p>
+          </article>
+
+          <article class="card">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M10 9.5v5M14 9.5v5"/></svg>
+            </span>
+            <h3 data-lang="zh">零权限锁屏与离开感知</h3>
+            <h3 data-lang="en">Zero-Permission Lock &amp; Idle Sync</h3>
+            <p data-lang="zh">无需授予辅助功能或键盘监控权限。电脑锁屏或息屏（即便未进入系统睡眠）即刻原地冻结计时；久离回座自动开启全新周期，杜绝积压弹窗。</p>
+            <p data-lang="en">Requires zero Accessibility or Input Monitoring permissions. Locking your screen or powering off displays immediately freezes timers and resets stale cycles after extended breaks.</p>
+          </article>
+
+          <article class="card">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M6 9.5h12M10 9.5l-.8 10.5m4.8-10.5.8 10.5M10 14.5h4"/></svg>
+            </span>
+            <h3 data-lang="zh">60fps 纯矢量运动学跟练</h3>
+            <h3 data-lang="en">60fps Kinematic Vector Coaching</h3>
+            <p data-lang="zh">内置逆运动学骨骼与肌肉激活高亮矢量引擎，配合温和颂钵/水滴节拍音，30–90 秒内不出汗、无器械完成精准放松。</p>
+            <p data-lang="en">Analytical inverse-kinematics SVG animations highlight target muscles and joint alignment alongside gentle synthesized audio cues—zero equipment, zero sweat, 30–90 seconds per set.</p>
+          </article>
+
+          <article class="card">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2.5 7.5 2.8v5.7c0 4.8-3.8 7.6-7.5 10.5-3.7-2.9-7.5-5.7-7.5-10.5V5.3z"/><path d="m8.8 11.8 2.2 2.2 4.2-4.4"/></svg>
+            </span>
+            <h3 data-lang="zh">工位防窥呼吸皮肤</h3>
+            <h3 data-lang="en">Discreet Office Privacy Orb</h3>
+            <p data-lang="zh">在开放式办公室进行盆底肌（凯格尔）或深层核心训练时，可切换为极简几何呼吸莲花与中性节律提示语，旁人视线完全无感。</p>
+            <p data-lang="en">Switch any routine—such as pelvic floor or breathing work—into an abstract geometric breathing orb with neutral cadence labels for complete discretion in open offices.</p>
+          </article>
+
+          <article class="card">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.5v15h16M8.5 15.5v-4m4.5 4V7.5m4.5 8v-5.5"/></svg>
+            </span>
+            <h3 data-lang="zh">六维身体均衡雷达与热力图</h3>
+            <h3 data-lang="en">6-Axis Body Balance &amp; Heatmap</h3>
+            <p data-lang="zh">自动统计视觉、颈腕、肩背、腰臀、盆底、循环六大维度的训练均衡度，直观定位薄弱环节，支持 16 周打卡热力图与 CSV/JSON 导出。</p>
+            <p data-lang="en">Track balance across Vision, Neck &amp; Wrist, Upper Back, Lumbar &amp; Hip, Pelvic Core, and Circulation with a 16-week consistency grid and local CSV/JSON export.</p>
+          </article>
+
+          <article class="card">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M8 10h8M8 14h5"/></svg>
+            </span>
+            <h3 data-lang="zh">100% 本地存储与约 3MB 体量</h3>
+            <h3 data-lang="en">100% Local Storage · ~3MB Footprint</h3>
+            <p data-lang="zh">基于 Tauri v2 + Rust 构建，关闭主界面后自动销毁 WebView 仅留极轻后台守护。无需注册账号，所有健康记录仅保存在你的设备本地。</p>
+            <p data-lang="en">Built on Tauri v2 + Rust. Closing the dashboard destroys the WebView so background memory stays tiny. No account required—all wellness logs remain strictly on your device.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 13 Evidence-Based Micro-Workouts + Hydration -->
+    <section id="workouts" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title" data-lang="zh">覆盖久坐全身痛点的 13 项微锻炼与饮水管理</h2>
+          <h2 class="section-title" data-lang="en">13 Evidence-Based Micro-Workouts &amp; Hydration Tracking</h2>
+          <p class="section-desc" data-lang="zh">
+            基于物理治疗康复与久坐代谢（Exercise Snacks）研究设计，包含基础模式与 25+ 项进阶模式。
+          </p>
+          <p class="section-desc" data-lang="en">
+            Grounded in orthopedic physical therapy and sedentary glucose metabolism research, spanning 13 modules and 25+ guided sub-modes.
+          </p>
+        </div>
+
+        <div class="modules-grid">
+          <div class="module-tile">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><path d="M10 9v4l-5 3v4m9-11v4l5 3v4M9 20h6"/></svg>
+            </span>
+            <div>
+              <h4 data-lang="zh">颈椎复位</h4>
+              <h4 data-lang="en">Cervical Reset</h4>
+              <p data-lang="zh">麦肯基收下巴、四向等长抗阻、斜方肌拉伸与枕下肌群静压松解。</p>
+              <p data-lang="en">McKenzie chin tucks, 4-way neck isometrics, upper-trap stretch, and suboccipital release.</p>
+            </div>
+          </div>
+
+          <div class="module-tile">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7v9.5h6.5M4 16.5V21m6.5-4.5V21"/><circle cx="15" cy="4.5" r="1.9"/><path d="M15 8v5l-2.5 3.5V21m2.5-8 2.8 3.5V21M19.5 11V5.5m-2 2 2-2 2 2"/></svg>
+            </span>
+            <div>
+              <h4 data-lang="zh">餐后椅式起坐</h4>
+              <h4 data-lang="en">Chair Sit-to-Stand</h4>
+              <p data-lang="zh">椅式起坐与 45° 悬停半蹲，激活臀腿 GLUT4 转运平抑餐后血糖困倦。</p>
+              <p data-lang="en">Controlled sit-to-stands and 45° hover squats to clear post-meal glucose and afternoon fog.</p>
+            </div>
+          </div>
+
+          <div class="module-tile">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="2"/><path d="M12 7.5v13"/><path d="M19.5 12.2c0 1.9-3.4 3.5-7.5 3.5S4.5 14.1 4.5 12.2c0-1.4 1.8-2.6 4.4-3.2"/><path d="m17 14.8 2.6-2.3-.7 3.3"/></svg>
+            </span>
+            <div>
+              <h4 data-lang="zh">胸椎旋转开胸</h4>
+              <h4 data-lang="en">Thoracic Rotation</h4>
+              <p data-lang="zh">骨盆锚定坐姿胸椎旋转与靠墙天使滑动，恢复中背旋转度并松解胸肌。</p>
+              <p data-lang="en">Pelvis-anchored cross-knee twists and wall-angel slides to unlock stiff mid-backs.</p>
+            </div>
+          </div>
+
+          <div class="module-tile">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4.5" r="2"/><path d="M13 8v4.5L17.5 15v5.5M13 12.5 7.5 17 5 20.5"/><path d="M9.5 10.5a4.2 4.2 0 0 0 4.5 4.5"/></svg>
+            </span>
+            <div>
+              <h4 data-lang="zh">髂腰肌松解</h4>
+              <h4 data-lang="en">Hip Flexor Release</h4>
+              <p data-lang="zh">扶椅半弓步展髋与坐姿椅沿垂膝，解除缩短髋屈肌对腰椎的前倾拉力。</p>
+              <p data-lang="en">Pelvic-tucked split lunges and seated edge drops to lengthen shortened iliopsoas muscles.</p>
+            </div>
+          </div>
+
+          <div class="module-tile">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 4v12.5a2 2 0 0 0 2.4 1.9l7.6-2.2"/><path d="M16.5 7.5c2 1.8 2.8 4.4 2.4 7.2m-2.4-7.2-.4 2.7m.4-2.7 2.6.8"/></svg>
+            </span>
+            <div>
+              <h4 data-lang="zh">桌下踝泵滑动</h4>
+              <h4 data-lang="en">Ankle Pump &amp; Nerve Glide</h4>
+              <p data-lang="zh">桌下隐蔽双向勾绷踝泵与坐姿坐骨神经滑动，预防下肢静脉淤胀与腿麻。</p>
+              <p data-lang="en">Discreet under-desk ankle pumps and seated sciatic flossing for deep-vein leg circulation.</p>
+            </div>
+          </div>
+
+          <div class="module-tile">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21v-6L5 9a1.5 1.5 0 0 1 2.5-1.5L10 11V4a1.5 1.5 0 0 1 3 0v6-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v5l-3 5v3"/></svg>
+            </span>
+            <div>
+              <h4 data-lang="zh">腕指腱鞘舒缓</h4>
+              <h4 data-lang="en">Wrist &amp; Tendon Glide</h4>
+              <p data-lang="zh">腕管减压、正中神经滑动、肘管尺神经滑动及拇指 C 字外展减压。</p>
+              <p data-lang="en">Carpal stretches, median &amp; ulnar nerve glides, and De Quervain thumb mobility.</p>
+            </div>
+          </div>
+
+          <div class="module-tile">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12c2.5-4 5.8-6 10-6s7.5 2 10 6c-2.5 4-5.8 6-10 6S4.5 16 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </span>
+            <div>
+              <h4 data-lang="zh">20-20-20 远眺护眼</h4>
+              <h4 data-lang="en">20-20-20 Eye Rest</h4>
+              <p data-lang="zh">20 秒远景放松、眼球环视，以及 30cm/6m 远近交替变焦与搓掌暗敷。</p>
+              <p data-lang="en">20s distant gaze, ocular circles, and 30cm/6m near-far focus switching with warm palming.</p>
+            </div>
+          </div>
+
+          <div class="module-tile">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v8l-3 7c-.5 1.5.5 3 2 3h10v-3l-5-2 2-6V3M4 13V7m-2 2 2-2 2 2"/></svg>
+            </span>
+            <div>
+              <h4 data-lang="zh">比目鱼肌提踵</h4>
+              <h4 data-lang="en">Soleus Calf Raise</h4>
+              <p data-lang="zh">坐姿桌下提踵与站姿双腿提踵，激活小腿慢肌氧化泵加速静脉回流。</p>
+              <p data-lang="en">Seated soleus pushups and standing calf raises to drive lower-limb venous return.</p>
+            </div>
+          </div>
+
+          <div class="module-tile">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4 5 6 3 13l3 1 2-5v11m8-16 3 2 2 7-3 1-2-5v11M8 4c2 2 6 2 8 0M12 9v8m-3-5 3 3 3-3"/></svg>
+            </span>
+            <div>
+              <h4 data-lang="zh">肩背展开</h4>
+              <h4 data-lang="en">Scapular W-Open</h4>
+              <p data-lang="zh">坐姿 W 字外旋夹肩胛与猫牛式延展，强化菱形肌改善圆肩驼背。</p>
+              <p data-lang="en">Seated W-squeezes and thoracic cat-cow waves to counter rounded desk shoulders.</p>
+            </div>
+          </div>
+
+          <div class="module-tile">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4" r="2"/><path d="M8 21 9 9h6l1 12M9 9l-4 5m10-5 4 5M12 14v7"/></svg>
+            </span>
+            <div>
+              <h4 data-lang="zh">腰椎减压与唤臀</h4>
+              <h4 data-lang="en">Lumbar Decompress</h4>
+              <p data-lang="zh">起身托腰后展收臀与坐姿骨盆滚动/4 字拉臀，卸载椎间盘 1.5 倍坐压。</p>
+              <p data-lang="en">Standing lumbar extension, glute squeezes, and seated pelvic tilt with figure-4 stretch.</p>
+            </div>
+          </div>
+
+          <div class="module-tile">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4v5c0 5 3 9 7 11 4-2 7-6 7-11V4M8 7c2 2 6 2 8 0M12 16v-5m-2 2 2-2 2 2"/></svg>
+            </span>
+            <div>
+              <h4 data-lang="zh">凯格尔盆底训练</h4>
+              <h4 data-lang="en">Pelvic Floor Rhythm</h4>
+              <p data-lang="zh">慢肌基础、耐力强化、快肌脉冲与自由秒数节律，坐姿静默激活盆底支撑。</p>
+              <p data-lang="en">Slow-twitch, endurance, fast-pulse, and custom cadences for discreet seated core support.</p>
+            </div>
+          </div>
+
+          <div class="module-tile">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9m0-3c-3-5-5-3-7 2-2 5-2 9 1 9s6-3 6-8c0 5 3 8 6 8s3-4 1-9c-2-5-4-7-7-2"/></svg>
+            </span>
+            <div>
+              <h4 data-lang="zh">生理叹息与腹式呼吸</h4>
+              <h4 data-lang="en">Physiological Sigh</h4>
+              <p data-lang="zh">双吸一长呼生理叹息、4-4-4-4 箱式呼吸与膈肌腹式呼吸，平复盯屏浅呼吸。</p>
+              <p data-lang="en">Cyclic physiological sighs, 4-4-4-4 box breathing, and diaphragmatic reset for vagal calm.</p>
+            </div>
+          </div>
+
+          <div class="module-tile">
+            <span class="icon-well">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+            </span>
+            <div>
+              <h4 data-lang="zh">润眼松颌自查</h4>
+              <h4 data-lang="en">Blink &amp; Jaw Release</h4>
+              <p data-lang="zh">18 秒完全闭睑挤出睑板腺锁水泪脂，同时松开紧咬的后槽牙与双肩。</p>
+              <p data-lang="en">18-second full blink lipid expression paired with jaw masseter and shoulder unclenching.</p>
+            </div>
+          </div>
+
+          <div class="module-tile">
+            <span class="icon-well" style="color: var(--water);">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-12Z"/><path d="M8.5 15a3.8 3.8 0 0 0 3.5 3.5"/></svg>
+            </span>
+            <div>
+              <h4 data-lang="zh">科学饮水补给</h4>
+              <h4 data-lang="en">Hydration Cadence</h4>
+              <p data-lang="zh">定时小口饮水提醒，菜单栏与悬浮卡一键打卡记录每日饮水达标进度。</p>
+              <p data-lang="en">Timed hydration reminders with one-click cup logging from the HUD or menu bar.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Downloads -->
+    <section id="download" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title" data-lang="zh">下载客户端</h2>
+          <h2 class="section-title" data-lang="en">Download DeskPulse</h2>
+          <p class="section-desc" data-lang="zh">
+            无需注册即可免费下载使用基础版，客户端内置 Cloudflare R2 高速签名热更新。
+          </p>
+          <p class="section-desc" data-lang="en">
+            Free to download and use immediately with no account required. Includes signed in-app OTA updates.
+          </p>
+        </div>
+
+        <div class="download-grid">
+          <div class="download-card" data-os-card="macos">
+            <div>
+              <div class="os-header">
+                <div class="os-title-group">
+                  <span class="icon-well" style="margin-bottom:0;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 19h20"/></svg>
+                  </span>
+                  <div>
+                    <h3 style="margin:0;">macOS Universal</h3>
+                    <span style="font-size:12.5px;color:var(--ink-muted);">Apple Silicon (M1–M4) &amp; Intel</span>
+                  </div>
+                </div>
+                <span class="os-badge">
+                  <span data-lang="zh">当前系统推荐</span>
+                  <span data-lang="en">Detected OS</span>
+                </span>
+              </div>
+
+              <ul class="spec-list">
+                <li><span class="spec-dot"></span><span data-lang="zh">支持系统：macOS 11.0 Big Sur 及更高版本</span><span data-lang="en">Requires macOS 11.0 Big Sur or later</span></li>
+                <li><span class="spec-dot"></span><span data-lang="zh">当前版本：v0.1.8 · DMG 安装镜像（约 3.3 MB）</span><span data-lang="en">Version v0.1.8 · Universal DMG installer (~3.3 MB)</span></li>
+                <li><span class="spec-dot"></span><span data-lang="zh">原生菜单栏常驻，支持全屏应用空间非抢焦展示</span><span data-lang="en">Native menu-bar app with Full Screen Space NSPanel support</span></li>
+              </ul>
+            </div>
+
+            <a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-macOS.dmg" class="btn btn-primary btn-lg" style="width:100%;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
+              <span data-lang="zh">下载 DeskPulse-macOS.dmg</span>
+              <span data-lang="en">Download DeskPulse-macOS.dmg</span>
+            </a>
+          </div>
+
+          <div class="download-card" data-os-card="windows">
+            <div>
+              <div class="os-header">
+                <div class="os-title-group">
+                  <span class="icon-well" style="margin-bottom:0;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="4" width="8" height="7" rx="1"/><rect x="3" y="13" width="8" height="7" rx="1"/><rect x="13" y="13" width="8" height="7" rx="1"/></svg>
+                  </span>
+                  <div>
+                    <h3 style="margin:0;">Windows 10 / 11</h3>
+                    <span style="font-size:12.5px;color:var(--ink-muted);">64-bit (x86_64) NSIS Installer</span>
+                  </div>
+                </div>
+                <span class="os-badge">
+                  <span data-lang="zh">当前系统推荐</span>
+                  <span data-lang="en">Detected OS</span>
+                </span>
+              </div>
+
+              <ul class="spec-list">
+                <li><span class="spec-dot"></span><span data-lang="zh">支持系统：Windows 10 (1803+) / Windows 11 64 位</span><span data-lang="en">Requires Windows 10 (1803+) or Windows 11 (64-bit)</span></li>
+                <li><span class="spec-dot"></span><span data-lang="zh">当前版本：v0.1.8 · Setup 安装程序（约 2.4 MB）</span><span data-lang="en">Version v0.1.8 · NSIS Setup executable (~2.4 MB)</span></li>
+                <li><span class="spec-dot"></span><span data-lang="zh">系统托盘静默运行，内置 WebView2 自动引导与在线更新</span><span data-lang="en">System-tray daemon with automatic WebView2 bootstrap &amp; OTA updates</span></li>
+              </ul>
+            </div>
+
+            <a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-Windows-Setup.exe" class="btn btn-secondary btn-lg" style="width:100%;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
+              <span data-lang="zh">下载 DeskPulse-Windows-Setup.exe</span>
+              <span data-lang="en">Download DeskPulse-Windows-Setup.exe</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pricing & Instant Delivery -->
+    <section id="pricing" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title" data-lang="zh">简单透明的买断制定价</h2>
+          <h2 class="section-title" data-lang="en">Simple, Transparent One-Time Pricing</h2>
+          <p class="section-desc" data-lang="zh">
+            拒绝订阅制焦虑。核心健康守护功能永久免费；一次买断 Pro 终身许可证，解锁全部进阶康复模式与 3 台设备授权。
+          </p>
+          <p class="section-desc" data-lang="en">
+            No recurring subscriptions or hidden fees. Start free forever, or unlock DeskPulse Pro with a single lifetime purchase covering up to 3 devices.
+          </p>
+        </div>
+
+        <div class="pricing-grid">
+          <!-- Free Standard Tier -->
+          <div class="pricing-card">
+            <div>
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <h3 style="margin:0;font-size:17px;">
+                  <span data-lang="zh">标准版 Standard</span>
+                  <span data-lang="en">Standard Edition</span>
+                </h3>
+                <span class="eyebrow" style="background:var(--surface-subtle);color:var(--ink-secondary);border-color:var(--border);">
+                  <span data-lang="zh">永久免费</span>
+                  <span data-lang="en">Free Forever</span>
+                </span>
+              </div>
+
+              <div class="price-row">
+                <span class="price-amount">¥0</span>
+                <span class="price-term">
+                  <span data-lang="zh">/ 无需信用卡，下载即用</span>
+                  <span data-lang="en">/ No account or credit card required</span>
+                </span>
+              </div>
+
+              <ul class="check-list">
+                <li>
+                  <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
+                  <span data-lang="zh">全部 13 项内置健康提醒与基础矢量跟练模式</span>
+                  <span data-lang="en">All 13 built-in wellness modules &amp; core guided SVG routines</span>
+                </li>
+                <li>
+                  <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
+                  <span data-lang="zh">最多同时启用 3 条自定义规则与办公场景预设</span>
+                  <span data-lang="en">Up to 3 active custom schedules &amp; workday presets</span>
+                </li>
+                <li>
+                  <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
+                  <span data-lang="zh">系统锁屏自动冻结计时、饮水打卡与 7 天六维雷达统计</span>
+                  <span data-lang="en">Automatic screen-lock timer pause, water tracking &amp; 7-day analytics</span>
+                </li>
+                <li>
+                  <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
+                  <span data-lang="zh">赠送 3 次 Pro 进阶康复模式完整体验机会</span>
+                  <span data-lang="en">Includes 3 complimentary trials of any Pro clinical routine</span>
+                </li>
+              </ul>
+            </div>
+
+            <a href="#download" class="btn btn-secondary btn-lg" style="width:100%;">
+              <span data-lang="zh">免费下载标准版</span>
+              <span data-lang="en">Download Free Standard</span>
+            </a>
+          </div>
+
+          <!-- Pro Lifetime Tier -->
+          <div class="pricing-card pro-card">
+            <div>
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <h3 style="margin:0;font-size:17px;">
+                  <span data-lang="zh">Pro 终身授权版</span>
+                  <span data-lang="en">DeskPulse Pro Lifetime</span>
+                </h3>
+                <span class="eyebrow">
+                  <span data-lang="zh">一次买断 · 3 台设备</span>
+                  <span data-lang="en">One-Time · 3 Devices</span>
+                </span>
+              </div>
+
+              <div class="price-row">
+                <span class="price-amount">CN¥68</span>
+                <span class="price-term">
+                  <span data-lang="zh">/ 一次性付款，终身免费更新（非自动续费）</span>
+                  <span data-lang="en">/ One-time payment · Lifetime updates · No recurring billing</span>
+                </span>
+              </div>
+
+              <ul class="check-list">
+                <li>
+                  <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
+                  <span data-lang="zh">解锁全部 25+ 项进阶物理治疗模式（枕下肌群松解、四向抗阻、尺神经与拇指减压、远近变焦温敷、坐骨神经滑动、悬停半蹲、自定义凯格尔节律等）</span>
+                  <span data-lang="en">Unlock all 25+ advanced physical-therapy sub-modes (suboccipital release, 4-way isometrics, ulnar &amp; thumb glides, near-far focus &amp; palming, sciatic flossing, custom Kegel cadence, and more)</span>
+                </li>
+                <li>
+                  <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
+                  <span data-lang="zh">无限量自定义规则 + 全屏沉浸模糊休息遮罩</span>
+                  <span data-lang="en">Unlimited custom reminder rules &amp; optional fullscreen break overlay</span>
+                </li>
+                <li>
+                  <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
+                  <span data-lang="zh">工位防窥几何呼吸光圈、离开电脑智能重置、全屏演示自动静默</span>
+                  <span data-lang="en">Discreet office privacy orb, smart away-from-desk idle reset &amp; fullscreen DND</span>
+                </li>
+                <li>
+                  <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
+                  <span data-lang="zh">16 周打卡热力图、30 天/全量历史趋势及 CSV 报表与 JSON 备份导出</span>
+                  <span data-lang="en">16-week consistency heatmap, 30-day &amp; all-time trends, CSV &amp; JSON backup export</span>
+                </li>
+                <li>
+                  <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
+                  <span data-lang="zh">支持最多 3 台个人设备（macOS / Windows 混用，支持随时自助解绑换机）与 14 天退款保障</span>
+                  <span data-lang="en">Activate on up to 3 personal devices (macOS &amp; Windows, self-service unbind anytime) · 14-day refund guarantee</span>
+                </li>
+              </ul>
+            </div>
+
+            <a href="https://checkout.dodopayments.com/buy/pdt_0NtU65HRdAl3dm9MdlcK2?quantity=1" target="_blank" rel="noopener" class="btn btn-primary btn-lg" style="width:100%;">
+              <span data-lang="zh">立即购买 Pro 许可证 (CN¥68)</span>
+              <span data-lang="en">Buy Pro License Now (CN¥68)</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Explicit Digital Fulfillment & Delivery Process -->
+        <div class="delivery-box">
+          <div style="font-size:13px;font-weight:600;color:var(--ink);">
+            <span data-lang="zh">产品交付与授权激活流程（即时数字交付）</span>
+            <span data-lang="en">Instant Digital Delivery &amp; License Activation</span>
+          </div>
+          <div class="delivery-steps">
+            <div>
+              <span class="step-num">1</span>
+              <h4 data-lang="zh">免费下载安装客户端</h4>
+              <h4 data-lang="en">Download &amp; Install Free App</h4>
+              <p data-lang="zh">从本页直接下载安装 macOS 或 Windows 版轻刻 DeskPulse，无需注册登录即可运行。</p>
+              <p data-lang="en">Download and install DeskPulse for macOS or Windows directly from this website.</p>
+            </div>
+            <div>
+              <span class="step-num">2</span>
+              <h4 data-lang="zh">付款后即时获取许可证密钥</h4>
+              <h4 data-lang="en">Receive License Key Instantly</h4>
+              <p data-lang="zh">通过授权结算商 Dodo Payments 完成一次性付款后，结账页面会立即展示你的专属 License Key，并同步发送至购买邮箱。</p>
+              <p data-lang="en">Upon completing checkout via our Merchant of Record, Dodo Payments, your License Key is displayed immediately on screen and emailed to you.</p>
+            </div>
+            <div>
+              <span class="step-num">3</span>
+              <h4 data-lang="zh">客户端内粘贴一键解锁</h4>
+              <h4 data-lang="en">Paste Key in App to Unlock</h4>
+              <p data-lang="zh">打开客户端「设置 → 授权激活」，粘贴 License Key 点击激活即可立即解锁全部 Pro 功能，换机时可随时一键解绑释放名额。</p>
+              <p data-lang="en">Open DeskPulse Settings, paste your License Key, and click Activate to unlock all Pro features across up to 3 devices.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title" data-lang="zh">常见问题</h2>
+          <h2 class="section-title" data-lang="en">Frequently Asked Questions</h2>
+        </div>
+
+        <div class="faq-grid">
+          <div class="faq-item">
+            <h4 data-lang="zh">Pro 版是订阅扣费还是一次性买断？</h4>
+            <h4 data-lang="en">Is DeskPulse Pro a subscription or a one-time purchase?</h4>
+            <p data-lang="zh">一次性买断（CN¥68），绝无按月或按年自动扣费。购买后可永久使用当前及后续版本更新。</p>
+            <p data-lang="en">DeskPulse Pro is a one-time lifetime purchase (CN¥68). There are no recurring subscriptions or automatic renewal charges.</p>
+          </div>
+
+          <div class="faq-item">
+            <h4 data-lang="zh">一个许可证可以在 Mac 和 Windows 上同时用吗？</h4>
+            <h4 data-lang="en">Can I use one license across both macOS and Windows?</h4>
+            <p data-lang="zh">可以。每枚 Pro 许可证最多支持同时激活 3 台个人设备（不限 macOS 或 Windows）；更换电脑时在应用设置内点击「解绑此设备」即可立即释放名额。</p>
+            <p data-lang="en">Yes. Each Pro license covers up to 3 personal devices across macOS and Windows. You can deactivate an old computer anytime inside Settings to free its slot.</p>
+          </div>
+
+          <div class="faq-item">
+            <h4 data-lang="zh">我的健康打卡数据会上传到服务器吗？</h4>
+            <h4 data-lang="en">Are my health or activity logs uploaded to the cloud?</h4>
+            <p data-lang="zh">不会。轻刻采用本地优先架构，你的提醒计划、饮水记录与训练统计 100% 存储在你电脑本地应用数据目录中，仅在检查版本更新和验证 Pro 许可证时发起加密网络请求。</p>
+            <p data-lang="en">No. DeskPulse is local-first: your schedules, water intake, and workout history stay 100% on your computer. Network requests occur only for software update checks and Pro license verification.</p>
+          </div>
+
+          <div class="faq-item">
+            <h4 data-lang="zh">购买后如果不满意可以申请退款吗？</h4>
+            <h4 data-lang="en">What is your refund policy?</h4>
+            <p data-lang="zh">我们提供自购买之日起 14 天内的无忧退款保障。你可随时先下载免费标准版体验；若购买 Pro 后不满意，只需发送订单邮箱或密钥至客服邮箱即可办理全额原路退款。详见<a href="./refund.html" style="color:var(--accent);text-decoration:underline;">《退款与交付政策》</a>。</p>
+            <p data-lang="en">We offer a 14-day hassle-free refund guarantee from the date of purchase. Simply email our support address with your order email or receipt for a full refund to your original payment method. See our <a href="./refund.html" style="color:var(--accent);text-decoration:underline;">Refund Policy</a>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer with full MoR & Legal compliance links -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="./index.html" class="brand-link">
+            <img src="./assets/favicon.svg" alt="DeskPulse Logo" width="26" height="26" />
+            <span data-lang="zh">轻刻 DeskPulse</span>
+            <span data-lang="en">DeskPulse</span>
+          </a>
+          <p data-lang="zh">
+            面向桌面工作者的非抢焦久坐健康提醒与循证微运动桌面软件。线上订单结算、税务合规与发票开具由官方授权记录商户（Merchant of Record）Dodo Payments 安全提供。
+          </p>
+          <p data-lang="en">
+            Non-intrusive sedentary wellness and guided micro-workout desktop software for macOS &amp; Windows. Order processing, tax compliance, and invoicing are securely handled by our Merchant of Record, Dodo Payments.
+          </p>
+        </div>
+
+        <div class="footer-cols">
+          <div class="footer-col">
+            <h5 data-lang="zh">产品与下载</h5>
+            <h5 data-lang="en">Product</h5>
+            <ul>
+              <li><a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-macOS.dmg">macOS Universal (.dmg)</a></li>
+              <li><a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-Windows-Setup.exe">Windows 10/11 (.exe)</a></li>
+              <li><a href="#pricing"><span data-lang="zh">Pro 终身许可证 (¥68)</span><span data-lang="en">Pro Lifetime License (CN¥68)</span></a></li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <h5 data-lang="zh">法律条款与协议</h5>
+            <h5 data-lang="en">Legal &amp; Policies</h5>
+            <ul>
+              <li><a href="./terms.html"><span data-lang="zh">服务条款与许可协议</span><span data-lang="en">Terms of Service &amp; EULA</span></a></li>
+              <li><a href="./privacy.html"><span data-lang="zh">隐私政策</span><span data-lang="en">Privacy Policy</span></a></li>
+              <li><a href="./refund.html"><span data-lang="zh">退款政策与交付说明</span><span data-lang="en">Refund &amp; Delivery Policy</span></a></li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <h5 data-lang="zh">联系与支持</h5>
+            <h5 data-lang="en">Contact &amp; Support</h5>
+            <ul>
+              <li><a href="mailto:maxmeng93@gmail.com">maxmeng93@gmail.com</a></li>
+              <li><span data-lang="zh">工作日 24 小时内邮件响应</span><span data-lang="en">Response within 1 business day</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>&copy; 2026 DeskPulse (MaxMeng). All rights reserved.</span>
+        <span>
+          <a href="./terms.html"><span data-lang="zh">服务条款</span><span data-lang="en">Terms</span></a>
+          &nbsp;·&nbsp;
+          <a href="./privacy.html"><span data-lang="zh">隐私政策</span><span data-lang="en">Privacy</span></a>
+          &nbsp;·&nbsp;
+          <a href="./refund.html"><span data-lang="zh">退款政策</span><span data-lang="en">Refunds</span></a>
+        </span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./site.js"></script>
+</body>
+</html>

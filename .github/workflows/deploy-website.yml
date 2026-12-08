@@ -1,0 +1,68 @@
+name: Deploy DeskPulse Website to 1Panel Server
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "website/**"
+      - ".github/workflows/deploy-website.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-deskpulse-website
+  cancel-in-progress: false
+
+jobs:
+  deploy-website:
+    name: Deploy website/ via SSH
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install sshpass
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y sshpass
+
+      - name: Deploy website/ to /opt/1panel/www/sites/deskpulse.maxmeng.top/index
+        env:
+          SSHPASS: ${{ secrets.DEPLOY_SSH_PASS }}
+          SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
+          TARGET_DIR: "/opt/1panel/www/sites/deskpulse.maxmeng.top/index"
+        run: |
+          set -euo pipefail
+
+          if [ -z "${SSH_HOST}" ] || [ -z "${SSH_USER}" ] || [ -z "${SSHPASS}" ]; then
+            echo "::error::Missing SSH secrets. Please configure DEPLOY_SSH_HOST, DEPLOY_SSH_USER, and DEPLOY_SSH_PASS in GitHub Repository Secrets."
+            exit 1
+          fi
+
+          PORT="${SSH_PORT:-22}"
+          SSH_OPTS=(
+            -p "${PORT}"
+            -o StrictHostKeyChecking=no
+            -o UserKnownHostsFile=/dev/null
+            -o ConnectTimeout=20
+          )
+
+          echo "Deploying website/ contents to ${SSH_USER}@${SSH_HOST}:${TARGET_DIR} (port ${PORT})..."
+
+          tar --exclude="README.md" --exclude=".DS_Store" -C website -czf - . \
+            | sshpass -e ssh "${SSH_OPTS[@]}" "${SSH_USER}@${SSH_HOST}" "
+                set -euo pipefail
+                mkdir -p '${TARGET_DIR}'
+                find '${TARGET_DIR}' -mindepth 1 -maxdepth 1 \
+                  ! -name '.user.ini' \
+                  ! -name '.htaccess' \
+                  ! -name '.well-known' \
+                  -exec rm -rf {} +
+                tar -xzf - -C '${TARGET_DIR}'
+                find '${TARGET_DIR}' ! -name '.user.ini' -exec chmod u=rwX,go=rX {} +
+              "
+
+          echo "Website deployed successfully to https://deskpulse.maxmeng.top"
