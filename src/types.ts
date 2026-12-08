@@ -38,6 +38,51 @@ export interface CustomWorkoutParams {
   cycles: number;
 }
 
+export type MediaKind =
+  | "vector_svg"
+  | "image"
+  | "animated_image"
+  | "video";
+
+export type MediaSource =
+  | "builtin_svg"
+  | "bundled_asset"
+  | "user_upload";
+
+export interface MediaAsset {
+  id: string;
+  kind: MediaKind;
+  source: MediaSource;
+  mime?: string | null;
+  local_rel_path?: string | null;
+  builtin_ref?: string | null;
+  poster_rel_path?: string | null;
+  sha256?: string | null;
+  size_bytes?: number | null;
+  width?: number | null;
+  height?: number | null;
+  loop_playback?: boolean;
+  muted?: boolean;
+}
+
+export type CustomTrainingMode = "display_only" | "guided";
+
+export interface CustomTrainingPhase {
+  id: string;
+  label: string;
+  hint: string;
+  duration_secs: number;
+  cue: PhaseCue;
+  media_id?: string | null;
+}
+
+export interface CustomTrainingSpec {
+  mode: CustomTrainingMode;
+  media_assets: MediaAsset[];
+  cycles: number;
+  phases: CustomTrainingPhase[];
+}
+
 export interface ReminderTask {
   id: string;
   builtin: boolean;
@@ -52,6 +97,7 @@ export interface ReminderTask {
   selected_mode_id?: string | null;
   custom_workout?: CustomWorkoutParams | null;
   water_ml_step?: number | null;
+  custom_training?: CustomTrainingSpec | null;
 }
 
 export interface RuntimeTaskStatus {
@@ -190,6 +236,7 @@ export interface GuidedPhaseSpec {
   privacyHint: string;
   durationSecs: number;
   cue: PhaseCue;
+  visual?: MediaAsset | null;
 }
 
 export interface WorkoutModeSpec {
@@ -200,6 +247,7 @@ export interface WorkoutModeSpec {
   summary: string;
   cycles: number;
   phases: GuidedPhaseSpec[];
+  coverVisual?: MediaAsset | null;
 }
 
 export interface ExerciseGuideInfo {

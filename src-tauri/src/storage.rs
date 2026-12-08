@@ -36,6 +36,18 @@ impl StoragePaths {
     pub fn scheduler_state_file(&self) -> PathBuf {
         self.base_dir.join("scheduler_state.json")
     }
+
+    pub fn media_dir(&self) -> PathBuf {
+        let dir = self.base_dir.join("media");
+        let _ = fs::create_dir_all(&dir);
+        dir
+    }
+
+    pub fn user_media_dir(&self) -> PathBuf {
+        let dir = self.media_dir().join("user");
+        let _ = fs::create_dir_all(&dir);
+        dir
+    }
 }
 
 fn read_json_or<T: DeserializeOwned>(path: &Path, fallback: impl FnOnce() -> T) -> T {
@@ -211,6 +223,7 @@ mod tests {
                 selected_mode_id: Some("eye-standard".to_string()),
                 custom_workout: None,
                 water_ml_step: None,
+                custom_training: None,
             },
             ReminderTask {
                 id: "custom-user-1".to_string(),
@@ -229,6 +242,7 @@ mod tests {
                 selected_mode_id: None,
                 custom_workout: None,
                 water_ml_step: None,
+                custom_training: None,
             },
         ];
         storage.save_tasks(&legacy_tasks).unwrap();

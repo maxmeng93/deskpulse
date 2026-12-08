@@ -803,6 +803,7 @@ mod tests {
             selected_mode_id: None,
             custom_workout: None,
             water_ml_step: None,
+            custom_training: None,
         }
     }
 

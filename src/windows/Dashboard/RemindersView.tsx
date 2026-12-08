@@ -1,14 +1,33 @@
-import React, { useState } from "react";
-import { Check, Lock, Play, Plus, SlidersHorizontal, Trash2, Volume2, X } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Film,
+  Image as ImageIcon,
+  Lock,
+  Play,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+  Upload,
+  Volume2,
+  X,
+} from "lucide-react";
 import {
   AppLocale,
+  CustomTrainingPhase,
+  CustomTrainingSpec,
   LicenseView,
+  MediaAsset,
   OfficePresetSpec,
+  PhaseCue,
   ReminderTask,
   SchedulerSnapshot,
   TriggerConfig,
 } from "../../types";
-import { api } from "../../lib/ipc";
+import { api, isTauriRuntime, resolveMediaUrl } from "../../lib/ipc";
 import {
   getOfficePresets,
   getWeekdayLabels,
@@ -52,6 +71,145 @@ export const RemindersView: React.FC<Props> = ({
   const [editingTask, setEditingTask] = useState<ReminderTask | null>(null);
   const [newTimeInput, setNewTimeInput] = useState("10:30");
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [uploadingCount, setUploadingCount] = useState(0);
+  const [editorSessionId, setEditorSessionId] = useState(0);
+  const [dragActive, setDragActive] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const editorSessionRef = useRef(0);
+
+  const uploadingMedia = uploadingCount > 0;
+
+  const openOrCloseEditor = (nextTask: ReminderTask | null) => {
+    const nextSession = editorSessionRef.current + 1;
+    editorSessionRef.current = nextSession;
+    setEditorSessionId(nextSession);
+    setUploadingCount(0);
+    setDragActive(false);
+    setModalError(null);
+    setEditingTask(nextTask);
+  };
+
+  const cleanBackendError = (err: unknown): string =>
+    String(err)
+      .replace("PRO_LIMIT_CUSTOM_3:", "")
+      .replace("PRO_CUSTOM_MEDIA:", "");
+
+  const isEditableCustomRule = (task: ReminderTask | null): boolean =>
+    Boolean(task && !task.builtin && !task.id.startsWith("preset-"));
+
+  const ensureCustomTraining = (task: ReminderTask): CustomTrainingSpec =>
+    task.custom_training ?? {
+      mode: "display_only",
+      media_assets: [],
+      cycles: 1,
+      phases: [],
+    };
+
+  const appendUploadedAssetsForSession = (
+    sessionToken: number,
+    incoming: MediaAsset[]
+  ) => {
+    if (incoming.length === 0 || editorSessionRef.current !== sessionToken) {
+      return;
+    }
+    setEditingTask((prev) => {
+      if (!prev || editorSessionRef.current !== sessionToken) return prev;
+      const cur = ensureCustomTraining(prev);
+      const nextAssets = [...cur.media_assets];
+      for (const asset of incoming) {
+        if (!nextAssets.some((a) => a.id === asset.id)) {
+          nextAssets.push(asset);
+        }
+      }
+      return {
+        ...prev,
+        custom_training: {
+          ...cur,
+          media_assets: nextAssets,
+        },
+      };
+    });
+  };
+
+  const runSessionScopedImport = async (
+    importer: () => Promise<MediaAsset[]>
+  ) => {
+    const sessionToken = editorSessionRef.current;
+    setModalError(null);
+    setUploadingCount((c) => c + 1);
+    try {
+      const added = await importer();
+      appendUploadedAssetsForSession(sessionToken, added);
+    } catch (err) {
+      if (editorSessionRef.current === sessionToken) {
+        setModalError(cleanBackendError(err));
+      }
+    } finally {
+      if (editorSessionRef.current === sessionToken) {
+        setUploadingCount((c) => Math.max(0, c - 1));
+      }
+    }
+  };
+
+  const handleImportFiles = async (files: FileList | File[]) => {
+    const arr = Array.from(files);
+    if (arr.length === 0) return;
+    await runSessionScopedImport(async () => {
+      const added: MediaAsset[] = [];
+      for (const file of arr) {
+        const asset = await api.importUserMediaFile(file);
+        added.push(asset);
+      }
+      return added;
+    });
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
+  useEffect(() => {
+    if (
+      !isTauriRuntime() ||
+      !license.is_pro ||
+      !isEditableCustomRule(editingTask)
+    ) {
+      return;
+    }
+    let disposed = false;
+    const boundSession = editorSessionRef.current;
+    const unlistenPromise = getCurrentWebview().onDragDropEvent(async (ev) => {
+      if (disposed || editorSessionRef.current !== boundSession) return;
+      if (ev.payload.type === "over" || ev.payload.type === "enter") {
+        setDragActive(true);
+      } else if (ev.payload.type === "leave") {
+        setDragActive(false);
+      } else if (ev.payload.type === "drop") {
+        setDragActive(false);
+        const paths = ev.payload.paths ?? [];
+        if (paths.length === 0) return;
+        await runSessionScopedImport(async () => {
+          const added: MediaAsset[] = [];
+          for (const p of paths) {
+            const asset = await api.importUserMediaPath(p);
+            added.push(asset);
+          }
+          return added;
+        });
+      }
+    });
+    return () => {
+      disposed = true;
+      setDragActive(false);
+      unlistenPromise.then((fn) => fn());
+    };
+  }, [
+    editorSessionId,
+    Boolean(editingTask),
+    editingTask?.id,
+    editingTask?.builtin,
+    license.is_pro,
+  ]);
 
   const statusMap = new Map(scheduler.statuses.map((s) => [s.task_id, s]));
   const builtinTasks = tasks.filter((x) => x.builtin);
@@ -64,7 +222,7 @@ export const RemindersView: React.FC<Props> = ({
 
   const openNewCustomModal = () => {
     setErrorBanner(null);
-    setEditingTask({
+    openOrCloseEditor({
       id: "",
       builtin: false,
       kind: "custom",
@@ -82,6 +240,7 @@ export const RemindersView: React.FC<Props> = ({
       selected_mode_id: null,
       custom_workout: null,
       water_ml_step: null,
+      custom_training: null,
     });
   };
 
@@ -91,7 +250,7 @@ export const RemindersView: React.FC<Props> = ({
       await api.saveTask({ ...task, enabled: nextEnabled });
       onRefresh();
     } catch (err) {
-      setErrorBanner(String(err).replace("PRO_LIMIT_CUSTOM_3:", ""));
+      setErrorBanner(cleanBackendError(err));
     }
   };
 
@@ -133,17 +292,19 @@ export const RemindersView: React.FC<Props> = ({
       }
       onRefresh();
     } catch (err) {
-      setErrorBanner(String(err).replace("PRO_LIMIT_CUSTOM_3:", ""));
+      setErrorBanner(cleanBackendError(err));
     }
   };
 
   const handleSaveModal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingTask) return;
+    if (!editingTask || uploadingMedia) return;
+    const saveSession = editorSessionRef.current;
+    setModalError(null);
     const isBuiltinOrPreset =
       editingTask.builtin || editingTask.id.startsWith("preset-");
     if (!isBuiltinOrPreset && !editingTask.title.trim()) {
-      setErrorBanner(t.reminders.titleRequired);
+      setModalError(t.reminders.titleRequired);
       return;
     }
     try {
@@ -153,12 +314,135 @@ export const RemindersView: React.FC<Props> = ({
         subtitle:
           editingTask.subtitle.trim() || t.reminders.defaultNote,
       });
-      setEditingTask(null);
+      if (editorSessionRef.current === saveSession) {
+        openOrCloseEditor(null);
+      }
       setErrorBanner(null);
       onRefresh();
     } catch (err) {
-      setErrorBanner(String(err).replace("PRO_LIMIT_CUSTOM_3:", ""));
+      if (editorSessionRef.current === saveSession) {
+        setModalError(cleanBackendError(err));
+      }
     }
+  };
+
+  const mediaKindLabel = (asset: MediaAsset): string => {
+    if (asset.kind === "video") return t.reminders.mediaKindVideo;
+    if (asset.kind === "animated_image") return t.reminders.mediaKindAnim;
+    return t.reminders.mediaKindImage;
+  };
+
+  const moveMediaAsset = (index: number, delta: -1 | 1) => {
+    if (!editingTask) return;
+    const ct = ensureCustomTraining(editingTask);
+    const target = index + delta;
+    if (target < 0 || target >= ct.media_assets.length) return;
+    const next = [...ct.media_assets];
+    const [moved] = next.splice(index, 1);
+    next.splice(target, 0, moved);
+    setEditingTask({
+      ...editingTask,
+      custom_training: { ...ct, media_assets: next },
+    });
+  };
+
+  const removeMediaAsset = (assetId: string) => {
+    if (!editingTask) return;
+    const ct = ensureCustomTraining(editingTask);
+    const nextAssets = ct.media_assets.filter((a) => a.id !== assetId);
+    const nextPhases = ct.phases.map((p) =>
+      p.media_id === assetId ? { ...p, media_id: null } : p
+    );
+    setEditingTask({
+      ...editingTask,
+      custom_training: {
+        ...ct,
+        media_assets: nextAssets,
+        phases: nextPhases,
+      },
+    });
+  };
+
+  const toggleCustomGuidedMode = (guided: boolean) => {
+    if (!editingTask) return;
+    const ct = ensureCustomTraining(editingTask);
+    const defaultPhases: CustomTrainingPhase[] =
+      ct.phases.length > 0
+        ? ct.phases
+        : [
+            {
+              id: `phase-${Date.now()}`,
+              label:
+                editingTask.title.trim() ||
+                t.reminders.guidedStepLabelPlaceholder(1),
+              hint: "",
+              duration_secs: 30,
+              cue: "focus",
+              media_id: null,
+            },
+          ];
+    setEditingTask({
+      ...editingTask,
+      custom_training: {
+        ...ct,
+        mode: guided ? "guided" : "display_only",
+        cycles: Math.max(1, ct.cycles || 1),
+        phases: guided ? defaultPhases : ct.phases,
+      },
+    });
+  };
+
+  const updateGuidedPhase = (
+    phaseId: string,
+    patch: Partial<CustomTrainingPhase>
+  ) => {
+    if (!editingTask) return;
+    const ct = ensureCustomTraining(editingTask);
+    setEditingTask({
+      ...editingTask,
+      custom_training: {
+        ...ct,
+        phases: ct.phases.map((p) =>
+          p.id === phaseId ? { ...p, ...patch } : p
+        ),
+      },
+    });
+  };
+
+  const addGuidedPhase = () => {
+    if (!editingTask) return;
+    const ct = ensureCustomTraining(editingTask);
+    const nextIdx = ct.phases.length + 1;
+    setEditingTask({
+      ...editingTask,
+      custom_training: {
+        ...ct,
+        phases: [
+          ...ct.phases,
+          {
+            id: `phase-${Date.now()}-${nextIdx}`,
+            label: t.reminders.guidedStepLabelPlaceholder(nextIdx),
+            hint: "",
+            duration_secs: 20,
+            cue: "focus",
+            media_id: null,
+          },
+        ],
+      },
+    });
+  };
+
+  const removeGuidedPhase = (phaseId: string) => {
+    if (!editingTask) return;
+    const ct = ensureCustomTraining(editingTask);
+    if (ct.phases.length <= 1) return;
+    setEditingTask({
+      ...editingTask,
+      custom_training: {
+        ...ct,
+        phases: ct.phases.filter((p) => p.id !== phaseId),
+      },
+    });
   };
 
   const switchTriggerType = (type: TriggerConfig["type"]) => {
@@ -282,7 +566,7 @@ export const RemindersView: React.FC<Props> = ({
                   <button
                     onClick={() => {
                       setErrorBanner(null);
-                      setEditingTask(structuredClone(task));
+                      openOrCloseEditor(structuredClone(task));
                     }}
                     title={t.common.edit}
                     className="dp-btn-ghost p-2"
@@ -405,13 +689,30 @@ export const RemindersView: React.FC<Props> = ({
                       <ModuleIcon kind={task.kind} size={18} />
                     </span>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-[13.5px] font-medium truncate">
                           {copy.title}
                         </span>
                         <span className="dp-badge tabular-nums">
                           {formatTriggerSummary(task.trigger, locale)}
                         </span>
+                        {task.custom_training?.media_assets &&
+                          task.custom_training.media_assets.length > 0 && (
+                            <span className="dp-badge dp-badge-accent tabular-nums">
+                              {t.reminders.mediaCountBadge(
+                                task.custom_training.media_assets.length
+                              )}
+                            </span>
+                          )}
+                        {task.custom_training?.mode === "guided" &&
+                          task.custom_training.phases.length > 0 && (
+                            <span className="dp-badge tabular-nums">
+                              {t.reminders.guidedBadge(
+                                task.custom_training.phases.length,
+                                task.custom_training.cycles || 1
+                              )}
+                            </span>
+                          )}
                         {task.enabled && st && (
                           <span className="text-[11px] font-mono tabular-nums text-[var(--dp-ink-muted)]">
                             {st.next_fire_label}
@@ -433,7 +734,9 @@ export const RemindersView: React.FC<Props> = ({
                       <Play className="w-3.5 h-3.5" />
                     </button>
                     <button
-                      onClick={() => setEditingTask(structuredClone(task))}
+                      onClick={() => {
+                        openOrCloseEditor(structuredClone(task));
+                      }}
                       title={t.common.edit}
                       className="dp-btn-ghost p-2"
                     >
@@ -466,7 +769,21 @@ export const RemindersView: React.FC<Props> = ({
         <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveModal}
-            className="w-full max-w-[460px] dp-card !rounded-[14px] overflow-hidden shadow-2xl"
+            onPaste={(e) => {
+              if (
+                !license.is_pro ||
+                !isEditableCustomRule(editingTask) ||
+                uploadingMedia
+              ) {
+                return;
+              }
+              const files = e.clipboardData?.files;
+              if (files && files.length > 0) {
+                e.preventDefault();
+                handleImportFiles(files);
+              }
+            }}
+            className="w-full max-w-[520px] dp-card !rounded-[14px] overflow-hidden shadow-2xl"
           >
             <div className="px-5 py-3.5 border-b border-[var(--dp-border)] flex items-center justify-between">
               <h3 className="font-semibold text-[14px]">
@@ -478,14 +795,27 @@ export const RemindersView: React.FC<Props> = ({
               </h3>
               <button
                 type="button"
-                onClick={() => setEditingTask(null)}
+                onClick={() => openOrCloseEditor(null)}
                 className="dp-btn-ghost p-1"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 space-y-4 max-h-[72vh] overflow-y-auto text-[12.5px]">
+            <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-[12.5px]">
+              {modalError && (
+                <div
+                  className="rounded-[9px] px-3.5 py-2.5 text-[12px] border"
+                  style={{
+                    backgroundColor: "var(--dp-warn-tint)",
+                    borderColor: "var(--dp-warn-border)",
+                    color: "var(--dp-warn)",
+                  }}
+                >
+                  {modalError}
+                </div>
+              )}
+
               {!editingTask.builtin && !editingTask.id.startsWith("preset-") && (
                 <div className="space-y-3">
                   <div>
@@ -522,6 +852,398 @@ export const RemindersView: React.FC<Props> = ({
                       placeholder={t.reminders.notePlaceholder}
                       className="w-full px-3 py-2 dp-input text-[13px]"
                     />
+                  </div>
+
+                  {/* Custom Demo Media & Guided Timer Steps (Pro) */}
+                  <div className="pt-1 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[var(--dp-ink-secondary)] font-medium flex items-center gap-1.5">
+                        {t.reminders.mediaSectionTitle}
+                        <span className="dp-badge !text-[10px]">
+                          {!license.is_pro && (
+                            <Lock className="w-2.5 h-2.5" />
+                          )}
+                          {t.common.proBadge}
+                        </span>
+                      </span>
+                    </div>
+
+                    {!license.is_pro ? (
+                      <div className="dp-subtle p-3.5 flex items-center justify-between gap-3">
+                        <p className="text-[12px] text-[var(--dp-ink-secondary)] leading-relaxed">
+                          {t.reminders.mediaProHint}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            openOrCloseEditor(null);
+                            onGoUpgrade();
+                          }}
+                          className="dp-btn-primary shrink-0 px-3 py-1.5 text-[12px]"
+                        >
+                          {t.reminders.upgradeAction}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="dp-subtle p-3.5 space-y-3">
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          multiple
+                          accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,video/mp4,video/webm,video/quicktime,.png,.jpg,.jpeg,.webp,.gif,.svg,.apng,.mp4,.webm,.mov"
+                          onChange={(e) => {
+                            if (e.target.files) {
+                              handleImportFiles(e.target.files);
+                            }
+                          }}
+                          className="hidden"
+                        />
+
+                        {/* Upload / Dropzone */}
+                        <div
+                          onClick={() => {
+                            if (!uploadingMedia) {
+                              fileInputRef.current?.click();
+                            }
+                          }}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            setDragActive(true);
+                          }}
+                          onDragLeave={() => setDragActive(false)}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            setDragActive(false);
+                            if (
+                              !isTauriRuntime() &&
+                              e.dataTransfer?.files?.length
+                            ) {
+                              handleImportFiles(e.dataTransfer.files);
+                            }
+                          }}
+                          className="rounded-[9px] border border-dashed px-3 py-3 text-center transition cursor-pointer"
+                          style={{
+                            borderColor: dragActive
+                              ? "var(--dp-accent)"
+                              : "var(--dp-border-strong)",
+                            backgroundColor: dragActive
+                              ? "var(--dp-accent-tint)"
+                              : "var(--dp-surface)",
+                          }}
+                        >
+                          <div className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--dp-ink)]">
+                            <Upload className="w-3.5 h-3.5 text-[var(--dp-accent)]" />
+                            <span>
+                              {uploadingMedia
+                                ? t.reminders.mediaUploading
+                                : t.reminders.mediaUploadAction}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[var(--dp-ink-muted)] mt-0.5">
+                            {t.reminders.mediaFormatHint}
+                          </div>
+                        </div>
+
+                        {/* Uploaded Media Thumbnails */}
+                        {(editingTask.custom_training?.media_assets?.length ??
+                          0) > 0 && (
+                          <div className="grid grid-cols-3 gap-2">
+                            {editingTask.custom_training!.media_assets.map(
+                              (asset, idx) => {
+                                const src = resolveMediaUrl(
+                                  asset.local_rel_path
+                                );
+                                const total =
+                                  editingTask.custom_training!.media_assets
+                                    .length;
+                                return (
+                                  <div
+                                    key={asset.id}
+                                    className="relative rounded-[8px] border border-[var(--dp-border)] bg-[var(--dp-surface)] overflow-hidden group"
+                                  >
+                                    <div
+                                      className="h-[68px] w-full flex items-center justify-center overflow-hidden"
+                                      style={{
+                                        backgroundColor: "var(--dp-stage-bg)",
+                                      }}
+                                    >
+                                      {src ? (
+                                        asset.kind === "video" ? (
+                                          <video
+                                            src={src}
+                                            muted
+                                            loop
+                                            autoPlay
+                                            playsInline
+                                            className="w-full h-full object-contain"
+                                          />
+                                        ) : (
+                                          <img
+                                            src={src}
+                                            alt=""
+                                            className="w-full h-full object-contain"
+                                          />
+                                        )
+                                      ) : asset.kind === "video" ? (
+                                        <Film className="w-4 h-4 text-[var(--dp-ink-muted)]" />
+                                      ) : (
+                                        <ImageIcon className="w-4 h-4 text-[var(--dp-ink-muted)]" />
+                                      )}
+                                    </div>
+
+                                    <div className="px-2 py-1 flex items-center justify-between text-[10.5px] border-t border-[var(--dp-border)]">
+                                      <span className="font-medium text-[var(--dp-ink-secondary)] truncate">
+                                        {idx + 1}. {mediaKindLabel(asset)}
+                                      </span>
+                                      <div className="flex items-center gap-0.5">
+                                        {total > 1 && idx > 0 && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              moveMediaAsset(idx, -1)
+                                            }
+                                            className="p-0.5 text-[var(--dp-ink-muted)] hover:text-[var(--dp-ink)] cursor-pointer"
+                                          >
+                                            <ArrowLeft className="w-3 h-3" />
+                                          </button>
+                                        )}
+                                        {total > 1 && idx < total - 1 && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              moveMediaAsset(idx, 1)
+                                            }
+                                            className="p-0.5 text-[var(--dp-ink-muted)] hover:text-[var(--dp-ink)] cursor-pointer"
+                                          >
+                                            <ArrowRight className="w-3 h-3" />
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            removeMediaAsset(asset.id)
+                                          }
+                                          className="p-0.5 text-[var(--dp-ink-muted)] hover:text-[var(--dp-danger)] cursor-pointer"
+                                        >
+                                          <X className="w-3 h-3" />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+                              }
+                            )}
+                          </div>
+                        )}
+
+                        {/* Optional Guided Timer Steps Toggle */}
+                        <div className="pt-1 border-t border-[var(--dp-border)] space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[12px] font-medium text-[var(--dp-ink)]">
+                              {t.reminders.guidedToggleLabel}
+                            </span>
+                            <TactileSwitch
+                              checked={
+                                editingTask.custom_training?.mode === "guided"
+                              }
+                              onChange={toggleCustomGuidedMode}
+                              ariaLabel={t.reminders.guidedToggleLabel}
+                            />
+                          </div>
+
+                          {editingTask.custom_training?.mode === "guided" && (
+                            <div className="space-y-2.5 pt-1">
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-[11.5px] text-[var(--dp-ink-secondary)]">
+                                    {t.reminders.guidedCyclesLabel}
+                                  </span>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    max={30}
+                                    value={
+                                      editingTask.custom_training.cycles || 1
+                                    }
+                                    onChange={(e) => {
+                                      const ct =
+                                        ensureCustomTraining(editingTask);
+                                      setEditingTask({
+                                        ...editingTask,
+                                        custom_training: {
+                                          ...ct,
+                                          cycles: Math.max(
+                                            1,
+                                            Math.min(
+                                              30,
+                                              Number(e.target.value) || 1
+                                            )
+                                          ),
+                                        },
+                                      });
+                                    }}
+                                    className="w-16 px-2 py-1 dp-input !bg-[var(--dp-surface)] text-center font-mono tabular-nums text-[12px]"
+                                  />
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={addGuidedPhase}
+                                  className="dp-btn-secondary px-2.5 py-1 text-[11.5px]"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                  {t.reminders.guidedAddStep}
+                                </button>
+                              </div>
+
+                              <div className="space-y-2">
+                                {editingTask.custom_training.phases.map(
+                                  (phase, pIdx) => {
+                                    const assets =
+                                      editingTask.custom_training
+                                        ?.media_assets ?? [];
+                                    return (
+                                      <div
+                                        key={phase.id}
+                                        className="rounded-[8px] p-2.5 border border-[var(--dp-border)] bg-[var(--dp-surface)] space-y-2"
+                                      >
+                                        <div className="flex items-center gap-1.5">
+                                          <span
+                                            className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[10.5px] font-mono shrink-0"
+                                            style={{
+                                              backgroundColor:
+                                                "var(--dp-accent-tint)",
+                                              color: "var(--dp-accent)",
+                                            }}
+                                          >
+                                            {pIdx + 1}
+                                          </span>
+                                          <input
+                                            type="text"
+                                            value={phase.label}
+                                            onChange={(e) =>
+                                              updateGuidedPhase(phase.id, {
+                                                label: e.target.value,
+                                              })
+                                            }
+                                            placeholder={t.reminders.guidedStepLabelPlaceholder(
+                                              pIdx + 1
+                                            )}
+                                            className="flex-1 min-w-0 px-2 py-1 dp-input text-[12px]"
+                                          />
+                                          <div className="flex items-center gap-1 shrink-0">
+                                            <input
+                                              type="number"
+                                              min={1}
+                                              max={600}
+                                              value={phase.duration_secs}
+                                              onChange={(e) =>
+                                                updateGuidedPhase(phase.id, {
+                                                  duration_secs: Math.max(
+                                                    1,
+                                                    Math.min(
+                                                      600,
+                                                      Number(e.target.value) ||
+                                                        1
+                                                    )
+                                                  ),
+                                                })
+                                              }
+                                              className="w-14 px-1.5 py-1 dp-input text-center font-mono tabular-nums text-[12px]"
+                                            />
+                                            <span className="text-[11px] text-[var(--dp-ink-muted)]">
+                                              {t.common.secs}
+                                            </span>
+                                          </div>
+                                          <select
+                                            value={phase.cue}
+                                            onChange={(e) =>
+                                              updateGuidedPhase(phase.id, {
+                                                cue: e.target.value as PhaseCue,
+                                              })
+                                            }
+                                            className="px-2 py-1 dp-input text-[11.5px] shrink-0"
+                                          >
+                                            <option value="focus">
+                                              {t.reminders.cueFocus}
+                                            </option>
+                                            <option value="contract">
+                                              {t.reminders.cueContract}
+                                            </option>
+                                            <option value="hold">
+                                              {t.reminders.cueHold}
+                                            </option>
+                                            <option value="relax">
+                                              {t.reminders.cueRelax}
+                                            </option>
+                                          </select>
+                                          {editingTask.custom_training!.phases
+                                            .length > 1 && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                removeGuidedPhase(phase.id)
+                                              }
+                                              className="p-1 text-[var(--dp-ink-muted)] hover:text-[var(--dp-danger)] cursor-pointer"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          )}
+                                        </div>
+
+                                        <div className="flex items-center gap-2 pl-6">
+                                          <input
+                                            type="text"
+                                            value={phase.hint}
+                                            onChange={(e) =>
+                                              updateGuidedPhase(phase.id, {
+                                                hint: e.target.value,
+                                              })
+                                            }
+                                            placeholder={
+                                              t.reminders
+                                                .guidedStepHintPlaceholder
+                                            }
+                                            className="flex-1 min-w-0 px-2 py-1 dp-input text-[11.5px]"
+                                          />
+                                          {assets.length > 1 && (
+                                            <select
+                                              value={phase.media_id ?? ""}
+                                              onChange={(e) =>
+                                                updateGuidedPhase(phase.id, {
+                                                  media_id:
+                                                    e.target.value || null,
+                                                })
+                                              }
+                                              className="px-2 py-1 dp-input text-[11.5px] max-w-[140px]"
+                                            >
+                                              <option value="">
+                                                {
+                                                  t.reminders
+                                                    .guidedStepMediaPrimary
+                                                }
+                                              </option>
+                                              {assets.map((a, aIdx) => (
+                                                <option key={a.id} value={a.id}>
+                                                  {t.reminders.guidedStepMediaIndex(
+                                                    aIdx + 1,
+                                                    mediaKindLabel(a)
+                                                  )}
+                                                </option>
+                                              ))}
+                                            </select>
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  }
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -825,16 +1547,17 @@ export const RemindersView: React.FC<Props> = ({
             <div className="px-5 py-3 border-t border-[var(--dp-border)] flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setEditingTask(null)}
+                onClick={() => openOrCloseEditor(null)}
                 className="dp-btn-ghost px-3.5 py-1.5 text-[12.5px]"
               >
                 {t.common.cancel}
               </button>
               <button
                 type="submit"
-                className="dp-btn-primary px-4 py-1.5 text-[12.5px]"
+                disabled={uploadingMedia}
+                className="dp-btn-primary px-4 py-1.5 text-[12.5px] disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {t.common.save}
+                {uploadingMedia ? t.reminders.mediaUploading : t.common.save}
               </button>
             </div>
           </form>

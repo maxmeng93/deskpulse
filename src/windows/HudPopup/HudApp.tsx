@@ -14,21 +14,18 @@ import {
 import { ActivePopupPayload, AppLocale, WorkoutModeSpec } from "../../types";
 import { api } from "../../lib/ipc";
 import {
-  getExerciseGuides,
-  resolveWorkoutMode,
-} from "../../lib/builtinTemplates";
-import {
   getDict,
   normalizeLocale,
   resolveTaskCopy,
 } from "../../i18n";
+import { resolveTaskTraining } from "../../lib/trainingResolver";
 import { useResolvedTheme } from "../../lib/useTheme";
 import {
   playNotificationSound,
   playPhaseCue,
   SoundPreset,
 } from "../../lib/soundSynth";
-import { ExerciseVisual } from "../../components/animations/ExerciseAnimations";
+import { TrainingVisualStage } from "../../components/animations/TrainingVisualStage";
 import {
   BrandGlyph,
   ModuleIcon,
@@ -59,6 +56,14 @@ export const HudApp: React.FC = () => {
   const volumeRef = useRef(0.72);
   const submittedSessionRef = useRef<string | null>(null);
 
+  const clearHudSession = () => {
+    setIsPlaying(false);
+    setIsPaused(false);
+    setShowGuide(false);
+    setFinishedBanner(false);
+    setPayload(null);
+  };
+
   const submitPopupAction = (params: {
     action: "complete" | "snooze" | "skip";
     snoozeMinutes?: number;
@@ -70,9 +75,13 @@ export const HudApp: React.FC = () => {
     const sid = payload.session_id ?? `${payload.task.id}@${payload.triggered_at}`;
     if (submittedSessionRef.current === sid) return;
     submittedSessionRef.current = sid;
+    const sessionId = payload.session_id ?? null;
+    const taskId = payload.task.id;
+    // Immediately unmount stage media so unmuted <video> stops before the reusable HUD window hides
+    clearHudSession();
     api.completePopupAction({
-      sessionId: payload.session_id ?? null,
-      taskId: payload.task.id,
+      sessionId,
+      taskId,
       ...params,
     });
   };
@@ -81,7 +90,10 @@ export const HudApp: React.FC = () => {
 
   const loadCurrentPopup = async () => {
     const data = await api.getActivePopup();
-    if (!data) return;
+    if (!data) {
+      clearHudSession();
+      return;
+    }
     submittedSessionRef.current = null;
     setPayload(data);
     setLocalPrivacy(data.privacy_mode);
@@ -95,6 +107,20 @@ export const HudApp: React.FC = () => {
     setTotalTrainedSecs(0);
     setFinishedBanner(false);
     setTrialNotice(null);
+
+    const hasInlineCustomMedia =
+      !data.task.builtin &&
+      (data.task.custom_training?.media_assets?.length ?? 0) > 0;
+    const hasCustomGuided =
+      !data.task.builtin &&
+      data.task.custom_training?.mode === "guided" &&
+      (data.task.custom_training?.phases?.length ?? 0) > 0;
+    const initialHeight = hasInlineCustomMedia
+      ? hasCustomGuided
+        ? 472
+        : 444
+      : 276;
+    await api.setHudSize(392, initialHeight);
 
     try {
       const boot = await api.getBootstrapData();
@@ -116,27 +142,34 @@ export const HudApp: React.FC = () => {
 
   useEffect(() => {
     loadCurrentPopup();
-    const unlistenPromise = listen("hud-payload-updated", () => {
+    const unlistenHud = listen("hud-payload-updated", () => {
       loadCurrentPopup();
     });
+    const unlistenDismissed = listen("hud-dismissed", () => {
+      clearHudSession();
+    });
     return () => {
-      unlistenPromise.then((fn) => fn());
+      unlistenHud.then((fn) => fn());
+      unlistenDismissed.then((fn) => fn());
     };
   }, []);
 
   const locale: AppLocale = normalizeLocale(payload?.language);
   const t = getDict(locale);
-  const guides = getExerciseGuides(locale);
 
-  const guide = payload ? guides[payload.task.kind] : undefined;
-  const activeMode: WorkoutModeSpec | null = useMemo(() => {
-    if (!payload) return null;
-    return resolveWorkoutMode(
-      payload.task.kind,
-      modeId ?? payload.task.selected_mode_id,
-      payload.task.custom_workout,
-      locale
-    );
+  const { guide, activeMode, displayMedia }: {
+    guide: ReturnType<typeof resolveTaskTraining>["guide"];
+    activeMode: WorkoutModeSpec | null;
+    displayMedia: ReturnType<typeof resolveTaskTraining>["displayMedia"];
+  } = useMemo(() => {
+    if (!payload) {
+      return { guide: null, activeMode: null, displayMedia: [] };
+    }
+    return resolveTaskTraining({
+      task: payload.task,
+      modeOverride: modeId,
+      locale,
+    });
   }, [payload, modeId, locale]);
 
   useEffect(() => {
@@ -290,9 +323,15 @@ export const HudApp: React.FC = () => {
     if (!muted) playPhaseCue(firstCue, volumeRef.current);
   };
 
+  const handleOpenStudioFromHud = async () => {
+    const targetKind = task.kind;
+    clearHudSession();
+    await api.openDashboardFromHud(targetKind);
+  };
+
   const handleOpenGuide = async () => {
     if (!guide) {
-      await api.openDashboardFromHud(task.kind);
+      await handleOpenStudioFromHud();
       return;
     }
     setGuideDemoIdx(0);
@@ -301,9 +340,16 @@ export const HudApp: React.FC = () => {
     setShowGuide(true);
   };
 
+  const compactPromptHeight =
+    !task.builtin && displayMedia.length > 0
+      ? activeMode
+        ? 472
+        : 444
+      : 276;
+
   const handleCloseGuide = async () => {
     setShowGuide(false);
-    await api.setHudSize(392, 276);
+    await api.setHudSize(392, compactPromptHeight);
   };
 
   const handleTogglePrivacy = () => {
@@ -314,10 +360,12 @@ export const HudApp: React.FC = () => {
     setLocalPrivacy((v) => !v);
   };
 
-  const displayTitle =
-    localPrivacy && guide ? guide.privacyTitle : resolvedCopy.title;
-  const displaySubtitle =
-    localPrivacy && guide ? t.hud.privacyFallbackSub : resolvedCopy.subtitle;
+  const displayTitle = localPrivacy
+    ? guide?.privacyTitle ?? t.overlay.privacyTitle
+    : resolvedCopy.title;
+  const displaySubtitle = localPrivacy
+    ? t.hud.privacyFallbackSub
+    : resolvedCopy.subtitle;
 
   const currentPhase = activeMode?.phases[phaseIndex];
   const phaseProgress = currentPhase
@@ -359,7 +407,7 @@ export const HudApp: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-1">
-            {guide && (
+            {(guide || displayMedia.length > 0) && (
               <button
                 onClick={handleTogglePrivacy}
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] text-[11px] transition cursor-pointer"
@@ -423,14 +471,16 @@ export const HudApp: React.FC = () => {
                 <ArrowLeft className="w-3.5 h-3.5" />
                 {t.hud.back}
               </button>
-              <button
-                onClick={() => api.openDashboardFromHud(task.kind)}
-                className="inline-flex items-center gap-1 text-[11.5px] font-medium cursor-pointer hover:opacity-80"
-                style={{ color: "var(--dp-accent)" }}
-              >
-                {t.hud.openStudio}
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </button>
+              {task.kind !== "custom" && (
+                <button
+                  onClick={handleOpenStudioFromHud}
+                  className="inline-flex items-center gap-1 text-[11.5px] font-medium cursor-pointer hover:opacity-80"
+                  style={{ color: "var(--dp-accent)" }}
+                >
+                  {t.hud.openStudio}
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3">
@@ -438,7 +488,7 @@ export const HudApp: React.FC = () => {
                 className="flex items-center gap-3 rounded-[10px] p-2.5 border border-[var(--dp-border)] text-[var(--dp-ink)]"
                 style={{ backgroundColor: "var(--dp-stage-bg)" }}
               >
-                <ExerciseVisual
+                <TrainingVisualStage
                   kind={task.kind}
                   cue={
                     activeMode?.phases[guideDemoIdx]?.cue ??
@@ -450,6 +500,11 @@ export const HudApp: React.FC = () => {
                   modeId={activeMode?.id}
                   phaseIndex={guideDemoIdx}
                   locale={locale}
+                  media={
+                    activeMode?.phases[guideDemoIdx]?.visual ??
+                    activeMode?.coverVisual ??
+                    null
+                  }
                   compact
                 />
                 <div className="flex-1 min-w-0 space-y-0.5">
@@ -564,6 +619,23 @@ export const HudApp: React.FC = () => {
                 </p>
               </div>
             </div>
+
+            {!task.builtin && displayMedia.length > 0 && (
+              <div
+                className="rounded-[10px] p-2 border border-[var(--dp-border)]"
+                style={{ backgroundColor: "var(--dp-stage-bg)" }}
+              >
+                <TrainingVisualStage
+                  kind={task.kind}
+                  cue="focus"
+                  phaseProgress={0.5}
+                  privacyMode={localPrivacy}
+                  locale={locale}
+                  mediaGallery={displayMedia}
+                  maxHeightClass="h-[148px]"
+                />
+              </div>
+            )}
 
             {guide && !localPrivacy && guide.modes.length > 1 && (
               <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
@@ -810,7 +882,7 @@ export const HudApp: React.FC = () => {
                   className="w-full rounded-[12px] py-1 border border-[var(--dp-border)]"
                   style={{ backgroundColor: "var(--dp-stage-bg)" }}
                 >
-                  <ExerciseVisual
+                  <TrainingVisualStage
                     kind={task.kind}
                     cue={currentPhase?.cue ?? "focus"}
                     phaseProgress={phaseProgress}
@@ -818,6 +890,10 @@ export const HudApp: React.FC = () => {
                     modeId={activeMode?.id}
                     phaseIndex={phaseIndex}
                     locale={locale}
+                    media={
+                      currentPhase?.visual ?? activeMode?.coverVisual ?? null
+                    }
+                    paused={isPaused}
                   />
                 </div>
 

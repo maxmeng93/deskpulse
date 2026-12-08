@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskKind {
     Hydration,
@@ -45,6 +45,89 @@ pub struct CustomWorkoutParams {
     pub cycles: u32,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaKind {
+    VectorSvg,
+    Image,
+    AnimatedImage,
+    Video,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaSource {
+    BuiltinSvg,
+    BundledAsset,
+    UserUpload,
+}
+
+fn default_one() -> u32 {
+    1
+}
+
+fn default_focus_cue() -> String {
+    "focus".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MediaAsset {
+    pub id: String,
+    pub kind: MediaKind,
+    pub source: MediaSource,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_rel_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builtin_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poster_rel_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    #[serde(default = "default_true")]
+    pub loop_playback: bool,
+    #[serde(default = "default_true")]
+    pub muted: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CustomTrainingMode {
+    DisplayOnly,
+    Guided,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CustomTrainingPhase {
+    pub id: String,
+    pub label: String,
+    #[serde(default)]
+    pub hint: String,
+    pub duration_secs: u32,
+    #[serde(default = "default_focus_cue")]
+    pub cue: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CustomTrainingSpec {
+    pub mode: CustomTrainingMode,
+    #[serde(default)]
+    pub media_assets: Vec<MediaAsset>,
+    #[serde(default = "default_one")]
+    pub cycles: u32,
+    #[serde(default)]
+    pub phases: Vec<CustomTrainingPhase>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReminderTask {
     pub id: String,
@@ -60,6 +143,8 @@ pub struct ReminderTask {
     pub selected_mode_id: Option<String>,
     pub custom_workout: Option<CustomWorkoutParams>,
     pub water_ml_step: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_training: Option<CustomTrainingSpec>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -300,6 +385,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             selected_mode_id: Some("eye-standard".to_string()),
             custom_workout: None,
             water_ml_step: None,
+            custom_training: None,
         },
         ReminderTask {
             id: "builtin-hydration".to_string(),
@@ -318,6 +404,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             selected_mode_id: None,
             custom_workout: None,
             water_ml_step: Some(200),
+            custom_training: None,
         },
         ReminderTask {
             id: "builtin-cervical".to_string(),
@@ -336,6 +423,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             selected_mode_id: Some("cervical-chintuck".to_string()),
             custom_workout: None,
             water_ml_step: None,
+            custom_training: None,
         },
         ReminderTask {
             id: "builtin-kegel".to_string(),
@@ -359,6 +447,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
                 cycles: 10,
             }),
             water_ml_step: None,
+            custom_training: None,
         },
         ReminderTask {
             id: "builtin-calf-raise".to_string(),
@@ -377,6 +466,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             selected_mode_id: Some("calf-seated".to_string()),
             custom_workout: None,
             water_ml_step: None,
+            custom_training: None,
         },
         ReminderTask {
             id: "builtin-standing".to_string(),
@@ -395,6 +485,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             selected_mode_id: Some("lumbar-standing".to_string()),
             custom_workout: None,
             water_ml_step: None,
+            custom_training: None,
         },
         ReminderTask {
             id: "builtin-wrist".to_string(),
@@ -413,6 +504,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             selected_mode_id: Some("wrist-carpal".to_string()),
             custom_workout: None,
             water_ml_step: None,
+            custom_training: None,
         },
         ReminderTask {
             id: "builtin-upper-back".to_string(),
@@ -431,6 +523,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             selected_mode_id: Some("upper-w-squeeze".to_string()),
             custom_workout: None,
             water_ml_step: None,
+            custom_training: None,
         },
         ReminderTask {
             id: "builtin-breathing".to_string(),
@@ -449,6 +542,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             selected_mode_id: Some("breath-sigh".to_string()),
             custom_workout: None,
             water_ml_step: None,
+            custom_training: None,
         },
         ReminderTask {
             id: "builtin-micro-check".to_string(),
@@ -467,6 +561,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             selected_mode_id: Some("micro-blink-jaw".to_string()),
             custom_workout: None,
             water_ml_step: None,
+            custom_training: None,
         },
         ReminderTask {
             id: "builtin-chair-squat".to_string(),
@@ -485,6 +580,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             selected_mode_id: Some("squat-chair".to_string()),
             custom_workout: None,
             water_ml_step: None,
+            custom_training: None,
         },
         ReminderTask {
             id: "builtin-hip-flexor".to_string(),
@@ -503,6 +599,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             selected_mode_id: Some("hip-lunge".to_string()),
             custom_workout: None,
             water_ml_step: None,
+            custom_training: None,
         },
         ReminderTask {
             id: "builtin-thoracic-rotation".to_string(),
@@ -521,6 +618,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             selected_mode_id: Some("thoracic-seated-twist".to_string()),
             custom_workout: None,
             water_ml_step: None,
+            custom_training: None,
         },
         ReminderTask {
             id: "builtin-ankle-pump".to_string(),
@@ -539,6 +637,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             selected_mode_id: Some("ankle-dvt-pump".to_string()),
             custom_workout: None,
             water_ml_step: None,
+            custom_training: None,
         },
     ]
 }

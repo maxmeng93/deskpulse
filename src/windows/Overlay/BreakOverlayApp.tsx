@@ -1,67 +1,243 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { Check } from "lucide-react";
-import { ActivePopupPayload, AppLocale } from "../../types";
+import { ActivePopupPayload, AppLocale, GuidedPhaseSpec } from "../../types";
 import { api } from "../../lib/ipc";
 import {
   getDict,
   normalizeLocale,
   resolveTaskCopy,
 } from "../../i18n";
-import { ExerciseVisual } from "../../components/animations/ExerciseAnimations";
-import { playNotificationSound, playPhaseCue } from "../../lib/soundSynth";
+import { resolveTaskTraining } from "../../lib/trainingResolver";
+import { TrainingVisualStage } from "../../components/animations/TrainingVisualStage";
+import { playNotificationSound, playPhaseCue, SoundPreset } from "../../lib/soundSynth";
 import { BrandGlyph } from "../../components/icons/DeskPulseIcons";
+
+const DEFAULT_OVERLAY_BREAK_MS = 20_000;
+
+interface DerivedTimingState {
+  cycleIndex: number;
+  totalCycles: number;
+  phaseIndex: number;
+  currentPhase: GuidedPhaseSpec | null;
+  phaseProgress: number;
+  phaseSecsLeft: number;
+  totalSecsLeft: number;
+  overallProgress: number;
+}
 
 export const BreakOverlayApp: React.FC = () => {
   const [payload, setPayload] = useState<ActivePopupPayload | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState(20);
+  const [elapsedMs, setElapsedMs] = useState(0);
   const [holdProgress, setHoldProgress] = useState(0);
   const holdTimer = useRef<number | null>(null);
   const submittedSessionRef = useRef<string | null>(null);
+  const lastCueKeyRef = useRef<string>("0:0");
 
-  const submitOverlayAction = (params: {
-    action: "complete" | "snooze" | "skip";
-    snoozeMinutes?: number;
-    trainedSeconds?: number;
-  }) => {
-    if (!payload) return;
-    const sid = payload.session_id ?? `${payload.task.id}@${payload.triggered_at}`;
-    if (submittedSessionRef.current === sid) return;
-    submittedSessionRef.current = sid;
-    api.completePopupAction({
-      sessionId: payload.session_id ?? null,
-      taskId: payload.task.id,
-      ...params,
-    });
-  };
+  const locale: AppLocale = normalizeLocale(payload?.language);
 
-  useEffect(() => {
-    api.getActivePopup().then((p) => {
-      if (p) {
-        submittedSessionRef.current = null;
-        setPayload(p);
-        playNotificationSound("bowl", 0.65);
-      }
+  const { activeMode, displayMedia } = useMemo(() => {
+    if (!payload) {
+      return { activeMode: null, displayMedia: [] };
+    }
+    const resolved = resolveTaskTraining({
+      task: payload.task,
+      locale,
     });
+    return {
+      activeMode: resolved.activeMode,
+      displayMedia: resolved.displayMedia,
+    };
+  }, [payload, locale]);
+
+  const { totalDurationMs, cycleDurationMs, totalCycles } = useMemo(() => {
+    if (activeMode && activeMode.phases.length > 0) {
+      const cycles = Math.max(1, activeMode.cycles || 1);
+      const oneCycleMs = activeMode.phases.reduce(
+        (acc, p) => acc + Math.max(1, p.durationSecs) * 1000,
+        0
+      );
+      return {
+        totalCycles: cycles,
+        cycleDurationMs: oneCycleMs,
+        totalDurationMs: cycles * oneCycleMs,
+      };
+    }
+    return {
+      totalCycles: 1,
+      cycleDurationMs: DEFAULT_OVERLAY_BREAK_MS,
+      totalDurationMs: DEFAULT_OVERLAY_BREAK_MS,
+    };
+  }, [activeMode]);
+
+  const latestRef = useRef({ payload, activeMode });
+  latestRef.current = { payload, activeMode };
+
+  const submitOverlayAction = useCallback(
+    (params: {
+      action: "complete" | "snooze" | "skip";
+      snoozeMinutes?: number;
+      trainedSeconds?: number;
+      modeName?: string | null;
+    }) => {
+      const curPayload = latestRef.current.payload;
+      if (!curPayload) return;
+      const sid =
+        curPayload.session_id ??
+        `${curPayload.task.id}@${curPayload.triggered_at}`;
+      if (submittedSessionRef.current === sid) return;
+      submittedSessionRef.current = sid;
+      api.completePopupAction({
+        sessionId: curPayload.session_id ?? null,
+        taskId: curPayload.task.id,
+        ...params,
+      });
+    },
+    []
+  );
+
+  const loadOverlayPopup = useCallback(async () => {
+    const p = await api.getActivePopup();
+    if (!p) {
+      setPayload(null);
+      return;
+    }
+    submittedSessionRef.current = null;
+    lastCueKeyRef.current = "0:0";
+    setElapsedMs(0);
+    setHoldProgress(0);
+    setPayload(p);
+    if (p.task.sound !== "mute") {
+      playNotificationSound((p.task.sound as SoundPreset) || "bowl", 0.65);
+    }
   }, []);
 
   useEffect(() => {
+    loadOverlayPopup();
+    const unlisten = listen("hud-payload-updated", () => {
+      loadOverlayPopup();
+    });
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, [loadOverlayPopup]);
+
+  useEffect(() => {
     if (!payload) return;
-    const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(timer);
-          playPhaseCue("complete", 0.7);
-          submitOverlayAction({
-            action: "complete",
-            trainedSeconds: 20,
-          });
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [payload]);
+    setElapsedMs(0);
+    lastCueKeyRef.current = "0:0";
+
+    let rafId = 0;
+    let lastTs = performance.now();
+    let accMs = 0;
+
+    const tick = (now: number) => {
+      const dt = Math.min(250, Math.max(0, now - lastTs));
+      lastTs = now;
+      accMs += dt;
+      if (accMs >= totalDurationMs) {
+        setElapsedMs(totalDurationMs);
+        playPhaseCue("complete", 0.7);
+        submitOverlayAction({
+          action: "complete",
+          trainedSeconds: Math.max(1, Math.round(totalDurationMs / 1000)),
+          modeName: latestRef.current.activeMode?.name ?? null,
+        });
+        return;
+      }
+      setElapsedMs(accMs);
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [payload?.session_id, payload?.task.id, totalDurationMs, submitOverlayAction]);
+
+  const timing: DerivedTimingState = useMemo(() => {
+    const clampedElapsed = Math.max(0, Math.min(totalDurationMs, elapsedMs));
+    const totalSecsLeft = Math.max(
+      0,
+      Math.ceil((totalDurationMs - clampedElapsed) / 1000)
+    );
+    const overallProgress =
+      totalDurationMs > 0 ? clampedElapsed / totalDurationMs : 0;
+
+    if (!activeMode || activeMode.phases.length === 0) {
+      return {
+        cycleIndex: 0,
+        totalCycles: 1,
+        phaseIndex: 0,
+        currentPhase: null,
+        phaseProgress: overallProgress,
+        phaseSecsLeft: totalSecsLeft,
+        totalSecsLeft,
+        overallProgress,
+      };
+    }
+
+    const rawCycleIdx =
+      cycleDurationMs > 0 ? Math.floor(clampedElapsed / cycleDurationMs) : 0;
+    const cycleIndex = Math.min(totalCycles - 1, rawCycleIdx);
+    const withinCycleMs =
+      clampedElapsed >= totalDurationMs
+        ? cycleDurationMs
+        : clampedElapsed - cycleIndex * cycleDurationMs;
+
+    let cursorMs = 0;
+    let resolvedIdx = activeMode.phases.length - 1;
+    let phaseElapsed = 0;
+    let resolvedPhase = activeMode.phases[resolvedIdx];
+
+    for (let i = 0; i < activeMode.phases.length; i += 1) {
+      const p = activeMode.phases[i];
+      const durMs = Math.max(1, p.durationSecs) * 1000;
+      if (withinCycleMs < cursorMs + durMs || i === activeMode.phases.length - 1) {
+        resolvedIdx = i;
+        resolvedPhase = p;
+        phaseElapsed = Math.min(durMs, Math.max(0, withinCycleMs - cursorMs));
+        break;
+      }
+      cursorMs += durMs;
+    }
+
+    const phaseDurMs = Math.max(1, resolvedPhase.durationSecs) * 1000;
+    const phaseProgress = Math.min(1, phaseElapsed / phaseDurMs);
+    const phaseSecsLeft =
+      clampedElapsed >= totalDurationMs
+        ? 0
+        : Math.max(1, Math.ceil((phaseDurMs - phaseElapsed) / 1000));
+
+    return {
+      cycleIndex,
+      totalCycles,
+      phaseIndex: resolvedIdx,
+      currentPhase: resolvedPhase,
+      phaseProgress,
+      phaseSecsLeft,
+      totalSecsLeft,
+      overallProgress,
+    };
+  }, [activeMode, cycleDurationMs, elapsedMs, totalCycles, totalDurationMs]);
+
+  useEffect(() => {
+    if (!payload || !activeMode || elapsedMs >= totalDurationMs) return;
+    const key = `${timing.cycleIndex}:${timing.phaseIndex}`;
+    if (lastCueKeyRef.current !== key) {
+      lastCueKeyRef.current = key;
+      const cue = timing.currentPhase?.cue ?? "focus";
+      if (payload.task.sound !== "mute") {
+        playPhaseCue(cue, 0.7);
+      }
+    }
+  }, [
+    payload,
+    activeMode,
+    elapsedMs,
+    totalDurationMs,
+    timing.cycleIndex,
+    timing.phaseIndex,
+    timing.currentPhase,
+  ]);
 
   const startEmergencyHold = () => {
     if (!payload) return;
@@ -83,11 +259,34 @@ export const BreakOverlayApp: React.FC = () => {
     setHoldProgress(0);
   };
 
+  useEffect(() => {
+    return () => {
+      if (holdTimer.current) window.clearInterval(holdTimer.current);
+    };
+  }, []);
+
   if (!payload) return null;
 
-  const locale: AppLocale = normalizeLocale(payload.language);
   const t = getDict(locale);
   const copy = resolveTaskCopy(payload.task, locale);
+  const hasMultiStepOrCycle =
+    Boolean(activeMode) &&
+    ((activeMode?.phases.length ?? 0) > 1 || timing.totalCycles > 1);
+  const phaseVisual =
+    timing.currentPhase?.visual ?? activeMode?.coverVisual ?? null;
+
+  const activeStepTitle = timing.currentPhase
+    ? payload.privacy_mode
+      ? timing.currentPhase.privacyLabel
+      : timing.currentPhase.label
+    : null;
+  const activeStepHint = timing.currentPhase
+    ? payload.privacy_mode
+      ? timing.currentPhase.privacyHint
+      : timing.currentPhase.hint
+    : payload.privacy_mode
+      ? t.hud.privacyFallbackSub
+      : copy.subtitle;
 
   return (
     <div
@@ -95,47 +294,86 @@ export const BreakOverlayApp: React.FC = () => {
       data-theme="light"
       lang={locale}
     >
-      <div className="max-w-md w-full text-center space-y-6">
-        <span className="dp-badge dp-badge-accent px-3 py-1 text-[12px]">
-          <BrandGlyph size={14} />
-          <span>{t.overlay.badge}</span>
-        </span>
+      <div className="max-w-md w-full text-center space-y-5">
+        <div className="inline-flex items-center gap-2">
+          <span className="dp-badge dp-badge-accent px-3 py-1 text-[12px]">
+            <BrandGlyph size={14} />
+            <span>{t.overlay.badge}</span>
+          </span>
+          {hasMultiStepOrCycle && (
+            <span className="dp-badge px-2.5 py-1 text-[11.5px] font-mono tabular-nums">
+              {t.hud.cycleProgress(timing.cycleIndex + 1, timing.totalCycles)}
+            </span>
+          )}
+        </div>
 
         <div
-          className="rounded-[14px] p-4 border border-[var(--dp-border)] mx-auto max-w-[340px]"
+          className="rounded-[14px] p-4 border border-[var(--dp-border)] mx-auto max-w-[360px]"
           style={{ backgroundColor: "var(--dp-stage-bg)" }}
         >
-          <ExerciseVisual
+          <TrainingVisualStage
             kind={payload.task.kind}
-            cue="focus"
-            phaseProgress={(20 - secondsLeft) / 20}
+            cue={timing.currentPhase?.cue ?? "focus"}
+            phaseProgress={timing.phaseProgress}
             privacyMode={payload.privacy_mode}
+            modeId={activeMode?.id}
+            phaseIndex={timing.phaseIndex}
             locale={locale}
+            media={phaseVisual}
+            mediaGallery={displayMedia}
+            maxHeightClass="h-[220px]"
           />
         </div>
 
         <div className="space-y-1.5">
-          <h1 className="text-[28px] font-semibold tracking-[-0.02em]">
+          <h1 className="text-[26px] font-semibold tracking-[-0.02em]">
             {payload.privacy_mode ? t.overlay.privacyTitle : copy.title}
           </h1>
+          {activeStepTitle && activeStepTitle !== copy.title && (
+            <div
+              className="text-[14px] font-semibold"
+              style={{ color: "var(--dp-accent)" }}
+            >
+              {activeStepTitle}
+            </div>
+          )}
           <p className="text-[13.5px] text-[var(--dp-ink-secondary)] leading-relaxed">
-            {payload.privacy_mode ? t.hud.privacyFallbackSub : copy.subtitle}
+            {activeStepHint}
           </p>
         </div>
 
-        <div
-          className="text-[52px] font-normal tracking-[-0.03em] tabular-nums"
-          style={{ color: "var(--dp-accent)" }}
-        >
-          {secondsLeft}s
+        <div className="space-y-2">
+          <div
+            className="text-[50px] leading-none font-normal tracking-[-0.03em] tabular-nums"
+            style={{ color: "var(--dp-accent)" }}
+          >
+            {timing.phaseSecsLeft}s
+          </div>
+          {hasMultiStepOrCycle && (
+            <div className="max-w-[240px] mx-auto space-y-1.5">
+              <div className="h-[4px] rounded-full bg-[var(--dp-border)] overflow-hidden">
+                <div
+                  className="h-full transition-none"
+                  style={{
+                    width: `${Math.min(100, timing.overallProgress * 100)}%`,
+                    backgroundColor: "var(--dp-accent)",
+                  }}
+                />
+              </div>
+              <div className="text-[11.5px] font-mono tabular-nums text-[var(--dp-ink-muted)]">
+                {timing.totalSecsLeft}s
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="flex items-center justify-center gap-2.5 pt-2">
+        <div className="flex items-center justify-center gap-2.5 pt-1">
           <button
             onClick={() =>
               submitOverlayAction({
                 action: "complete",
-                trainedSeconds: 20 - secondsLeft,
+                trainedSeconds: Math.max(1, Math.round(elapsedMs / 1000)),
+                modeName: activeMode?.name ?? null,
               })
             }
             className="dp-btn-primary px-5 py-2.5 text-[13px]"

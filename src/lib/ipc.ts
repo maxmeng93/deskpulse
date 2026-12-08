@@ -1,10 +1,11 @@
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import {
   ActivePopupPayload,
   AppSettings,
   BootstrapData,
   DailyStats,
   LicenseView,
+  MediaAsset,
   ReminderTask,
   SchedulerSnapshot,
   TaskKind,
@@ -13,6 +14,26 @@ import {
 
 export const isTauriRuntime = (): boolean =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+export function resolveMediaUrl(localRelPath?: string | null): string | null {
+  if (!localRelPath) return null;
+  const trimmed = localRelPath.trim();
+  if (!trimmed) return null;
+  if (
+    trimmed.startsWith("blob:") ||
+    trimmed.startsWith("data:") ||
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("dpmedia://")
+  ) {
+    return trimmed;
+  }
+  const cleanRel = trimmed.replace(/^\/+/, "");
+  if (isTauriRuntime()) {
+    return convertFileSrc(cleanRel, "dpmedia");
+  }
+  return `/${cleanRel}`;
+}
 
 export const api = {
   getBootstrapData: () => invoke<BootstrapData>("get_bootstrap_data"),
@@ -72,6 +93,18 @@ export const api = {
       modeName: params.modeName ?? null,
       durationSecs: params.durationSecs,
     }),
+
+  importUserMediaPath: (sourcePath: string) =>
+    invoke<MediaAsset>("import_user_media_path", { sourcePath }),
+
+  importUserMediaFile: async (file: File): Promise<MediaAsset> => {
+    const buf = await file.arrayBuffer();
+    return invoke<MediaAsset>("import_user_media_raw", buf, {
+      headers: {
+        "x-file-name": encodeURIComponent(file.name || "upload"),
+      },
+    });
+  },
 
   setHudSize: (width: number, height: number) =>
     invoke<void>("set_hud_size", { width, height }),

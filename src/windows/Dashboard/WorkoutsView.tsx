@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Check, Lock, Play } from "lucide-react";
 import {
   AppLocale,
@@ -9,9 +9,9 @@ import {
   ReminderTask,
   TaskKind,
 } from "../../types";
-import { getExerciseGuides } from "../../lib/builtinTemplates";
+import { resolveBuiltinExerciseGuide } from "../../lib/trainingResolver";
 import { getDict, getModuleShortName } from "../../i18n";
-import { ExerciseVisual } from "../../components/animations/ExerciseAnimations";
+import { TrainingVisualStage } from "../../components/animations/TrainingVisualStage";
 import { ModuleIcon, NavIcon } from "../../components/icons/DeskPulseIcons";
 import { api } from "../../lib/ipc";
 
@@ -53,10 +53,11 @@ export const WorkoutsView: React.FC<Props> = ({
   onGoUpgrade,
 }) => {
   const t = getDict(locale);
-  const guides = getExerciseGuides(locale);
 
   const [selectedKind, setSelectedKind] = useState<TaskKind>(
-    focusKind && guides[focusKind] ? focusKind : "cervical"
+    focusKind && STUDIO_MODULES.some((m) => m.kind === focusKind)
+      ? focusKind
+      : "cervical"
   );
   const [previewPrivacy, setPreviewPrivacy] = useState(false);
   const [previewModeOverride, setPreviewModeOverride] = useState<string | null>(
@@ -65,7 +66,10 @@ export const WorkoutsView: React.FC<Props> = ({
   const [demoPhaseIdx, setDemoPhaseIdx] = useState(0);
   const [demoProgress, setDemoProgress] = useState(0);
 
-  const guide = guides[selectedKind];
+  const guide = useMemo(
+    () => resolveBuiltinExerciseGuide(selectedKind, locale),
+    [selectedKind, locale]
+  );
   const tabMeta =
     STUDIO_MODULES.find((x) => x.kind === selectedKind) ?? STUDIO_MODULES[0];
   const boundTask = tasks.find((x) => x.id === tabMeta.taskId);
@@ -76,7 +80,7 @@ export const WorkoutsView: React.FC<Props> = ({
     ) ?? guide?.modes[0];
 
   useEffect(() => {
-    if (focusKind && guides[focusKind]) {
+    if (focusKind && STUDIO_MODULES.some((m) => m.kind === focusKind)) {
       setSelectedKind(focusKind);
     }
   }, [focusKind, focusSeq]);
@@ -187,7 +191,9 @@ export const WorkoutsView: React.FC<Props> = ({
         <div className="lg:col-span-2 dp-card p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12px] font-medium text-[var(--dp-ink-secondary)]">
-              {t.workouts.vectorSvg}
+              {currentDemoPhase?.visual || activePreviewMode?.coverVisual
+                ? t.workouts.richMedia
+                : t.workouts.vectorSvg}
             </span>
 
             <button
@@ -211,7 +217,7 @@ export const WorkoutsView: React.FC<Props> = ({
             className="my-4 rounded-[10px] p-3 border border-[var(--dp-border)]"
             style={{ backgroundColor: "var(--dp-stage-bg)" }}
           >
-            <ExerciseVisual
+            <TrainingVisualStage
               kind={selectedKind}
               cue={demoCue}
               phaseProgress={demoProgress}
@@ -219,6 +225,12 @@ export const WorkoutsView: React.FC<Props> = ({
               modeId={activePreviewMode?.id}
               phaseIndex={demoPhaseIdx}
               locale={locale}
+              media={
+                currentDemoPhase?.visual ??
+                activePreviewMode?.coverVisual ??
+                null
+              }
+              maxHeightClass="h-[208px]"
             />
           </div>
 

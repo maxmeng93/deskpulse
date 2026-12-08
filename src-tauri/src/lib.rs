@@ -1,5 +1,6 @@
 pub mod idle_and_dnd;
 pub mod license;
+pub mod media_store;
 pub mod models;
 pub mod platform_window;
 pub mod scheduler;
@@ -13,13 +14,18 @@ use license::{
     activate_license_remote, deactivate_license_remote, get_device_name, get_hardware_fingerprint,
     silent_validate_if_due, to_license_view, verify_persisted_license, FREE_PRO_TRIAL_LIMIT,
 };
+use media_store::{
+    gc_orphan_user_media, import_user_media_from_bytes, import_user_media_from_path,
+    resolve_safe_media_path, serve_dpmedia_http_request,
+};
 use models::{
-    ActivePopupPayload, AppSettings, DailyStats, LicenseView, PersistedLicense, ReminderTask,
-    SchedulerSnapshot, StatsHistory, TaskKind, TriggerConfig, WorkoutLogItem,
+    ActivePopupPayload, AppSettings, CustomTrainingMode, DailyStats, LicenseView, MediaAsset,
+    PersistedLicense, ReminderTask, SchedulerSnapshot, StatsHistory, TaskKind, TriggerConfig,
+    WorkoutLogItem,
 };
 use platform_window::{
     attach_main_close_destroy_hook, hide_hud_popup, open_or_focus_dashboard, resize_hud_popup,
-    show_break_overlay, show_hud_popup, MAIN_WINDOW_LABEL,
+    show_break_overlay, show_hud_popup_with_height, MAIN_WINDOW_LABEL,
 };
 use scheduler::{format_menubar_short, format_remaining_localized, SchedulerEngine};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -141,8 +147,34 @@ fn save_task(
         task.popup_intensity = "hud".to_string();
     }
 
+    // User-uploaded media and custom guided training are restricted to non-builtin custom reminders
+    if task.builtin {
+        task.custom_training = None;
+    } else if let Some(ref ct) = task.custom_training {
+        let is_effectively_empty =
+            ct.mode == CustomTrainingMode::DisplayOnly && ct.media_assets.is_empty();
+        if is_effectively_empty {
+            task.custom_training = None;
+        }
+    }
+
     let now_ts = Local::now().timestamp();
     let existing_idx = guard.tasks.iter().position(|t| t.id == task.id);
+
+    if !pro && task.custom_training.is_some() {
+        let unchanged_existing = existing_idx
+            .and_then(|idx| guard.tasks.get(idx))
+            .map(|prev| prev.custom_training == task.custom_training)
+            .unwrap_or(false);
+        if !unchanged_existing {
+            let msg = if guard.settings.language == "en" {
+                "PRO_CUSTOM_MEDIA:Custom training media and guided steps require DeskPulse Pro."
+            } else {
+                "PRO_CUSTOM_MEDIA:自定义示例媒体与分段计时跟练为 Pro 专属权益，升级后即可解锁。"
+            };
+            return Err(msg.to_string());
+        }
+    }
 
     if !task.builtin && task.enabled && !pro {
         let enabled_custom_count = guard
@@ -171,6 +203,7 @@ fn save_task(
 
     let tasks_clone = guard.tasks.clone();
     guard.storage.save_tasks(&tasks_clone)?;
+    gc_orphan_user_media(&guard.storage, &tasks_clone, 1800);
     guard.scheduler.reschedule_task(now_ts, &task);
     let _ = guard
         .storage
@@ -193,10 +226,40 @@ fn delete_task(
             "内置模块不可删除。".to_string()
         });
     }
+    let removed_task = guard.tasks.iter().find(|t| t.id == task_id).cloned();
     guard.tasks.retain(|t| t.id != task_id);
     let now_ts = Local::now().timestamp();
     let tasks_clone = guard.tasks.clone();
     guard.storage.save_tasks(&tasks_clone)?;
+
+    // Immediately clean up user-uploaded media files that belonged exclusively to the deleted task
+    if let Some(deleted) = removed_task {
+        if let Some(ct) = deleted.custom_training {
+            let media_root = guard.storage.media_dir();
+            for asset in ct.media_assets {
+                if let Some(rel) = asset.local_rel_path {
+                    let still_used = tasks_clone.iter().any(|t| {
+                        t.custom_training
+                            .as_ref()
+                            .map(|other_ct| {
+                                other_ct
+                                    .media_assets
+                                    .iter()
+                                    .any(|a| a.local_rel_path.as_deref() == Some(rel.as_str()))
+                            })
+                            .unwrap_or(false)
+                    });
+                    if !still_used {
+                        if let Some(safe_path) = resolve_safe_media_path(&media_root, &rel) {
+                            let _ = std::fs::remove_file(safe_path);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    gc_orphan_user_media(&guard.storage, &tasks_clone, 1800);
+
     guard.scheduler.sync_tasks(now_ts, &tasks_clone);
     let _ = guard
         .storage
@@ -228,6 +291,20 @@ fn set_dnd_minutes(
 
 fn new_popup_session_id() -> String {
     uuid::Uuid::new_v4().to_string()
+}
+
+fn initial_hud_height_for_task(task: &ReminderTask) -> f64 {
+    if !task.builtin {
+        if let Some(ref ct) = task.custom_training {
+            if !ct.media_assets.is_empty() {
+                if ct.mode == CustomTrainingMode::Guided && !ct.phases.is_empty() {
+                    return 472.0;
+                }
+                return 444.0;
+            }
+        }
+    }
+    276.0
 }
 
 /// When an unacknowledged scheduled popup (`preview_only == false`) is preempted by a manual
@@ -317,7 +394,7 @@ fn trigger_task_now(
     if payload.is_pro && payload.task.popup_intensity == "overlay" {
         show_break_overlay(&app);
     } else {
-        show_hud_popup(&app, false);
+        show_hud_popup_with_height(&app, initial_hud_height_for_task(&payload.task));
     }
     let _ = app.emit("state-changed", ());
     Ok(())
@@ -610,6 +687,78 @@ fn log_manual_workout(
 }
 
 #[tauri::command]
+fn import_user_media_path(
+    state: State<'_, SharedState>,
+    source_path: String,
+) -> Result<MediaAsset, String> {
+    let (base_dir, lang) = {
+        let guard = state.lock().map_err(|e| e.to_string())?;
+        if !is_pro_unlocked(&guard.license) {
+            return Err(if guard.settings.language == "en" {
+                "PRO_CUSTOM_MEDIA:Custom training media requires DeskPulse Pro.".to_string()
+            } else {
+                "PRO_CUSTOM_MEDIA:上传自定义示例媒体为 Pro 专属权益。".to_string()
+            });
+        }
+        (guard.storage.base_dir.clone(), guard.settings.language.clone())
+    };
+    let storage = StoragePaths::new(base_dir);
+    import_user_media_from_path(&storage, std::path::Path::new(&source_path), &lang)
+}
+
+#[tauri::command]
+fn import_user_media_raw(
+    state: State<'_, SharedState>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<MediaAsset, String> {
+    let (base_dir, lang) = {
+        let guard = state.lock().map_err(|e| e.to_string())?;
+        if !is_pro_unlocked(&guard.license) {
+            return Err(if guard.settings.language == "en" {
+                "PRO_CUSTOM_MEDIA:Custom training media requires DeskPulse Pro.".to_string()
+            } else {
+                "PRO_CUSTOM_MEDIA:上传自定义示例媒体为 Pro 专属权益。".to_string()
+            });
+        }
+        (guard.storage.base_dir.clone(), guard.settings.language.clone())
+    };
+
+    let filename_hint = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| {
+            url::form_urlencoded::parse(format!("f={s}").as_bytes())
+                .next()
+                .map(|(_, val)| val.into_owned())
+                .unwrap_or_else(|| s.to_string())
+        });
+
+    let storage = StoragePaths::new(base_dir);
+    match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => {
+            import_user_media_from_bytes(&storage, bytes, filename_hint.as_deref(), &lang)
+        }
+        tauri::ipc::InvokeBody::Json(val) => {
+            if let Some(arr) = val.get("bytes").and_then(|b| b.as_array()) {
+                let mut raw = Vec::with_capacity(arr.len());
+                for item in arr {
+                    let b = item.as_u64().unwrap_or(0) as u8;
+                    raw.push(b);
+                }
+                import_user_media_from_bytes(&storage, &raw, filename_hint.as_deref(), &lang)
+            } else {
+                Err(if lang == "en" {
+                    "Invalid binary upload payload.".to_string()
+                } else {
+                    "无效的媒体上传数据。".to_string()
+                })
+            }
+        }
+    }
+}
+
+#[tauri::command]
 fn set_hud_size(app: AppHandle, width: f64, height: f64) {
     resize_hud_popup(&app, width, height);
 }
@@ -841,6 +990,7 @@ pub fn persist_scheduler_on_exit(app: &AppHandle) {
 pub fn trigger_instant_workout_from_tray(app: &AppHandle, task_id: &str) {
     if let Some(state) = app.try_state::<SharedState>() {
         let mut show_ov = false;
+        let mut hud_height = 276.0;
         let mut found = false;
         if let Ok(mut guard) = state.lock() {
             if let Some(task) = guard.tasks.iter().find(|t| t.id == task_id).cloned() {
@@ -853,6 +1003,7 @@ pub fn trigger_instant_workout_from_tray(app: &AppHandle, task_id: &str) {
                 let trials_rem =
                     FREE_PRO_TRIAL_LIMIT.saturating_sub(guard.license.free_pro_trials_used);
                 show_ov = pro && task.popup_intensity == "overlay";
+                hud_height = initial_hud_height_for_task(&task);
                 guard.active_popup = Some(ActivePopupPayload {
                     session_id: new_popup_session_id(),
                     language: guard.settings.language.clone(),
@@ -873,7 +1024,7 @@ pub fn trigger_instant_workout_from_tray(app: &AppHandle, task_id: &str) {
             if show_ov {
                 show_break_overlay(app);
             } else {
-                show_hud_popup(app, false);
+                show_hud_popup_with_height(app, hud_height);
             }
         }
     }
@@ -1095,11 +1246,11 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                 hide_hud_popup(&app);
             }
 
-            if let Some((_, use_overlay)) = fired_payload {
+            if let Some((ref payload, use_overlay)) = fired_payload {
                 if use_overlay {
                     show_break_overlay(&app);
                 } else {
-                    show_hud_popup(&app, false);
+                    show_hud_popup_with_height(&app, initial_hud_height_for_task(&payload.task));
                 }
             }
         }
@@ -1118,6 +1269,20 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .register_uri_scheme_protocol("dpmedia", |ctx, request| {
+            let media_root = ctx
+                .app_handle()
+                .try_state::<SharedState>()
+                .and_then(|st| st.lock().ok().map(|g| g.storage.media_dir()))
+                .unwrap_or_else(|| {
+                    ctx.app_handle()
+                        .path()
+                        .app_data_dir()
+                        .unwrap_or_else(|_| std::env::temp_dir().join("deskpulse"))
+                        .join("media")
+                });
+            serve_dpmedia_http_request(&media_root, &request)
+        })
         .setup(|app| {
             let data_dir = app
                 .path()
@@ -1126,6 +1291,7 @@ pub fn run() {
             let storage = StoragePaths::new(data_dir);
             let settings = storage.load_settings();
             let tasks = storage.load_tasks();
+            gc_orphan_user_media(&storage, &tasks, 1800);
             let stats = storage.load_stats();
             let license = storage.load_license(&get_device_name());
             let now_ts = Local::now().timestamp();
@@ -1173,6 +1339,8 @@ pub fn run() {
             complete_popup_action,
             quick_log_water,
             log_manual_workout,
+            import_user_media_path,
+            import_user_media_raw,
             set_hud_size,
             open_dashboard_from_hud,
             activate_pro_license,
@@ -1219,6 +1387,7 @@ mod tests {
             selected_mode_id: None,
             custom_workout: None,
             water_ml_step: None,
+            custom_training: None,
         };
         let tasks = vec![cd_task];
         let scheduler = SchedulerEngine::new(1_765_000_000, &tasks);
@@ -1335,6 +1504,57 @@ mod tests {
         assert!(consume_matching_popup_session(&mut slot, Some("sess-live"), "cd-once").is_some());
         // Duplicate click / 1s banner auto-complete timer after consumption is a safe no-op
         assert!(consume_matching_popup_session(&mut slot, Some("sess-live"), "cd-once").is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn initial_hud_height_adapts_to_custom_media_and_guided_modes() {
+        let (mut state, dir) = make_test_state_with_countdown();
+        let mut task = state.tasks.remove(0);
+        assert_eq!(initial_hud_height_for_task(&task), 276.0);
+
+        let dummy_asset = crate::models::MediaAsset {
+            id: "usr_demo".to_string(),
+            kind: crate::models::MediaKind::Image,
+            source: crate::models::MediaSource::UserUpload,
+            mime: Some("image/png".to_string()),
+            local_rel_path: Some("user/demo.png".to_string()),
+            builtin_ref: None,
+            poster_rel_path: None,
+            sha256: None,
+            size_bytes: Some(128),
+            width: None,
+            height: None,
+            loop_playback: true,
+            muted: true,
+        };
+
+        task.custom_training = Some(crate::models::CustomTrainingSpec {
+            mode: CustomTrainingMode::DisplayOnly,
+            media_assets: vec![dummy_asset.clone()],
+            cycles: 1,
+            phases: vec![],
+        });
+        assert_eq!(initial_hud_height_for_task(&task), 444.0);
+
+        task.custom_training = Some(crate::models::CustomTrainingSpec {
+            mode: CustomTrainingMode::Guided,
+            media_assets: vec![dummy_asset],
+            cycles: 2,
+            phases: vec![crate::models::CustomTrainingPhase {
+                id: "p1".to_string(),
+                label: "Hold".to_string(),
+                hint: String::new(),
+                duration_secs: 20,
+                cue: "hold".to_string(),
+                media_id: None,
+            }],
+        });
+        assert_eq!(initial_hud_height_for_task(&task), 472.0);
+
+        // Built-in tasks never inflate compact prompt height via user custom_training
+        task.builtin = true;
+        assert_eq!(initial_hud_height_for_task(&task), 276.0);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

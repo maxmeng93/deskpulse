@@ -96,10 +96,32 @@ export interface UIDict {
     popupHud: string;
     popupOverlay: string;
     upgradeAction: string;
+    mediaSectionTitle: string;
+    mediaUploadAction: string;
+    mediaFormatHint: string;
+    mediaUploading: string;
+    mediaKindImage: string;
+    mediaKindAnim: string;
+    mediaKindVideo: string;
+    mediaProHint: string;
+    guidedToggleLabel: string;
+    guidedCyclesLabel: string;
+    guidedAddStep: string;
+    guidedStepLabelPlaceholder: (i: number) => string;
+    guidedStepHintPlaceholder: string;
+    guidedStepMediaPrimary: string;
+    guidedStepMediaIndex: (i: number, kindLabel: string) => string;
+    cueFocus: string;
+    cueContract: string;
+    cueHold: string;
+    cueRelax: string;
+    guidedBadge: (steps: number, cycles: number) => string;
+    mediaCountBadge: (count: number) => string;
   };
   workouts: {
     compareView: string;
     vectorSvg: string;
+    richMedia: string;
     gif3d: string;
     defaultRender: (mode: string) => string;
     privacySkin: string;
@@ -346,10 +368,32 @@ const ZH_DICT: UIDict = {
     popupHud: "右上角悬浮卡",
     popupOverlay: "全屏沉浸遮罩",
     upgradeAction: "解锁 Pro",
+    mediaSectionTitle: "示例资料与跟练",
+    mediaUploadAction: "添加图片 / 动图 / 视频",
+    mediaFormatHint: "支持 PNG、JPG、WebP、SVG、GIF、MP4、WebM、MOV，可拖拽或粘贴",
+    mediaUploading: "导入中…",
+    mediaKindImage: "图片",
+    mediaKindAnim: "动图",
+    mediaKindVideo: "视频",
+    mediaProHint: "升级 Pro 可为自定义规则上传图片、动图、视频示例，并配置分段计时跟练。",
+    guidedToggleLabel: "启用计时跟练步骤",
+    guidedCyclesLabel: "循环组数",
+    guidedAddStep: "添加步骤",
+    guidedStepLabelPlaceholder: (i) => `步骤 ${i}`,
+    guidedStepHintPlaceholder: "动作提示语（选填）",
+    guidedStepMediaPrimary: "默认主素材",
+    guidedStepMediaIndex: (i, kindLabel) => `素材 ${i} · ${kindLabel}`,
+    cueFocus: "专注",
+    cueContract: "发力",
+    cueHold: "保持",
+    cueRelax: "放松",
+    guidedBadge: (steps, cycles) => `${steps}步×${cycles}组`,
+    mediaCountBadge: (count) => `${count} 个示例`,
   },
   workouts: {
     compareView: "双视图",
     vectorSvg: "矢量 SVG",
+    richMedia: "富媒体演示",
     gif3d: "3D 动图",
     defaultRender: (m) => `默认 ${m}`,
     privacySkin: "防窥模式",
@@ -424,7 +468,7 @@ const ZH_DICT: UIDict = {
     upgradeBadge: "终身买断 · 3 台设备",
     upgradeTitle: "升级轻刻 Pro · ¥68",
     upgradeDesc:
-      "一次买断，解锁无限自定义规则、全部进阶训练模式、防窥模式、离开自动重置、全屏会议静默及长期统计导出。",
+      "一次买断，解锁无限自定义规则、自定义示例媒体与分段跟练、全部进阶训练模式、防窥模式、离开自动重置、全屏会议静默及长期统计导出。",
     buyNow: "前往购买 (¥68)",
     activatePrompt: (device) => `激活当前设备（${device}）`,
     emailOptionalPlaceholder: "邮箱（选填）",
@@ -597,10 +641,33 @@ const EN_DICT: UIDict = {
     popupHud: "Corner HUD",
     popupOverlay: "Fullscreen Break",
     upgradeAction: "Unlock Pro",
+    mediaSectionTitle: "Demo Media & Guided Steps",
+    mediaUploadAction: "Add Image / GIF / Video",
+    mediaFormatHint: "PNG, JPG, WebP, SVG, GIF, MP4, WebM, MOV — drag or paste",
+    mediaUploading: "Importing…",
+    mediaKindImage: "Image",
+    mediaKindAnim: "GIF",
+    mediaKindVideo: "Video",
+    mediaProHint:
+      "Upgrade to Pro to attach custom images, GIFs, or videos and configure multi-step guided timers.",
+    guidedToggleLabel: "Enable guided timer steps",
+    guidedCyclesLabel: "Cycles",
+    guidedAddStep: "Add Step",
+    guidedStepLabelPlaceholder: (i) => `Step ${i}`,
+    guidedStepHintPlaceholder: "Short form cue (optional)",
+    guidedStepMediaPrimary: "Primary media",
+    guidedStepMediaIndex: (i, kindLabel) => `Media ${i} · ${kindLabel}`,
+    cueFocus: "Focus",
+    cueContract: "Engage",
+    cueHold: "Hold",
+    cueRelax: "Release",
+    guidedBadge: (steps, cycles) => `${steps} steps × ${cycles}`,
+    mediaCountBadge: (count) => `${count} media`,
   },
   workouts: {
     compareView: "Side-by-Side",
     vectorSvg: "Vector SVG",
+    richMedia: "Rich Demo",
     gif3d: "3D Loop",
     defaultRender: (m) => `Default: ${m}`,
     privacySkin: "Discreet Orb",
@@ -675,7 +742,7 @@ const EN_DICT: UIDict = {
     upgradeBadge: "One-time purchase · 3 devices",
     upgradeTitle: "Upgrade to DeskPulse Pro · CN¥68",
     upgradeDesc:
-      "Unlock unlimited custom schedules, all advanced routines, discreet privacy orb, smart idle reset, fullscreen presentation silence, and full analytics export.",
+      "Unlock unlimited custom schedules, custom demo media & guided timers, all advanced routines, discreet privacy orb, smart idle reset, fullscreen silence, and full analytics export.",
     buyNow: "Buy License (CN¥68)",
     activatePrompt: (device) => `Activate on ${device}`,
     emailOptionalPlaceholder: "Email (optional)",

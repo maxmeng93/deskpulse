@@ -104,9 +104,16 @@ pub fn attach_main_close_destroy_hook(app: AppHandle, win: &WebviewWindow) {
 /// Shows the non-activating corner HUD popup on the user's currently active screen and Space
 /// (including over native macOS Full Screen app Spaces), accepting clicks on the very first tap.
 pub fn show_hud_popup(app: &AppHandle, expanded: bool) {
+    let height_logical = if expanded { 508.0 } else { 276.0 };
+    show_hud_popup_with_height(app, height_logical);
+}
+
+pub fn show_hud_popup_with_height(app: &AppHandle, height_logical: f64) {
     dispatch_to_main_thread(app, move |app_handle| {
+        if let Some(ov) = app_handle.get_webview_window(OVERLAY_WINDOW_LABEL) {
+            let _ = ov.close();
+        }
         let width_logical = 392.0;
-        let height_logical = if expanded { 508.0 } else { 276.0 };
 
         let win = if let Some(existing) = app_handle.get_webview_window(HUD_WINDOW_LABEL) {
             existing
@@ -163,6 +170,7 @@ pub fn resize_hud_popup(app: &AppHandle, width_logical: f64, height_logical: f64
 pub fn hide_hud_popup(app: &AppHandle) {
     dispatch_to_main_thread(app, |app_handle| {
         if let Some(win) = app_handle.get_webview_window(HUD_WINDOW_LABEL) {
+            let _ = app_handle.emit_to(HUD_WINDOW_LABEL, "hud-dismissed", ());
             #[cfg(target_os = "macos")]
             {
                 macos_panel::order_out_window(&win);
@@ -181,6 +189,18 @@ pub fn hide_hud_popup(app: &AppHandle) {
 /// Shows the immersive screen blur break overlay (Pro optional mode).
 pub fn show_break_overlay(app: &AppHandle) {
     dispatch_to_main_thread(app, |app_handle| {
+        if let Some(hud) = app_handle.get_webview_window(HUD_WINDOW_LABEL) {
+            let _ = app_handle.emit_to(HUD_WINDOW_LABEL, "hud-dismissed", ());
+            #[cfg(target_os = "macos")]
+            {
+                macos_panel::order_out_window(&hud);
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                let _ = hud.hide();
+            }
+        }
+
         if let Some(existing) = app_handle.get_webview_window(OVERLAY_WINDOW_LABEL) {
             configure_non_activating_topmost(&existing);
             #[cfg(target_os = "macos")]
