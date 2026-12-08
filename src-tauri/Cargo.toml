@@ -1,6 +1,6 @@
 [package]
 name = "deskpulse"
-version = "0.1.7"
+version = "0.1.8"
 description = "轻刻 DeskPulse — 久坐健康提醒与引导式微运动桌面助手"
 authors = ["MaxMeng"]
 edition = "2021"
@@ -37,7 +37,8 @@ windows-sys = { version = "0.59", features = [
   "Win32_Foundation",
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Input_KeyboardAndMouse",
-  "Win32_System_SystemInformation"
+  "Win32_System_SystemInformation",
+  "Win32_System_StationsAndDesktops"
 ] }
 
 [profile.release]

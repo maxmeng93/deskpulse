@@ -67,6 +67,7 @@ export interface SchedulerSnapshot {
   nearest_seconds: number | null;
   dnd_remaining_secs: number | null;
   system_idle_secs: number;
+  screen_locked?: boolean;
 }
 
 export type AppLocale = "zh-CN" | "en";

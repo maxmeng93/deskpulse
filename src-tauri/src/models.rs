@@ -77,6 +77,8 @@ pub struct SchedulerSnapshot {
     pub nearest_seconds: Option<i64>,
     pub dnd_remaining_secs: Option<i64>,
     pub system_idle_secs: u64,
+    #[serde(default)]
+    pub screen_locked: bool,
 }
 
 fn default_language() -> String {

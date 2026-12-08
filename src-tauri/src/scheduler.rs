@@ -24,6 +24,7 @@ pub struct SchedulerEngine {
     pub dnd_until_ts: Option<i64>,
     last_tick_ts: i64,
     was_user_idle: bool,
+    locked_since_ts: Option<i64>,
 }
 
 impl SchedulerEngine {
@@ -41,6 +42,7 @@ impl SchedulerEngine {
             dnd_until_ts: None,
             last_tick_ts: now_ts,
             was_user_idle: false,
+            locked_since_ts: None,
         };
 
         if let Some(p) = persisted {
@@ -291,10 +293,72 @@ impl SchedulerEngine {
         self.dnd_until_ts = minutes.map(|m| now_ts + (m as i64) * 60);
     }
 
-    /// Advances the scheduler clock and performs maintenance on every heartbeat.
-    /// When `allow_dequeue` is `false` (e.g., while an existing popup is open), clock tracking,
-    /// wake detection, DND expiry, and idle resets still execute so `last_tick_ts` never stalls,
-    /// while due tasks remain queued until the active popup closes.
+    pub fn is_locked(&self) -> bool {
+        self.locked_since_ts.is_some()
+    }
+
+    pub fn continuous_locked_secs(&self, now_ts: i64) -> u64 {
+        self.locked_since_ts
+            .map(|start| (now_ts - start).max(0) as u64)
+            .unwrap_or(0)
+    }
+
+    fn maintain_locked_timers(
+        &mut self,
+        now_ts: i64,
+        dt: i64,
+        locked_duration: i64,
+        reset_threshold_secs: i64,
+        tasks: &[ReminderTask],
+    ) {
+        for task in tasks {
+            if !task.enabled {
+                continue;
+            }
+            let Some(entry) = self.entries.get_mut(&task.id) else {
+                continue;
+            };
+
+            match &task.trigger {
+                TriggerConfig::Interval { every_minutes, .. } => {
+                    let full_secs = (*every_minutes as i64).max(1) * 60;
+                    if locked_duration >= reset_threshold_secs && (!entry.snoozed || locked_duration >= 1800) {
+                        // Long screen lock (e.g. >= 5m away or overnight without system sleep):
+                        // reset sitting intervals to a fresh full cycle so unlocking starts clean.
+                        entry.next_fire_ts = Some(now_ts + full_secs);
+                        entry.snoozed = false;
+                    } else if dt > 0 && dt <= 45 {
+                        // Brief screen lock: freeze remaining seconds in place instead of draining to 00:00.
+                        if let Some(f_ts) = entry.next_fire_ts.as_mut() {
+                            *f_ts += dt;
+                        }
+                    }
+                }
+                TriggerConfig::FixedTime { times, weekdays } => {
+                    // Roll forward fixed-time slots that passed >3 minutes ago while locked so
+                    // unlocking hours later never fires a stale reminder from earlier in the day.
+                    if let Some(f_ts) = entry.next_fire_ts {
+                        if now_ts > f_ts + 180 {
+                            let passed_key = format_minute_key(f_ts);
+                            entry.last_fixed_minute_key = passed_key.clone();
+                            entry.next_fire_ts = compute_next_fixed_ts_after(
+                                now_ts,
+                                times,
+                                weekdays,
+                                passed_key.as_deref(),
+                            );
+                            entry.snoozed = false;
+                        }
+                    }
+                }
+                TriggerConfig::Countdown { .. } => {
+                    // Preserve one-shot Countdown wall-clock deadline; held until unlock.
+                }
+            }
+        }
+    }
+
+    /// Convenience wrapper for unlocked ticks (used in baseline scheduler tests).
     pub fn tick(
         &mut self,
         now_ts: i64,
@@ -305,11 +369,43 @@ impl SchedulerEngine {
         fullscreen_busy: bool,
         allow_dequeue: bool,
     ) -> Option<ReminderTask> {
-        // 1. Detect laptop sleep / wake wall-clock jump (> 45s between 1s ticks)
-        let jump = now_ts - self.last_tick_ts;
+        self.tick_with_lock(
+            now_ts,
+            tasks,
+            system_idle_secs,
+            idle_threshold_secs,
+            smart_idle_enabled,
+            fullscreen_busy,
+            false,
+            allow_dequeue,
+        )
+    }
+
+    /// Advances the scheduler clock and performs maintenance on every heartbeat.
+    /// When `screen_locked` is `true` (OS lock screen, display sleep without machine sleep, or
+    /// fast user switch), ALL users' interval timers immediately pause (and reset to a fresh cycle
+    /// after `idle_threshold_secs`), overdue fixed-time slots (>3m) roll forward, and no popups dequeue.
+    pub fn tick_with_lock(
+        &mut self,
+        now_ts: i64,
+        tasks: &[ReminderTask],
+        system_idle_secs: u64,
+        idle_threshold_secs: u32,
+        smart_idle_enabled: bool,
+        fullscreen_busy: bool,
+        screen_locked: bool,
+        allow_dequeue: bool,
+    ) -> Option<ReminderTask> {
+        let prev_tick_ts = self.last_tick_ts;
+        let jump = (now_ts - prev_tick_ts).max(0);
         self.last_tick_ts = now_ts;
+
+        // 1. Detect laptop sleep / wake wall-clock jump (> 45s between 1s ticks)
         if jump > 45 {
             self.recalibrate_after_wake(now_ts, tasks);
+            if !screen_locked {
+                self.locked_since_ts = None;
+            }
         }
 
         // 2. Clear expired DND
@@ -317,6 +413,30 @@ impl SchedulerEngine {
             if now_ts >= until {
                 self.dnd_until_ts = None;
             }
+        }
+
+        // 3. OS Screen Lock / Display Sleep (applies to ALL tiers, even when Mac does not sleep)
+        let reset_threshold = (idle_threshold_secs.max(60)) as i64;
+        if screen_locked {
+            let lock_start = *self.locked_since_ts.get_or_insert(prev_tick_ts.min(now_ts));
+            let locked_duration = (now_ts - lock_start).max(0);
+            self.maintain_locked_timers(
+                now_ts,
+                jump,
+                locked_duration,
+                reset_threshold,
+                tasks,
+            );
+            return None;
+        } else if let Some(lock_start) = self.locked_since_ts.take() {
+            let locked_duration = (now_ts - lock_start).max(0);
+            self.maintain_locked_timers(
+                now_ts,
+                0,
+                locked_duration,
+                reset_threshold,
+                tasks,
+            );
         }
 
         // 3. Smart Idle Reset (Pro): if user has been away >= threshold, pause/reset sitting intervals
@@ -552,6 +672,7 @@ impl SchedulerEngine {
             nearest_seconds: nearest.map(|(_, s)| s),
             dnd_remaining_secs: dnd_rem,
             system_idle_secs,
+            screen_locked: self.is_locked(),
         }
     }
 }
@@ -842,5 +963,135 @@ mod tests {
         sched.mark_completed_or_skipped(ts_10_00_30, &ft);
         let snap = sched.snapshot(ts_10_00_30, &tasks, 0);
         assert_eq!(snap.nearest_seconds, Some(30));
+    }
+
+    #[test]
+    fn short_screen_lock_freezes_interval_without_draining_or_firing() {
+        let t0 = 1_765_000_000;
+        let mut hydration = sample_interval_task(20); // 1200s
+        hydration.id = "hydration".to_string();
+        // Even with reset_on_idle = false and smart_idle_enabled = false (Standard tier),
+        // locking the OS screen must freeze the countdown!
+        hydration.trigger = TriggerConfig::Interval {
+            every_minutes: 20,
+            reset_on_idle: false,
+        };
+        let tasks = vec![hydration];
+        let mut sched = SchedulerEngine::new(t0, &tasks);
+
+        // Run unlocked for 19 minutes (1140s -> 60s left)
+        for ts in (t0 + 1)..=(t0 + 1140) {
+            assert!(sched
+                .tick_with_lock(ts, &tasks, 0, 300, false, false, false, true)
+                .is_none());
+        }
+        assert_eq!(sched.snapshot(t0 + 1140, &tasks, 0).nearest_seconds, Some(60));
+
+        // Lock screen for 2 minutes (120s, past original t0 + 1200 deadline, NO system sleep!)
+        for ts in (t0 + 1141)..=(t0 + 1260) {
+            assert!(sched
+                .tick_with_lock(ts, &tasks, ts as u64 - (t0 as u64 + 1140), 300, false, false, true, true)
+                .is_none());
+        }
+        let locked_snap = sched.snapshot(t0 + 1260, &tasks, 120);
+        assert!(locked_snap.screen_locked);
+        assert_eq!(locked_snap.nearest_seconds, Some(60));
+
+        // Unlock at t0 + 1261: resumes cleanly from 59s and fires at t0 + 1320
+        assert!(sched
+            .tick_with_lock(t0 + 1261, &tasks, 0, 300, false, false, false, true)
+            .is_none());
+        let unlocked_snap = sched.snapshot(t0 + 1261, &tasks, 0);
+        assert!(!unlocked_snap.screen_locked);
+        assert_eq!(unlocked_snap.nearest_seconds, Some(59));
+
+        for ts in (t0 + 1262)..(t0 + 1320) {
+            assert!(sched
+                .tick_with_lock(ts, &tasks, 0, 300, false, false, false, true)
+                .is_none());
+        }
+        let fired = sched.tick_with_lock(t0 + 1320, &tasks, 0, 300, false, false, false, true);
+        assert!(fired.is_some());
+    }
+
+    #[test]
+    fn long_screen_lock_without_sleep_resets_intervals_and_rolls_stale_fixed_times() {
+        let start_dt = Local
+            .with_ymd_and_hms(2026, 12, 7, 10, 50, 0)
+            .single()
+            .unwrap();
+        let t0 = start_dt.timestamp();
+        let weekday = start_dt.weekday().number_from_monday() as u8;
+
+        let interval_task = sample_interval_task(20); // 1200s
+        let mut fixed_task = sample_interval_task(10);
+        fixed_task.id = "fixed-slots".to_string();
+        fixed_task.trigger = TriggerConfig::FixedTime {
+            times: vec!["11:00".to_string(), "14:30".to_string()],
+            weekdays: vec![weekday],
+        };
+        let tasks = vec![interval_task, fixed_task];
+        let mut sched = SchedulerEngine::new(t0, &tasks);
+
+        // Lock screen at 10:50:00 and keep computer awake (1s ticks, no hardware sleep) for 40 minutes (until 11:30:00)
+        for ts in (t0 + 1)..=(t0 + 2400) {
+            assert!(
+                sched
+                    .tick_with_lock(ts, &tasks, (ts - t0) as u64, 300, false, false, true, true)
+                    .is_none(),
+                "No popup may fire while screen is locked"
+            );
+        }
+
+        // Unlock at 11:30:01:
+        // 1) Stale 11:00 fixed-time slot (>3m past) must NOT fire upon unlock; it must advance to 14:30 (3h - 1s)
+        // 2) 20m interval task must start at a fresh full 20m (1200s) cycle!
+        let unlock_ts = t0 + 2401;
+        assert!(sched
+            .tick_with_lock(unlock_ts, &tasks, 0, 300, false, false, false, true)
+            .is_none());
+        let snap = sched.snapshot(unlock_ts, &tasks, 0);
+        let t1_rem = snap
+            .statuses
+            .iter()
+            .find(|s| s.task_id == "t1")
+            .unwrap()
+            .seconds_remaining;
+        let ft_rem = snap
+            .statuses
+            .iter()
+            .find(|s| s.task_id == "fixed-slots")
+            .unwrap()
+            .seconds_remaining;
+        assert_eq!(t1_rem, Some(1200));
+        assert_eq!(ft_rem, Some(3 * 3600 - 1));
+    }
+
+    #[test]
+    fn one_shot_countdown_expiring_while_locked_waits_for_unlock_to_fire() {
+        let t0 = 1_765_000_000;
+        let mut cd = sample_interval_task(5);
+        cd.id = "cd-5m".to_string();
+        cd.trigger = TriggerConfig::Countdown {
+            duration_minutes: 5,
+        };
+        let tasks = vec![cd];
+        let mut sched = SchedulerEngine::new(t0, &tasks);
+
+        // Lock screen from 4m (240s) through 7m (420s) without sleeping
+        for ts in (t0 + 1)..=(t0 + 240) {
+            assert!(sched
+                .tick_with_lock(ts, &tasks, 0, 300, false, false, false, true)
+                .is_none());
+        }
+        for ts in (t0 + 241)..=(t0 + 420) {
+            assert!(sched
+                .tick_with_lock(ts, &tasks, (ts - t0 - 240) as u64, 300, false, false, true, true)
+                .is_none());
+        }
+
+        // First unlocked tick at 421s surfaces the expired countdown immediately
+        let fired = sched.tick_with_lock(t0 + 421, &tasks, 0, 300, false, false, false, true);
+        assert_eq!(fired.unwrap().id, "cd-5m");
     }
 }

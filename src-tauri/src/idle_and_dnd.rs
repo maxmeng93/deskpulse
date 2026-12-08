@@ -31,6 +31,7 @@ extern "C" {
     fn CGEventSourceSecondsSinceLastEventType(state_id: i32, event_type: u32) -> f64;
     fn CGMainDisplayID() -> u32;
     fn CGDisplayIsCaptured(display: u32) -> i32;
+    fn CGDisplayIsAsleep(display: u32) -> i32;
     fn CGGetActiveDisplayList(
         max_displays: u32,
         active_displays: *mut u32,
@@ -38,6 +39,7 @@ extern "C" {
     ) -> i32;
     fn CGDisplayBounds(display: u32) -> CGRectFfi;
     fn CGWindowListCopyWindowInfo(option: u32, relative_to_window: u32) -> *const std::ffi::c_void;
+    fn CGSessionCopyCurrentDictionary() -> *const std::ffi::c_void;
 }
 
 #[cfg(target_os = "macos")]
@@ -288,6 +290,119 @@ pub fn is_fullscreen_busy() -> bool {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn is_macos_session_locked() -> bool {
+    use objc2::msg_send;
+    use objc2::rc::autoreleasepool;
+    use objc2::runtime::{AnyClass, AnyObject, Bool};
+    use std::ffi::CStr;
+
+    autoreleasepool(|_| unsafe {
+        let Some(ns_str_cls) = AnyClass::get(c"NSString") else {
+            return false;
+        };
+        let mk_ns_str = |cstr: &CStr| -> *mut AnyObject {
+            msg_send![ns_str_cls, stringWithUTF8String: cstr.as_ptr()]
+        };
+
+        // 1. Query WindowServer session dictionary (detects Lock Screen & Fast User Switching)
+        let session_cf = CGSessionCopyCurrentDictionary();
+        if !session_cf.is_null() {
+            let dict = session_cf as *const AnyObject;
+            let k_locked = mk_ns_str(c"CGSSessionScreenIsLocked");
+            let k_on_console = mk_ns_str(c"kCGSSessionOnConsoleKey");
+
+            let locked_val: *const AnyObject = msg_send![dict, objectForKey: k_locked];
+            if !locked_val.is_null() {
+                let is_locked: Bool = msg_send![locked_val, boolValue];
+                if is_locked.as_bool() {
+                    CFRelease(session_cf);
+                    return true;
+                }
+            }
+
+            let console_val: *const AnyObject = msg_send![dict, objectForKey: k_on_console];
+            if !console_val.is_null() {
+                let on_console: Bool = msg_send![console_val, boolValue];
+                if !on_console.as_bool() {
+                    CFRelease(session_cf);
+                    return true;
+                }
+            }
+            CFRelease(session_cf);
+        }
+
+        // 2. Check if all active displays are powered off (display sleep without system sleep)
+        let mut displays = [0u32; 16];
+        let mut disp_count: u32 = 0;
+        if CGGetActiveDisplayList(16, displays.as_mut_ptr(), &mut disp_count) == 0
+            && disp_count > 0
+        {
+            let active_slice = &displays[..(disp_count.min(16) as usize)];
+            if active_slice.iter().all(|&did| CGDisplayIsAsleep(did) != 0) {
+                return true;
+            }
+        } else if CGDisplayIsAsleep(CGMainDisplayID()) != 0 {
+            return true;
+        }
+
+        // 3. Check if ScreenSaverEngine or loginwindow is frontmost
+        if let Some(ws_cls) = AnyClass::get(c"NSWorkspace") {
+            let workspace: *mut AnyObject = msg_send![ws_cls, sharedWorkspace];
+            if !workspace.is_null() {
+                let front_app: *mut AnyObject = msg_send![workspace, frontmostApplication];
+                if !front_app.is_null() {
+                    let bundle_id: *const AnyObject = msg_send![front_app, bundleIdentifier];
+                    if !bundle_id.is_null() {
+                        let utf8: *const std::os::raw::c_char = msg_send![bundle_id, UTF8String];
+                        if !utf8.is_null() {
+                            let bid = CStr::from_ptr(utf8).to_string_lossy();
+                            if bid == "com.apple.loginwindow"
+                                || bid == "com.apple.ScreenSaver.Engine"
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        false
+    })
+}
+
+/// Checks whether the user's OS session is currently locked, switched out, in screensaver,
+/// or has all displays powered off (even when the computer itself has not entered system sleep).
+pub fn is_session_locked() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        is_macos_session_locked()
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::System::StationsAndDesktops::{
+            CloseDesktop, OpenInputDesktop, DESKTOP_SWITCHDESKTOP,
+        };
+
+        unsafe {
+            // When Windows is locked (Win+L -> Winlogon secure desktop), OpenInputDesktop returns null.
+            let hdesk = OpenInputDesktop(0, 0, DESKTOP_SWITCHDESKTOP);
+            if hdesk.is_null() {
+                return true;
+            }
+            let _ = CloseDesktop(hdesk);
+            false
+        }
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        false
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -302,5 +417,10 @@ mod tests {
         assert!(window_bounds_covers_display(
             0.0, 0.0, 1920.0, 1080.0, 0.0, 0.0, 1920.0, 1080.0
         ));
+    }
+
+    #[test]
+    fn session_lock_probe_executes_safely() {
+        let _ = is_session_locked();
     }
 }

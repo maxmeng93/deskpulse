@@ -8,7 +8,7 @@ pub mod tray;
 pub mod updater;
 
 use chrono::{Local, Timelike};
-use idle_and_dnd::{get_system_idle_secs, is_fullscreen_busy};
+use idle_and_dnd::{get_system_idle_secs, is_fullscreen_busy, is_session_locked};
 use license::{
     activate_license_remote, deactivate_license_remote, get_device_name, get_hardware_fingerprint,
     silent_validate_if_due, to_license_view, verify_persisted_license, FREE_PRO_TRIAL_LIMIT,
@@ -935,8 +935,10 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
 
             let now_ts = Local::now().timestamp();
             let idle_secs = get_system_idle_secs();
+            let screen_locked = is_session_locked();
 
             let mut fired_payload: Option<(ActivePopupPayload, bool)> = None;
+            let mut dismiss_stale_popup_on_lock = false;
             let mut tray_title = String::new();
             let mut tray_tooltip = "轻刻 DeskPulse".to_string();
             let mut snap_for_main: Option<SchedulerSnapshot> = None;
@@ -944,21 +946,24 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
             if let Ok(mut guard) = shared.lock() {
                 let pro = is_pro_unlocked(&guard.license);
                 let smart_idle = pro && guard.settings.smart_idle_reset;
-                let fullscreen_dnd =
-                    pro && guard.settings.smart_fullscreen_dnd && is_fullscreen_busy();
+                let fullscreen_dnd = !screen_locked
+                    && pro
+                    && guard.settings.smart_fullscreen_dnd
+                    && is_fullscreen_busy();
                 let idle_thresh = guard.settings.idle_threshold_secs;
                 let tasks_clone = guard.tasks.clone();
                 let popup_already_open = guard.active_popup.is_some();
 
-                // Always advance scheduler clock & maintenance even while a popup is open so
-                // `last_tick_ts` never drifts into a false sleep/wake reset (>45s).
-                if let Some(due_task) = guard.scheduler.tick(
+                // Always advance scheduler clock & maintenance even while a popup is open or
+                // screen is locked so `last_tick_ts` never drifts into a false wake reset.
+                if let Some(due_task) = guard.scheduler.tick_with_lock(
                     now_ts,
                     &tasks_clone,
                     idle_secs,
                     idle_thresh,
                     smart_idle,
                     fullscreen_dnd,
+                    screen_locked,
                     !popup_already_open,
                 ) {
                     let today = today_key();
@@ -984,6 +989,32 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                     let _ = guard
                         .storage
                         .save_scheduler_state(&guard.scheduler.export_state(now_ts));
+                }
+
+                // If an unattended scheduled interval/fixed reminder was left open before the user
+                // locked the screen for >= idle_thresh (e.g. overnight without system sleep),
+                // retire it cleanly without recording fake stats so unlocking starts fresh.
+                if screen_locked
+                    && guard.scheduler.continuous_locked_secs(now_ts)
+                        >= (idle_thresh.max(60) as u64)
+                {
+                    let should_retire = guard
+                        .active_popup
+                        .as_ref()
+                        .map(|p| {
+                            !p.preview_only
+                                && !matches!(p.task.trigger, TriggerConfig::Countdown { .. })
+                        })
+                        .unwrap_or(false);
+                    if should_retire {
+                        if let Some(stale) = guard.active_popup.take() {
+                            let _ = guard.scheduler.mark_completed_or_skipped(now_ts, &stale.task);
+                            let _ = guard
+                                .storage
+                                .save_scheduler_state(&guard.scheduler.export_state(now_ts));
+                            dismiss_stale_popup_on_lock = true;
+                        }
+                    }
                 }
 
                 if checkpoint_ticks % 30 == 0 {
@@ -1016,7 +1047,11 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                     (&snap.nearest_task_title, snap.nearest_seconds)
                 {
                     if guard.settings.show_menubar_timer {
-                        tray_title = format_menubar_short(rem);
+                        tray_title = if snap.screen_locked {
+                            format!(" || {}", format_menubar_short(rem).trim())
+                        } else {
+                            format_menubar_short(rem)
+                        };
                     }
                     tray_tooltip = if en {
                         format!(
@@ -1054,6 +1089,10 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
 
             if let Some(snap) = snap_for_main {
                 let _ = app.emit_to(MAIN_WINDOW_LABEL, "scheduler-tick", snap);
+            }
+
+            if dismiss_stale_popup_on_lock {
+                hide_hud_popup(&app);
             }
 
             if let Some((_, use_overlay)) = fired_payload {
