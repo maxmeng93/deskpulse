@@ -439,20 +439,13 @@ export const SettingsLicenseView: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Fullscreen DND */}
+          {/* Fullscreen DND (Free for all tiers) */}
           <div className="py-3 flex items-center justify-between">
-            <span className="font-medium flex items-center gap-1.5">
+            <span className="font-medium">
               {t.settings.fullscreenDndLabel}
-              {!license.is_pro && (
-                <span className="dp-badge !text-[10px]">
-                  <Lock className="w-2.5 h-2.5" />
-                  {t.common.proBadge}
-                </span>
-              )}
             </span>
             <TactileSwitch
-              disabled={!license.is_pro}
-              checked={license.is_pro && settings.smart_fullscreen_dnd}
+              checked={settings.smart_fullscreen_dnd}
               onChange={(checked) =>
                 patchSettings({ smart_fullscreen_dnd: checked })
               }

@@ -673,6 +673,7 @@ impl SchedulerEngine {
             dnd_remaining_secs: dnd_rem,
             system_idle_secs,
             screen_locked: self.is_locked(),
+            fullscreen_busy: false,
         }
     }
 }
@@ -1094,5 +1095,38 @@ mod tests {
         // First unlocked tick at 421s surfaces the expired countdown immediately
         let fired = sched.tick_with_lock(t0 + 421, &tasks, 0, 300, false, false, false, true);
         assert_eq!(fired.unwrap().id, "cd-5m");
+    }
+
+    #[test]
+    fn fullscreen_video_or_game_defers_due_reminders_until_exiting_fullscreen() {
+        let t0 = 1_765_000_000;
+        let mut eye = sample_interval_task(20); // due at t0 + 1200
+        eye.id = "eye".to_string();
+        let tasks = vec![eye];
+        let mut sched = SchedulerEngine::new(t0, &tasks);
+
+        for ts in (t0 + 1)..(t0 + 1200) {
+            assert!(sched
+                .tick_with_lock(ts, &tasks, 0, 300, false, true, false, true)
+                .is_none());
+        }
+
+        // At t0 + 1200 user is watching fullscreen video / playing fullscreen game (`fullscreen_busy = true`):
+        // reminder must NOT pop up and must be deferred by 5 minutes (300s, snoozed = true)
+        assert!(sched
+            .tick_with_lock(t0 + 1200, &tasks, 0, 300, false, true, false, true)
+            .is_none());
+        let snap = sched.snapshot(t0 + 1200, &tasks, 0);
+        assert_eq!(snap.nearest_seconds, Some(300));
+        assert!(snap.statuses[0].snoozed);
+
+        // Once user exits fullscreen (`fullscreen_busy = false`) and 300s of 1s ticks elapse, reminder fires normally
+        for ts in (t0 + 1201)..(t0 + 1500) {
+            assert!(sched
+                .tick_with_lock(ts, &tasks, 0, 300, false, false, false, true)
+                .is_none());
+        }
+        let fired = sched.tick_with_lock(t0 + 1500, &tasks, 0, 300, false, false, false, true);
+        assert_eq!(fired.unwrap().id, "eye");
     }
 }

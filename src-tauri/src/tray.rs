@@ -1,17 +1,22 @@
 use crate::platform_window::open_or_focus_dashboard;
 use crate::{
     persist_scheduler_on_exit, record_quick_water_from_tray, set_dnd_from_tray,
-    trigger_instant_workout_from_tray, trigger_update_check_from_tray, SHOULD_QUIT,
+    toggle_fullscreen_dnd_from_tray, trigger_instant_workout_from_tray,
+    trigger_update_check_from_tray, SHOULD_QUIT,
 };
 use std::sync::atomic::Ordering;
 use tauri::image::Image;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Wry};
 
 pub const TRAY_ID: &str = "main-tray";
 
-fn build_tray_menu(app: &AppHandle, lang: &str) -> Result<Menu<Wry>, Box<dyn std::error::Error>> {
+fn build_tray_menu(
+    app: &AppHandle,
+    lang: &str,
+    fullscreen_dnd_enabled: bool,
+) -> Result<Menu<Wry>, Box<dyn std::error::Error>> {
     let en = lang == "en";
     let item_open = MenuItem::with_id(
         app,
@@ -78,6 +83,18 @@ fn build_tray_menu(app: &AppHandle, lang: &str) -> Result<Menu<Wry>, Box<dyn std
         None::<&str>,
     )?;
     let sep2 = PredefinedMenuItem::separator(app)?;
+    let item_fullscreen_dnd = CheckMenuItem::with_id(
+        app,
+        "toggle_fullscreen_dnd",
+        if en {
+            "Silence in Fullscreen"
+        } else {
+            "全屏时免打扰"
+        },
+        true,
+        fullscreen_dnd_enabled,
+        None::<&str>,
+    )?;
     let item_dnd_30 = MenuItem::with_id(
         app,
         "dnd_30",
@@ -129,6 +146,7 @@ fn build_tray_menu(app: &AppHandle, lang: &str) -> Result<Menu<Wry>, Box<dyn std
             &item_squat,
             &item_breath,
             &sep2,
+            &item_fullscreen_dnd,
             &item_dnd_30,
             &item_dnd_60,
             &item_dnd_clear,
@@ -140,20 +158,24 @@ fn build_tray_menu(app: &AppHandle, lang: &str) -> Result<Menu<Wry>, Box<dyn std
     Ok(menu)
 }
 
-pub fn refresh_tray_language(app: &AppHandle, lang: &str) {
+pub fn refresh_tray_menu(app: &AppHandle, lang: &str, fullscreen_dnd_enabled: bool) {
     let app_handle = app.clone();
     let lang_owned = lang.to_string();
     let _ = app.run_on_main_thread(move || {
         if let Some(tray) = app_handle.tray_by_id(TRAY_ID) {
-            if let Ok(menu) = build_tray_menu(&app_handle, &lang_owned) {
+            if let Ok(menu) = build_tray_menu(&app_handle, &lang_owned, fullscreen_dnd_enabled) {
                 let _ = tray.set_menu(Some(menu));
             }
         }
     });
 }
 
-pub fn setup_tray(app: &AppHandle, lang: &str) -> Result<(), Box<dyn std::error::Error>> {
-    let menu = build_tray_menu(app, lang)?;
+pub fn setup_tray(
+    app: &AppHandle,
+    lang: &str,
+    fullscreen_dnd_enabled: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let menu = build_tray_menu(app, lang, fullscreen_dnd_enabled)?;
 
     #[cfg(target_os = "macos")]
     let icon = Image::from_bytes(include_bytes!("../icons/tray-template.png"))?;
@@ -179,6 +201,7 @@ pub fn setup_tray(app: &AppHandle, lang: &str) -> Result<(), Box<dyn std::error:
             "quick_ankle" => trigger_instant_workout_from_tray(app, "builtin-ankle-pump"),
             "quick_squat" => trigger_instant_workout_from_tray(app, "builtin-chair-squat"),
             "quick_breath" => trigger_instant_workout_from_tray(app, "builtin-breathing"),
+            "toggle_fullscreen_dnd" => toggle_fullscreen_dnd_from_tray(app),
             "dnd_30" => set_dnd_from_tray(app, Some(30)),
             "dnd_60" => set_dnd_from_tray(app, Some(60)),
             "dnd_clear" => set_dnd_from_tray(app, None),

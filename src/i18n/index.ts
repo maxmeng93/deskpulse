@@ -45,6 +45,7 @@ export interface UIDict {
   today: {
     statusActive: string;
     statusPaused: string;
+    statusFullscreenDnd: string;
     idleLabel: string;
     nextUp: string;
     noActiveRules: string;
@@ -53,6 +54,7 @@ export interface UIDict {
     pause1h: string;
     pause3h: string;
     resumeNow: string;
+    fullscreenDndShort: string;
     hydration: string;
     vision: string;
     upperBody: string;
@@ -317,6 +319,7 @@ const ZH_DICT: UIDict = {
   today: {
     statusActive: "守护中",
     statusPaused: "已暂停",
+    statusFullscreenDnd: "全屏免打扰中",
     idleLabel: "空闲",
     nextUp: "下次提醒",
     noActiveRules: "暂无启用的提醒",
@@ -325,6 +328,7 @@ const ZH_DICT: UIDict = {
     pause1h: "1 小时",
     pause3h: "3 小时",
     resumeNow: "恢复提醒",
+    fullscreenDndShort: "全屏免打扰",
     hydration: "今日饮水",
     vision: "视觉放松",
     upperBody: "颈腕与核心",
@@ -468,7 +472,7 @@ const ZH_DICT: UIDict = {
     upgradeBadge: "终身买断 · 3 台设备",
     upgradeTitle: "升级轻刻 Pro · ¥68",
     upgradeDesc:
-      "一次买断，解锁无限自定义规则、自定义示例媒体与分段跟练、全部进阶训练模式、防窥模式、离开自动重置、全屏会议静默及长期统计导出。",
+      "一次买断，解锁无限自定义规则、自定义示例媒体与分段跟练、全部进阶训练模式、防窥模式、离开自动重置及长期统计导出。",
     buyNow: "前往购买 (¥68)",
     activatePrompt: (device) => `激活当前设备（${device}）`,
     emailOptionalPlaceholder: "邮箱（选填）",
@@ -506,7 +510,7 @@ const ZH_DICT: UIDict = {
     idle3m: "3 分钟",
     idle5m: "5 分钟",
     idle10m: "10 分钟",
-    fullscreenDndLabel: "全屏应用时自动延后提醒",
+    fullscreenDndLabel: "全屏免打扰（看视频 / 游戏 / 演示时不弹窗）",
     waterGoalLabel: "每日饮水目标 (ml)",
     soundVolumeLabel: "提示音与音量",
     backupLabel: "本地数据备份",
@@ -590,6 +594,7 @@ const EN_DICT: UIDict = {
   today: {
     statusActive: "Active",
     statusPaused: "Paused",
+    statusFullscreenDnd: "Fullscreen DND",
     idleLabel: "Idle",
     nextUp: "Next reminder",
     noActiveRules: "No active schedules",
@@ -598,6 +603,7 @@ const EN_DICT: UIDict = {
     pause1h: "1 hour",
     pause3h: "3 hours",
     resumeNow: "Resume",
+    fullscreenDndShort: "Fullscreen Silence",
     hydration: "Hydration",
     vision: "Eye Relief",
     upperBody: "Neck & Core",
@@ -742,7 +748,7 @@ const EN_DICT: UIDict = {
     upgradeBadge: "One-time purchase · 3 devices",
     upgradeTitle: "Upgrade to DeskPulse Pro · CN¥68",
     upgradeDesc:
-      "Unlock unlimited custom schedules, custom demo media & guided timers, all advanced routines, discreet privacy orb, smart idle reset, fullscreen silence, and full analytics export.",
+      "Unlock unlimited custom schedules, custom demo media & guided timers, all advanced routines, discreet privacy orb, smart idle reset, and full analytics export.",
     buyNow: "Buy License (CN¥68)",
     activatePrompt: (device) => `Activate on ${device}`,
     emailOptionalPlaceholder: "Email (optional)",
@@ -780,7 +786,8 @@ const EN_DICT: UIDict = {
     idle3m: "3 min",
     idle5m: "5 min",
     idle10m: "10 min",
-    fullscreenDndLabel: "Snooze automatically during fullscreen apps",
+    fullscreenDndLabel:
+      "Silence during fullscreen video, games & presentations",
     waterGoalLabel: "Daily water target (ml)",
     soundVolumeLabel: "Sound & volume",
     backupLabel: "Local backup",

@@ -14,7 +14,7 @@ import {
   getDict,
   resolveTaskCopy,
 } from "../../i18n";
-import { ModuleIcon } from "../../components/icons/DeskPulseIcons";
+import { ModuleIcon, TactileSwitch } from "../../components/icons/DeskPulseIcons";
 
 interface Props {
   locale: AppLocale;
@@ -70,6 +70,14 @@ export const TodayView: React.FC<Props> = ({
     onRefresh();
   };
 
+  const handleToggleFullscreenDnd = async (checked: boolean) => {
+    await api.updateSettings({
+      ...settings,
+      smart_fullscreen_dnd: checked,
+    });
+    onRefresh();
+  };
+
   const enabledTasks = tasks.filter((x) => x.enabled);
   const nearestTask = enabledTasks.reduce<{
     task: ReminderTask;
@@ -112,9 +120,10 @@ export const TodayView: React.FC<Props> = ({
           <span
             className="inline-block w-2 h-2 rounded-full"
             style={{
-              backgroundColor: scheduler.dnd_remaining_secs
-                ? "var(--dp-warn)"
-                : "var(--dp-accent)",
+              backgroundColor:
+                scheduler.dnd_remaining_secs || scheduler.fullscreen_busy
+                  ? "var(--dp-warn)"
+                  : "var(--dp-accent)",
             }}
           />
           <span className="tabular-nums">
@@ -122,7 +131,9 @@ export const TodayView: React.FC<Props> = ({
               ? `${t.today.statusPaused} · ${formatSecsClock(
                   scheduler.dnd_remaining_secs
                 )}`
-              : `${t.today.statusActive} · ${t.today.idleLabel} ${scheduler.system_idle_secs}s`}
+              : scheduler.fullscreen_busy
+                ? t.today.statusFullscreenDnd
+                : `${t.today.statusActive} · ${t.today.idleLabel} ${scheduler.system_idle_secs}s`}
           </span>
         </div>
       </header>
@@ -211,14 +222,29 @@ export const TodayView: React.FC<Props> = ({
             )}
           </div>
 
-          <button
-            onClick={() => onNavigateTab("workouts")}
-            className="inline-flex items-center gap-1 text-[12px] font-medium hover:opacity-80 transition cursor-pointer"
-            style={{ color: "var(--dp-accent)" }}
-          >
-            {t.nav.workouts}
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-3.5">
+            <div className="flex items-center gap-2">
+              <span className="text-[var(--dp-ink-secondary)]">
+                {t.today.fullscreenDndShort}
+              </span>
+              <TactileSwitch
+                checked={settings.smart_fullscreen_dnd}
+                onChange={handleToggleFullscreenDnd}
+                ariaLabel={t.today.fullscreenDndShort}
+              />
+            </div>
+
+            <span className="h-3.5 w-[1px] bg-[var(--dp-border)]" />
+
+            <button
+              onClick={() => onNavigateTab("workouts")}
+              className="inline-flex items-center gap-1 text-[12px] font-medium hover:opacity-80 transition cursor-pointer"
+              style={{ color: "var(--dp-accent)" }}
+            >
+              {t.nav.workouts}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </section>
 

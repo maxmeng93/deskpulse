@@ -164,6 +164,8 @@ pub struct SchedulerSnapshot {
     pub system_idle_secs: u64,
     #[serde(default)]
     pub screen_locked: bool,
+    #[serde(default)]
+    pub fullscreen_busy: bool,
 }
 
 fn default_language() -> String {
@@ -192,7 +194,10 @@ pub struct AppSettings {
     pub daily_water_goal_ml: u32,
     pub idle_threshold_secs: u32,
     pub smart_idle_reset: bool,
+    #[serde(default = "default_true")]
     pub smart_fullscreen_dnd: bool,
+    #[serde(default)]
+    pub fullscreen_dnd_default_migrated: bool,
     pub privacy_mode: bool,
     pub sound_enabled: bool,
     pub sound_volume: f32,
@@ -217,7 +222,8 @@ impl Default for AppSettings {
             daily_water_goal_ml: 2000,
             idle_threshold_secs: 300,
             smart_idle_reset: true,
-            smart_fullscreen_dnd: false,
+            smart_fullscreen_dnd: true,
+            fullscreen_dnd_default_migrated: true,
             privacy_mode: false,
             sound_enabled: true,
             sound_volume: 0.72,

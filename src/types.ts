@@ -114,6 +114,7 @@ export interface SchedulerSnapshot {
   dnd_remaining_secs: number | null;
   system_idle_secs: number;
   screen_locked?: boolean;
+  fullscreen_busy?: boolean;
 }
 
 export type AppLocale = "zh-CN" | "en";
@@ -124,6 +125,7 @@ export interface AppSettings {
   idle_threshold_secs: number;
   smart_idle_reset: boolean;
   smart_fullscreen_dnd: boolean;
+  fullscreen_dnd_default_migrated?: boolean;
   privacy_mode: boolean;
   sound_enabled: boolean;
   sound_volume: number;

@@ -85,6 +85,11 @@ impl StoragePaths {
             s.dodo_product_id = "pdt_0NtU65HRdAl3dm9MdlcK2".to_string();
             migrated = true;
         }
+        if !s.fullscreen_dnd_default_migrated {
+            s.smart_fullscreen_dnd = true;
+            s.fullscreen_dnd_default_migrated = true;
+            migrated = true;
+        }
         if migrated {
             let _ = self.save_settings(&s);
         }
@@ -296,6 +301,38 @@ mod tests {
         assert_eq!(day.ankle_pump_count, 1);
         assert_eq!(day.hip_flexor_count, 0);
         assert_eq!(day.thoracic_rotation_count, 0);
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn migrates_legacy_settings_to_enable_fullscreen_dnd_once_while_honoring_opt_out() {
+        let dir = std::env::temp_dir().join(format!(
+            "deskpulse-settings-mig-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let storage = StoragePaths::new(dir.clone());
+
+        // Simulate legacy <= 0.1.9 settings.json where smart_fullscreen_dnd was false by default
+        let legacy_settings = r#"{
+          "language": "zh-CN",
+          "daily_water_goal_ml": 2000,
+          "smart_fullscreen_dnd": false
+        }"#;
+        fs::write(storage.settings_file(), legacy_settings).unwrap();
+
+        let loaded = storage.load_settings();
+        assert!(loaded.smart_fullscreen_dnd);
+        assert!(loaded.fullscreen_dnd_default_migrated);
+
+        // If the user explicitly turns it off afterwards, their opt-out must persist across reloads
+        let mut user_disabled = loaded;
+        user_disabled.smart_fullscreen_dnd = false;
+        storage.save_settings(&user_disabled).unwrap();
+
+        let reloaded = storage.load_settings();
+        assert!(!reloaded.smart_fullscreen_dnd);
+        assert!(reloaded.fullscreen_dnd_default_migrated);
 
         let _ = fs::remove_dir_all(dir);
     }

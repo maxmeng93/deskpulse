@@ -32,7 +32,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use storage::StoragePaths;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
-use tray::{refresh_tray_language, setup_tray, TRAY_ID};
+use tray::{refresh_tray_menu, setup_tray, TRAY_ID};
 use updater::{check_remote_update, download_and_install_remote_update, UpdateCheckInfo};
 
 pub static SHOULD_QUIT: AtomicBool = AtomicBool::new(false);
@@ -86,9 +86,11 @@ fn get_bootstrap_data(
     let now_ts = Local::now().timestamp();
     let idle = get_system_idle_secs();
     let lang = guard.settings.language.clone();
-    let snap = guard
+    let mut snap = guard
         .scheduler
         .snapshot_localized(now_ts, &guard.tasks, idle, &lang);
+    snap.fullscreen_busy =
+        !snap.screen_locked && guard.settings.smart_fullscreen_dnd && is_fullscreen_busy();
     let initial_workout_kind = guard.pending_workout_kind.take();
     Ok(BootstrapData {
         app_version: app.package_info().version.to_string(),
@@ -112,17 +114,22 @@ fn update_settings(
     let mut guard = state.lock().map_err(|e| e.to_string())?;
     let pro = is_pro_unlocked(&guard.license);
     if !pro {
-        // Gate Pro-only settings cleanly on backend
+        // Gate Pro-only settings cleanly on backend (fullscreen DND is free for all tiers)
         new_settings.privacy_mode = false;
         new_settings.smart_idle_reset = false;
-        new_settings.smart_fullscreen_dnd = false;
     }
-    let lang_changed = guard.settings.language != new_settings.language;
+    new_settings.fullscreen_dnd_default_migrated = true;
+    let tray_changed = guard.settings.language != new_settings.language
+        || guard.settings.smart_fullscreen_dnd != new_settings.smart_fullscreen_dnd;
     guard.storage.save_settings(&new_settings)?;
     guard.settings = new_settings.clone();
 
-    if lang_changed {
-        refresh_tray_language(&app, &new_settings.language);
+    if tray_changed {
+        refresh_tray_menu(
+            &app,
+            &new_settings.language,
+            new_settings.smart_fullscreen_dnd,
+        );
     }
 
     if !guard.settings.show_menubar_timer {
@@ -976,6 +983,25 @@ pub fn set_dnd_from_tray(app: &AppHandle, minutes: Option<u32>) {
     }
 }
 
+pub fn toggle_fullscreen_dnd_from_tray(app: &AppHandle) {
+    if let Some(state) = app.try_state::<SharedState>() {
+        let mut refresh_args: Option<(String, bool)> = None;
+        if let Ok(mut guard) = state.lock() {
+            guard.settings.smart_fullscreen_dnd = !guard.settings.smart_fullscreen_dnd;
+            guard.settings.fullscreen_dnd_default_migrated = true;
+            let _ = guard.storage.save_settings(&guard.settings);
+            refresh_args = Some((
+                guard.settings.language.clone(),
+                guard.settings.smart_fullscreen_dnd,
+            ));
+        }
+        if let Some((lang, enabled)) = refresh_args {
+            refresh_tray_menu(app, &lang, enabled);
+        }
+        let _ = app.emit("state-changed", ());
+    }
+}
+
 pub fn persist_scheduler_on_exit(app: &AppHandle) {
     if let Some(state) = app.try_state::<SharedState>() {
         if let Ok(guard) = state.lock() {
@@ -1098,7 +1124,6 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                 let pro = is_pro_unlocked(&guard.license);
                 let smart_idle = pro && guard.settings.smart_idle_reset;
                 let fullscreen_dnd = !screen_locked
-                    && pro
                     && guard.settings.smart_fullscreen_dnd
                     && is_fullscreen_busy();
                 let idle_thresh = guard.settings.idle_threshold_secs;
@@ -1176,9 +1201,10 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
 
                 let lang = guard.settings.language.clone();
                 let en = lang == "en";
-                let snap = guard
+                let mut snap = guard
                     .scheduler
                     .snapshot_localized(now_ts, &guard.tasks, idle_secs, &lang);
+                snap.fullscreen_busy = fullscreen_dnd;
                 if let Some(dnd_rem) = snap.dnd_remaining_secs {
                     if guard.settings.show_menubar_timer {
                         tray_title = format!(" || {}", format_menubar_short(dnd_rem).trim());
@@ -1300,6 +1326,7 @@ pub fn run() {
             let _ = storage.save_scheduler_state(&scheduler.export_state(now_ts));
 
             let initial_lang = settings.language.clone();
+            let initial_fullscreen_dnd = settings.smart_fullscreen_dnd;
             let shared: SharedState = Arc::new(Mutex::new(AppSharedState {
                 storage,
                 settings,
@@ -1314,7 +1341,7 @@ pub fn run() {
 
             app.manage(shared.clone());
 
-            setup_tray(app.handle(), &initial_lang)?;
+            setup_tray(app.handle(), &initial_lang, initial_fullscreen_dnd)?;
 
             if let Some(main_win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
                 attach_main_close_destroy_hook(app.handle().clone(), &main_win);

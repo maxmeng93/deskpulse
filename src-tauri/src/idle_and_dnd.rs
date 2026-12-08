@@ -32,6 +32,7 @@ extern "C" {
     fn CGMainDisplayID() -> u32;
     fn CGDisplayIsCaptured(display: u32) -> i32;
     fn CGDisplayIsAsleep(display: u32) -> i32;
+    fn CGWindowLevelForKey(key: i32) -> i32;
     fn CGGetActiveDisplayList(
         max_displays: u32,
         active_displays: *mut u32,
@@ -86,9 +87,8 @@ pub fn get_system_idle_secs() -> u64 {
     }
 }
 
-/// Pure geometric helper (also unit-tested) checking whether a layer-0 window covers an entire display
-/// including the menu-bar region (distinguishing true Full Screen Spaces / slideshows / fullscreen video
-/// from normal maximized desktop windows that stop 24-38pt below the menu bar).
+/// Pure geometric helper checking whether a window covers an entire display including the menu-bar region
+/// (true Full Screen Spaces on non-notch displays, slideshows, fullscreen video players, and borderless/fullscreen games).
 pub fn window_bounds_covers_display(
     win_x: f64,
     win_y: f64,
@@ -108,6 +108,48 @@ pub fn window_bounds_covers_display(
         && win_h >= disp_h - 2.0
 }
 
+/// Detects macOS Full Screen Spaces on Apple Silicon Notch MacBooks where the hardware camera housing
+/// reserves the top ~18..54pt (`win_y = disp_y + notch_inset`, `win_y + win_h = disp_y + disp_h`).
+///
+/// Requires positive Full Screen Space evidence — either AppKit's `NSTitlebarFullScreenWindow`
+/// companion owned by the frontmost process (`has_fullscreen_titlebar_companion`) or WindowManager's
+/// dedicated Full Screen Space backdrop without a Desktop Space icon layer (`has_fullscreen_space_backdrop`).
+/// Menu-bar absence alone is intentionally NOT accepted so an ordinary maximized desktop window on a
+/// notched MacBook with both Menu Bar and Dock set to auto-hide never suppresses reminders.
+#[allow(clippy::too_many_arguments)]
+pub fn window_bounds_covers_notch_fullscreen_space(
+    win_x: f64,
+    win_y: f64,
+    win_w: f64,
+    win_h: f64,
+    disp_x: f64,
+    disp_y: f64,
+    disp_w: f64,
+    disp_h: f64,
+    has_fullscreen_titlebar_companion: bool,
+    has_fullscreen_space_backdrop: bool,
+) -> bool {
+    if disp_w <= 0.0 || disp_h <= 0.0 {
+        return false;
+    }
+    let spans_full_width = (win_x - disp_x).abs() <= 2.0 && win_w >= disp_w - 2.0;
+    let touches_bottom = (win_y + win_h) >= (disp_y + disp_h - 2.0);
+    let top_offset = win_y - disp_y;
+    let sits_below_notch_bar = (18.0..=54.0).contains(&top_offset);
+
+    spans_full_width
+        && touches_bottom
+        && sits_below_notch_bar
+        && (has_fullscreen_titlebar_companion || has_fullscreen_space_backdrop)
+}
+
+pub fn is_windows_desktop_shell_class(class_name: &str) -> bool {
+    matches!(
+        class_name,
+        "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+    )
+}
+
 #[cfg(target_os = "macos")]
 fn is_macos_frontmost_fullscreen() -> bool {
     use objc2::msg_send;
@@ -115,8 +157,12 @@ fn is_macos_frontmost_fullscreen() -> bool {
     use objc2::runtime::{AnyClass, AnyObject};
     use std::ffi::CStr;
 
+    // CoreGraphics CGWindowLevelKey constants (<CoreGraphics/CGWindowLevel.h>)
+    const K_CG_DESKTOP_WINDOW_LEVEL_KEY: i32 = 2;
+    const K_CG_DESKTOP_ICON_WINDOW_LEVEL_KEY: i32 = 18;
+
     autoreleasepool(|_| unsafe {
-        // 1. Check legacy exclusive display capture across active displays
+        // 1. Check exclusive display capture across active displays (classic fullscreen games)
         let mut displays = [0u32; 16];
         let mut disp_count: u32 = 0;
         if CGGetActiveDisplayList(16, displays.as_mut_ptr(), &mut disp_count) != 0
@@ -133,7 +179,7 @@ fn is_macos_frontmost_fullscreen() -> bool {
             }
         }
 
-        // 2. Identify the frontmost active application PID (ignoring DeskPulse itself)
+        // 2. Identify the frontmost active application PID (ignoring DeskPulse & desktop shells)
         let Some(ws_cls) = AnyClass::get(c"NSWorkspace") else {
             return false;
         };
@@ -150,9 +196,24 @@ fn is_macos_frontmost_fullscreen() -> bool {
             return false;
         }
 
-        // 3. Inspect on-screen windows (zero permissions required for owner PID, layer, and bounds)
-        // kCGWindowListOptionOnScreenOnly (1 << 0) | kCGWindowListExcludeDesktopElements (1 << 4) = 17
-        let cf_list = CGWindowListCopyWindowInfo((1 << 0) | (1 << 4), 0);
+        let bundle_id_obj: *const AnyObject = msg_send![front_app, bundleIdentifier];
+        if !bundle_id_obj.is_null() {
+            let utf8: *const std::os::raw::c_char = msg_send![bundle_id_obj, UTF8String];
+            if !utf8.is_null() {
+                let bid = CStr::from_ptr(utf8).to_string_lossy();
+                if matches!(
+                    bid.as_ref(),
+                    "com.apple.dock" | "com.apple.WindowManager" | "com.apple.loginwindow"
+                ) {
+                    return false;
+                }
+            }
+        }
+
+        // 3. Inspect on-screen windows including desktop-level Space backdrops so we can positively
+        // distinguish a macOS Full Screen Space from an ordinary Desktop Space with auto-hidden chrome.
+        // kCGWindowListOptionOnScreenOnly = 1 << 0
+        let cf_list = CGWindowListCopyWindowInfo(1 << 0, 0);
         if cf_list.is_null() {
             return false;
         }
@@ -166,7 +227,9 @@ fn is_macos_frontmost_fullscreen() -> bool {
         };
 
         let k_pid = mk_ns_str(c"kCGWindowOwnerPID");
+        let k_owner = mk_ns_str(c"kCGWindowOwnerName");
         let k_layer = mk_ns_str(c"kCGWindowLayer");
+        let k_alpha = mk_ns_str(c"kCGWindowAlpha");
         let k_bounds = mk_ns_str(c"kCGWindowBounds");
         let k_x = mk_ns_str(c"X");
         let k_y = mk_ns_str(c"Y");
@@ -176,15 +239,104 @@ fn is_macos_frontmost_fullscreen() -> bool {
         let display_rects: Vec<CGRectFfi> =
             active_slice.iter().map(|&d| CGDisplayBounds(d)).collect();
 
+        let fullscreen_backdrop_level =
+            CGWindowLevelForKey(K_CG_DESKTOP_WINDOW_LEVEL_KEY).saturating_add(1);
+        let desktop_icon_level = CGWindowLevelForKey(K_CG_DESKTOP_ICON_WINDOW_LEVEL_KEY);
+
         let ns_array = cf_list as *const AnyObject;
         let count: usize = msg_send![ns_array, count];
-        let mut is_full = false;
+
+        let mut raw_fs_backdrop = vec![false; display_rects.len()];
+        let mut desktop_icons_present = vec![false; display_rects.len()];
+        let mut has_titlebar_companion = vec![false; display_rects.len()];
+        let mut front_windows: Vec<(f64, f64, f64, f64)> = Vec::new();
 
         for idx in 0..count {
             let dict: *const AnyObject = msg_send![ns_array, objectAtIndex: idx];
             if dict.is_null() {
                 continue;
             }
+
+            let alpha_num: *const AnyObject = msg_send![dict, objectForKey: k_alpha];
+            if !alpha_num.is_null() {
+                let alpha: f64 = msg_send![alpha_num, doubleValue];
+                if alpha <= 0.01 {
+                    continue;
+                }
+            }
+
+            let layer_num: *const AnyObject = msg_send![dict, objectForKey: k_layer];
+            let layer: i32 = if layer_num.is_null() {
+                -1
+            } else {
+                msg_send![layer_num, intValue]
+            };
+
+            let bounds_dict: *const AnyObject = msg_send![dict, objectForKey: k_bounds];
+            if bounds_dict.is_null() {
+                continue;
+            }
+            let nx: *const AnyObject = msg_send![bounds_dict, objectForKey: k_x];
+            let ny: *const AnyObject = msg_send![bounds_dict, objectForKey: k_y];
+            let nw: *const AnyObject = msg_send![bounds_dict, objectForKey: k_w];
+            let nh: *const AnyObject = msg_send![bounds_dict, objectForKey: k_h];
+            if nx.is_null() || ny.is_null() || nw.is_null() || nh.is_null() {
+                continue;
+            }
+            let wx: f64 = msg_send![nx, doubleValue];
+            let wy: f64 = msg_send![ny, doubleValue];
+            let ww: f64 = msg_send![nw, doubleValue];
+            let wh: f64 = msg_send![nh, doubleValue];
+
+            // Track Finder's Desktop Space icon surface (`kCGDesktopIconWindowLevelKey`)
+            if layer == desktop_icon_level {
+                for (d_idx, d) in display_rects.iter().enumerate() {
+                    if window_bounds_covers_display(
+                        wx,
+                        wy,
+                        ww,
+                        wh,
+                        d.origin.x,
+                        d.origin.y,
+                        d.size.width,
+                        d.size.height,
+                    ) {
+                        desktop_icons_present[d_idx] = true;
+                    }
+                }
+            }
+
+            // Track WindowManager's Full Screen Space black backdrop (`kCGDesktopWindowLevel + 1`)
+            if layer == fullscreen_backdrop_level {
+                let owner_obj: *const AnyObject = msg_send![dict, objectForKey: k_owner];
+                let is_space_compositor = if !owner_obj.is_null() {
+                    let utf8: *const std::os::raw::c_char = msg_send![owner_obj, UTF8String];
+                    !utf8.is_null()
+                        && matches!(
+                            CStr::from_ptr(utf8).to_string_lossy().as_ref(),
+                            "WindowManager" | "Window Server"
+                        )
+                } else {
+                    false
+                };
+                if is_space_compositor {
+                    for (d_idx, d) in display_rects.iter().enumerate() {
+                        if window_bounds_covers_display(
+                            wx,
+                            wy,
+                            ww,
+                            wh,
+                            d.origin.x,
+                            d.origin.y,
+                            d.size.width,
+                            d.size.height,
+                        ) {
+                            raw_fs_backdrop[d_idx] = true;
+                        }
+                    }
+                }
+            }
+
             let pid_num: *const AnyObject = msg_send![dict, objectForKey: k_pid];
             if pid_num.is_null() {
                 continue;
@@ -194,36 +346,32 @@ fn is_macos_frontmost_fullscreen() -> bool {
                 continue;
             }
 
-            let layer_num: *const AnyObject = msg_send![dict, objectForKey: k_layer];
-            let layer: i32 = if layer_num.is_null() {
-                -1
-            } else {
-                msg_send![layer_num, intValue]
-            };
-            if layer != 0 {
+            // Accept layer >= 0 so both normal Full Screen Space windows (layer 0) AND
+            // borderless/fullscreen games & standalone media players (layer > 0) are matched.
+            if layer < 0 {
                 continue;
             }
 
-            let bounds_dict: *const AnyObject = msg_send![dict, objectForKey: k_bounds];
-            if bounds_dict.is_null() {
-                continue;
+            // Detect AppKit's NSTitlebarFullScreenWindow companion parked just above disp_y
+            for (d_idx, d) in display_rects.iter().enumerate() {
+                if (wx - d.origin.x).abs() <= 4.0
+                    && ww >= d.size.width - 4.0
+                    && wy < d.origin.y
+                    && ((wy + wh) - d.origin.y).abs() <= 8.0
+                    && (18.0..=80.0).contains(&wh)
+                {
+                    has_titlebar_companion[d_idx] = true;
+                }
             }
 
-            let nx: *const AnyObject = msg_send![bounds_dict, objectForKey: k_x];
-            let ny: *const AnyObject = msg_send![bounds_dict, objectForKey: k_y];
-            let nw: *const AnyObject = msg_send![bounds_dict, objectForKey: k_w];
-            let nh: *const AnyObject = msg_send![bounds_dict, objectForKey: k_h];
-            if nx.is_null() || ny.is_null() || nw.is_null() || nh.is_null() {
-                continue;
-            }
+            front_windows.push((wx, wy, ww, wh));
+        }
 
-            let wx: f64 = msg_send![nx, doubleValue];
-            let wy: f64 = msg_send![ny, doubleValue];
-            let ww: f64 = msg_send![nw, doubleValue];
-            let wh: f64 = msg_send![nh, doubleValue];
-
-            if display_rects.iter().any(|d| {
-                window_bounds_covers_display(
+        let mut is_full = false;
+        'outer: for &(wx, wy, ww, wh) in &front_windows {
+            for (d_idx, d) in display_rects.iter().enumerate() {
+                let has_fs_space_backdrop = raw_fs_backdrop[d_idx] && !desktop_icons_present[d_idx];
+                if window_bounds_covers_display(
                     wx,
                     wy,
                     ww,
@@ -232,10 +380,21 @@ fn is_macos_frontmost_fullscreen() -> bool {
                     d.origin.y,
                     d.size.width,
                     d.size.height,
-                )
-            }) {
-                is_full = true;
-                break;
+                ) || window_bounds_covers_notch_fullscreen_space(
+                    wx,
+                    wy,
+                    ww,
+                    wh,
+                    d.origin.x,
+                    d.origin.y,
+                    d.size.width,
+                    d.size.height,
+                    has_titlebar_companion[d_idx],
+                    has_fs_space_backdrop,
+                ) {
+                    is_full = true;
+                    break 'outer;
+                }
             }
         }
 
@@ -244,8 +403,9 @@ fn is_macos_frontmost_fullscreen() -> bool {
     })
 }
 
-/// Checks whether the frontmost application is in true fullscreen state (macOS native Full Screen Space,
-/// Keynote/PowerPoint slideshow, fullscreen video, or exclusive game display).
+/// Checks whether the frontmost application on the user's active screen is in fullscreen state
+/// (browser HTML5 fullscreen video, media player fullscreen, macOS Full Screen Space including Notch
+/// MacBooks, Keynote/PowerPoint slideshow, or fullscreen / borderless-fullscreen game).
 pub fn is_fullscreen_busy() -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -255,32 +415,67 @@ pub fn is_fullscreen_busy() -> bool {
     #[cfg(target_os = "windows")]
     {
         use windows_sys::Win32::Foundation::RECT;
+        use windows_sys::Win32::Graphics::Gdi::{
+            GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+        };
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            GetDesktopWindow, GetForegroundWindow, GetSystemMetrics, GetWindowRect, SM_CXSCREEN,
-            SM_CYSCREEN,
+            GetClassNameW, GetDesktopWindow, GetForegroundWindow, GetShellWindow, GetWindowRect,
         };
 
         unsafe {
             let fg = GetForegroundWindow();
-            let desktop = GetDesktopWindow();
-            if fg == std::ptr::null_mut() || fg == desktop {
+            if fg.is_null() || fg == GetDesktopWindow() || fg == GetShellWindow() {
                 return false;
             }
+
+            // Exclude Windows Explorer desktop wallpaper / taskbar host windows (Progman / WorkerW)
+            let mut class_buf = [0u16; 64];
+            let class_len = GetClassNameW(fg, class_buf.as_mut_ptr(), class_buf.len() as i32);
+            if class_len > 0 {
+                let class_name = String::from_utf16_lossy(&class_buf[..(class_len as usize)]);
+                if is_windows_desktop_shell_class(&class_name) {
+                    return false;
+                }
+            }
+
             let mut rect = RECT {
                 left: 0,
                 top: 0,
                 right: 0,
                 bottom: 0,
             };
-            if GetWindowRect(fg, &mut rect) != 0 {
-                let sw = GetSystemMetrics(SM_CXSCREEN);
-                let sh = GetSystemMetrics(SM_CYSCREEN);
-                return rect.left <= 0
-                    && rect.top <= 0
-                    && (rect.right - rect.left) >= sw
-                    && (rect.bottom - rect.top) >= sh;
+            if GetWindowRect(fg, &mut rect) == 0 {
+                return false;
             }
-            false
+
+            let hmon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+            if hmon.is_null() {
+                return false;
+            }
+            let mut mi = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                rcMonitor: RECT {
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                },
+                rcWork: RECT {
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                },
+                dwFlags: 0,
+            };
+            if GetMonitorInfoW(hmon, &mut mi) == 0 {
+                return false;
+            }
+
+            rect.left <= mi.rcMonitor.left
+                && rect.top <= mi.rcMonitor.top
+                && rect.right >= mi.rcMonitor.right
+                && rect.bottom >= mi.rcMonitor.bottom
         }
     }
 
@@ -413,14 +608,48 @@ mod tests {
         assert!(!window_bounds_covers_display(
             0.0, 28.0, 1920.0, 1052.0, 0.0, 0.0, 1920.0, 1080.0
         ));
-        // Native Full Screen Space window covers full 1920x1080 display including menu bar -> IS fullscreen
+        // Native Full Screen Space / game window covers full 1920x1080 display -> IS fullscreen
         assert!(window_bounds_covers_display(
             0.0, 0.0, 1920.0, 1080.0, 0.0, 0.0, 1920.0, 1080.0
         ));
     }
 
     #[test]
+    fn handles_notch_macbook_fullscreen_video_without_false_positive_on_maximized_window() {
+        // 14" Notch MacBook Pro (1512x982, 38pt camera notch):
+        // Case A: Fullscreen video in Chrome/Safari with NSTitlebarFullScreenWindow companion -> TRUE
+        assert!(window_bounds_covers_notch_fullscreen_space(
+            0.0, 38.0, 1512.0, 944.0, 0.0, 0.0, 1512.0, 982.0, true, false
+        ));
+        // Case B: Fullscreen video in Full Screen Space with WindowManager Full Screen Space backdrop
+        // (e.g. while titlebar slides down on hover or custom fullscreen toolbar) -> TRUE
+        assert!(window_bounds_covers_notch_fullscreen_space(
+            0.0, 38.0, 1512.0, 944.0, 0.0, 0.0, 1512.0, 982.0, false, true
+        ));
+        // Case C: Ordinary maximized desktop window with visible Dock (Y=38, H=874) -> FALSE
+        assert!(!window_bounds_covers_notch_fullscreen_space(
+            0.0, 38.0, 1512.0, 874.0, 0.0, 0.0, 1512.0, 982.0, false, false
+        ));
+        // Case D (CRITICAL): Ordinary maximized desktop window on a notched MacBook when BOTH
+        // Menu Bar and Dock are set to auto-hide (spans full area below notch: Y=38, H=944,
+        // menu bar hidden, NO titlebar companion and NO Full Screen Space backdrop) -> MUST BE FALSE!
+        assert!(!window_bounds_covers_notch_fullscreen_space(
+            0.0, 38.0, 1512.0, 944.0, 0.0, 0.0, 1512.0, 982.0, false, false
+        ));
+        // Case E: Split-screen window inside Full Screen Space (half width 756) -> FALSE
+        assert!(!window_bounds_covers_notch_fullscreen_space(
+            0.0, 38.0, 756.0, 944.0, 0.0, 0.0, 1512.0, 982.0, true, true
+        ));
+
+        // Windows desktop shell classes must never count as fullscreen apps
+        assert!(is_windows_desktop_shell_class("Progman"));
+        assert!(is_windows_desktop_shell_class("WorkerW"));
+        assert!(!is_windows_desktop_shell_class("Chrome_WidgetWin_1"));
+    }
+
+    #[test]
     fn session_lock_probe_executes_safely() {
         let _ = is_session_locked();
+        let _ = is_fullscreen_busy();
     }
 }
