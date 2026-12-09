@@ -67,10 +67,27 @@ export interface UIDict {
     kegelShort: string;
     calfShort: string;
     breathShort: string;
+    instantReliefTitle: string;
+    instantReliefSub: string;
+    zonesCared: string;
+    zonesCoveredMeta: (covered: number, total: number) => string;
+    viewStats: string;
   };
   reminders: {
     builtinTitle: string;
     activeCount: (on: number, total: number) => string;
+    carePlansTitle: string;
+    carePlansSub: string;
+    applyPlan: string;
+    currentPlan: string;
+    cadenceEmpty: string;
+    cadenceSummary: (count: number, perHour: number) => string;
+    cadenceBalanced: string;
+    cadenceDense: string;
+    filterAll: (n: number) => string;
+    filterEnabled: (n: number) => string;
+    hydrationGroupTitle: string;
+    hydrationGroupSub: string;
     presetsTitle: string;
     customTitle: string;
     freeQuota: (used: number, max: number) => string;
@@ -138,6 +155,15 @@ export interface UIDict {
     hold: string;
     relax: string;
     cycles: string;
+    filterAllZones: string;
+    filterDiscreetOnly: (n: number) => string;
+    discreetBannerTitle: string;
+    discreetBannerSub: string;
+    zoneActiveBadge: (on: number, total: number) => string;
+    scheduleGuardLabel: string;
+    scheduleGuardOn: (summary: string) => string;
+    scheduleGuardOff: (summary: string) => string;
+    editInSchedule: string;
   };
   stats: {
     rangeToday: string;
@@ -179,12 +205,12 @@ export interface UIDict {
     manualExercise: string;
     manualDurationSecs: string;
     axes: {
-      eye: string;
-      neck_wrist: string;
-      thoracic: string;
-      lumbar: string;
-      pelvic: string;
-      circulation: string;
+      eyes: string;
+      neck_back: string;
+      wrist_hand: string;
+      lumbar_hip: string;
+      legs_energy: string;
+      core_breath: string;
     };
   };
   settings: {
@@ -341,11 +367,29 @@ const ZH_DICT: UIDict = {
     kegelShort: "凯格尔",
     calfShort: "提踵",
     breathShort: "生理叹息",
+    instantReliefTitle: "现在哪里累？· 即时自救",
+    instantReliefSub: "不等倒计时，点击酸痛部位立即开启 30–90 秒跟练放松",
+    zonesCared: "今日全身照顾",
+    zonesCoveredMeta: (covered, total) => `已照顾 ${covered} / ${total} 个部位`,
+    viewStats: "查看均衡度",
   },
   reminders: {
-    builtinTitle: "健康提醒",
+    builtinTitle: "按身体部位配置提醒",
     activeCount: (on, total) => `${on} / ${total} 已启用`,
-    presetsTitle: "场景预设",
+    carePlansTitle: "按痛点一键配方案",
+    carePlansSub: "无需逐条纠结，按你最明显的久坐困扰一键启用合适组合",
+    applyPlan: "一键套用",
+    currentPlan: "当前方案",
+    cadenceEmpty: "当前未启用定时提醒，可点击上方痛点方案一键开启",
+    cadenceSummary: (count, perHour) =>
+      `已启用 ${count} 项守护 · 预计工作时段每小时提醒约 ${perHour} 次`,
+    cadenceBalanced: "节奏适中",
+    cadenceDense: "提醒较密，建议保留 4–6 项核心痛点",
+    filterAll: (n) => `全部 (${n})`,
+    filterEnabled: (n) => `仅看已启用 (${n})`,
+    hydrationGroupTitle: "日常水分补给",
+    hydrationGroupSub: "忙碌屏蔽口渴信号 · 定时小口慢饮保持清醒代谢",
+    presetsTitle: "办公习惯预设",
     customTitle: "自定义规则",
     freeQuota: (used, max) => `${used}/${max}`,
     newRule: "新建规则",
@@ -412,6 +456,15 @@ const ZH_DICT: UIDict = {
     hold: "保持(s)",
     relax: "放松(s)",
     cycles: "组数",
+    filterAllZones: "按 6 大部位浏览",
+    filterDiscreetOnly: (n) => `仅看坐姿隐蔽 (${n})`,
+    discreetBannerTitle: "开放工位 · 坐姿隐蔽动作合集",
+    discreetBannerSub: "全部动作坐着不动声色即可完成，旁人视线几乎无感",
+    zoneActiveBadge: (on, total) => `${on}/${total} 守护`,
+    scheduleGuardLabel: "定时提醒",
+    scheduleGuardOn: (summary) => `已开启 · ${summary}`,
+    scheduleGuardOff: (summary) => `未开启（默认 ${summary}）`,
+    editInSchedule: "调整时间",
   },
   stats: {
     rangeToday: "今日",
@@ -453,12 +506,12 @@ const ZH_DICT: UIDict = {
     manualExercise: "训练项目",
     manualDurationSecs: "时长（秒）",
     axes: {
-      eye: "视觉",
-      neck_wrist: "颈腕",
-      thoracic: "肩背",
-      lumbar: "腰臀",
-      pelvic: "盆底",
-      circulation: "循环",
+      eyes: "眼与颌",
+      neck_back: "颈肩背",
+      wrist_hand: "手腕指",
+      lumbar_hip: "腰与髋",
+      legs_energy: "腿与活力",
+      core_breath: "核心呼吸",
     },
   },
   settings: {
@@ -493,7 +546,7 @@ const ZH_DICT: UIDict = {
     installNow: "下载并安装",
     upToDate: (v) => `v${v} 已是最新版本`,
     checkedAt: (t) => `检查于 ${t}`,
-    autoCheckUpdates: "启动时静默检查更新",
+    autoCheckUpdates: "启动与唤醒主面板时静默检查更新",
     preferencesTitle: "通用偏好",
     languageLabel: "界面语言",
     themeLabel: "外观主题",
@@ -616,11 +669,29 @@ const EN_DICT: UIDict = {
     kegelShort: "Pelvic",
     calfShort: "Soleus",
     breathShort: "Sigh",
+    instantReliefTitle: "Where Does It Feel Tight?",
+    instantReliefSub: "No need to wait for a timer — start a 30–90s reset for any sore area now",
+    zonesCared: "Today's Body Coverage",
+    zonesCoveredMeta: (covered, total) => `${covered} of ${total} body areas cared for`,
+    viewStats: "Body Radar",
   },
   reminders: {
-    builtinTitle: "Wellness Modules",
+    builtinTitle: "Reminders by Body Area",
     activeCount: (on, total) => `${on} of ${total} active`,
-    presetsTitle: "Workday Presets",
+    carePlansTitle: "One-Click Pain-Point Plans",
+    carePlansSub: "Pick a balanced schedule tailored to your primary desk strain",
+    applyPlan: "Apply Plan",
+    currentPlan: "Active Plan",
+    cadenceEmpty: "No reminders active — apply a care plan above to begin",
+    cadenceSummary: (count, perHour) =>
+      `${count} active rules · ~${perHour} reminders/hr during work`,
+    cadenceBalanced: "Balanced cadence",
+    cadenceDense: "Dense cadence — consider keeping 4–6 core rules",
+    filterAll: (n) => `All (${n})`,
+    filterEnabled: (n) => `Active (${n})`,
+    hydrationGroupTitle: "Daily Hydration",
+    hydrationGroupSub: "Gentle timed water sips before thirst sets in",
+    presetsTitle: "Workday Habit Presets",
     customTitle: "Custom Rules",
     freeQuota: (used, max) => `${used}/${max}`,
     newRule: "New Rule",
@@ -688,6 +759,15 @@ const EN_DICT: UIDict = {
     hold: "Hold(s)",
     relax: "Relax(s)",
     cycles: "Cycles",
+    filterAllZones: "Browse 6 Body Areas",
+    filterDiscreetOnly: (n) => `Seated · Discreet (${n})`,
+    discreetBannerTitle: "Open-Office Seated & Discreet Routines",
+    discreetBannerSub: "Subtle movements done quietly in your chair without drawing attention",
+    zoneActiveBadge: (on, total) => `${on}/${total} on`,
+    scheduleGuardLabel: "Auto Reminder",
+    scheduleGuardOn: (summary) => `Active · ${summary}`,
+    scheduleGuardOff: (summary) => `Off (default ${summary})`,
+    editInSchedule: "Adjust",
   },
   stats: {
     rangeToday: "Today",
@@ -729,12 +809,12 @@ const EN_DICT: UIDict = {
     manualExercise: "Module",
     manualDurationSecs: "Duration (seconds)",
     axes: {
-      eye: "Vision",
-      neck_wrist: "Neck & Wrist",
-      thoracic: "Upper Back",
-      lumbar: "Lumbar",
-      pelvic: "Pelvic",
-      circulation: "Circulation",
+      eyes: "Eyes & Jaw",
+      neck_back: "Neck & Back",
+      wrist_hand: "Wrist & Hand",
+      lumbar_hip: "Lumbar & Hip",
+      legs_energy: "Legs & Flow",
+      core_breath: "Core & Breath",
     },
   },
   settings: {
@@ -769,7 +849,8 @@ const EN_DICT: UIDict = {
     installNow: "Download & Install",
     upToDate: (v) => `v${v} is up to date`,
     checkedAt: (t) => `Checked ${t}`,
-    autoCheckUpdates: "Automatically check for updates on launch",
+    autoCheckUpdates:
+      "Automatically check for updates on launch and when opened",
     preferencesTitle: "Preferences",
     languageLabel: "Language",
     themeLabel: "Appearance",

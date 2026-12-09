@@ -38,6 +38,7 @@
   function initShowcaseTabs() {
     var tabs = document.querySelectorAll("[data-showcase-tab]");
     var panes = document.querySelectorAll("[data-showcase-pane]");
+    var captions = document.querySelectorAll("[data-showcase-caption]");
     if (!tabs.length || !panes.length) return;
 
     for (var i = 0; i < tabs.length; i++) {
@@ -53,6 +54,12 @@
           panes[p].setAttribute(
             "data-active",
             panes[p].getAttribute("data-showcase-pane") === key ? "true" : "false"
+          );
+        }
+        for (var c = 0; c < captions.length; c++) {
+          captions[c].setAttribute(
+            "data-active",
+            captions[c].getAttribute("data-showcase-caption") === key ? "true" : "false"
           );
         }
       });

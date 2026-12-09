@@ -7,14 +7,20 @@ import {
   LicenseView,
   ReminderTask,
   SchedulerSnapshot,
+  TaskKind,
 } from "../../types";
 import { api } from "../../lib/ipc";
 import {
   formatTriggerSummary,
   getDict,
+  getModuleShortName,
   resolveTaskCopy,
 } from "../../i18n";
-import { ModuleIcon, TactileSwitch } from "../../components/icons/DeskPulseIcons";
+import { BODY_ZONES, countZoneSets } from "../../lib/bodyZones";
+import {
+  ModuleIcon,
+  TactileSwitch,
+} from "../../components/icons/DeskPulseIcons";
 
 interface Props {
   locale: AppLocale;
@@ -25,6 +31,7 @@ interface Props {
   license: LicenseView;
   onRefresh: () => void;
   onNavigateTab: (tab: "reminders" | "workouts" | "stats" | "settings") => void;
+  onOpenWorkoutKind?: (kind: TaskKind) => void;
 }
 
 function formatSecsClock(secs: number | null): string {
@@ -47,6 +54,7 @@ export const TodayView: React.FC<Props> = ({
   scheduler,
   onRefresh,
   onNavigateTab,
+  onOpenWorkoutKind,
 }) => {
   const t = getDict(locale);
   const waterPct = Math.min(
@@ -92,6 +100,13 @@ export const TodayView: React.FC<Props> = ({
   const nearestCopy = nearestTask
     ? resolveTaskCopy(nearestTask.task, locale)
     : null;
+
+  const zoneProgress = BODY_ZONES.map((zone) => ({
+    zone,
+    sets: countZoneSets(zone.id, todayStats),
+  }));
+  const coveredZoneCount = zoneProgress.filter((z) => z.sets > 0).length;
+  const totalBodySets = zoneProgress.reduce((acc, z) => acc + z.sets, 0);
 
   const dateHeading = new Intl.DateTimeFormat(
     locale === "en" ? "en-US" : "zh-CN",
@@ -175,6 +190,7 @@ export const TodayView: React.FC<Props> = ({
             </div>
             {nearestTask && (
               <button
+                type="button"
                 onClick={() => api.triggerTaskNow(nearestTask.task.id)}
                 className="dp-btn-primary px-4 py-2.5 text-[12.5px]"
               >
@@ -193,6 +209,7 @@ export const TodayView: React.FC<Props> = ({
             </span>
             {scheduler.dnd_remaining_secs ? (
               <button
+                type="button"
                 onClick={() => handleDnd(null)}
                 className="dp-btn-primary px-3 py-1 text-[12px]"
               >
@@ -201,18 +218,21 @@ export const TodayView: React.FC<Props> = ({
             ) : (
               <>
                 <button
+                  type="button"
                   onClick={() => handleDnd(30)}
                   className="dp-btn-secondary px-2.5 py-1 text-[11.5px]"
                 >
                   {t.today.pause30m}
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleDnd(60)}
                   className="dp-btn-secondary px-2.5 py-1 text-[11.5px]"
                 >
                   {t.today.pause1h}
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleDnd(180)}
                   className="dp-btn-secondary px-2.5 py-1 text-[11.5px]"
                 >
@@ -237,6 +257,7 @@ export const TodayView: React.FC<Props> = ({
             <span className="h-3.5 w-[1px] bg-[var(--dp-border)]" />
 
             <button
+              type="button"
               onClick={() => onNavigateTab("workouts")}
               className="inline-flex items-center gap-1 text-[12px] font-medium hover:opacity-80 transition cursor-pointer"
               style={{ color: "var(--dp-accent)" }}
@@ -248,20 +269,92 @@ export const TodayView: React.FC<Props> = ({
         </div>
       </section>
 
-      {/* 4 Restrained Daily Metric Cards */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {/* Instant Symptom Self-Rescue ("Where Does It Feel Tight?") */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h3 className="text-[14px] font-semibold">
+              {t.today.instantReliefTitle}
+            </h3>
+            <p className="text-[12px] text-[var(--dp-ink-secondary)] mt-0.5">
+              {t.today.instantReliefSub}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          {zoneProgress.map(({ zone, sets }) => (
+            <div
+              key={zone.id}
+              className="dp-card p-3.5 flex flex-col justify-between gap-2.5"
+            >
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenWorkoutKind
+                    ? onOpenWorkoutKind(zone.representativeKind)
+                    : onNavigateTab("workouts")
+                }
+                className="text-left group cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="dp-icon-well !w-7 !h-7 !rounded-[7px] shrink-0">
+                      <ModuleIcon kind={zone.representativeKind} size={15} />
+                    </span>
+                    <span className="text-[13px] font-semibold text-[var(--dp-ink)] group-hover:text-[var(--dp-accent)] transition truncate">
+                      {zone.painTitle[locale]}
+                    </span>
+                  </div>
+                  {sets > 0 && (
+                    <span
+                      className="shrink-0 px-1.5 py-0.5 rounded-full text-[10.5px] font-medium tabular-nums"
+                      style={{
+                        backgroundColor: "var(--dp-accent-tint)",
+                        color: "var(--dp-accent)",
+                      }}
+                    >
+                      {sets} {t.common.sets}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11.5px] text-[var(--dp-ink-secondary)] truncate mt-1.5">
+                  {zone.symptomHint[locale]}
+                </p>
+              </button>
+
+              <div className="pt-2 border-t border-[var(--dp-border)] flex items-center justify-between gap-2">
+                <span className="text-[11px] text-[var(--dp-ink-muted)] truncate">
+                  {getModuleShortName(zone.representativeKind, locale)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => api.triggerTaskNow(zone.primaryTaskId)}
+                  className="dp-btn-secondary !px-2.5 !py-1 !text-[11px] shrink-0"
+                >
+                  <Play className="w-3 h-3 fill-current" />
+                  {t.common.start}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Hydration & Daily 6-Zone Coverage Summary */}
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         {/* Hydration */}
         <div className="dp-card p-4 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-[12px] text-[var(--dp-ink-secondary)]">
+              <span className="text-[12.5px] font-medium text-[var(--dp-ink-secondary)]">
                 {t.today.hydration}
               </span>
               <span style={{ color: "var(--dp-water)" }}>
                 <ModuleIcon kind="hydration" size={18} />
               </span>
             </div>
-            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
+            <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
               <span className="text-[24px] font-semibold tracking-[-0.02em]">
                 {todayStats.water_ml}
               </span>
@@ -279,14 +372,16 @@ export const TodayView: React.FC<Props> = ({
               />
             </div>
           </div>
-          <div className="mt-3.5 pt-2.5 border-t border-[var(--dp-border)] grid grid-cols-2 gap-1.5">
+          <div className="mt-3.5 pt-2.5 border-t border-[var(--dp-border)] grid grid-cols-2 gap-2">
             <button
+              type="button"
               onClick={() => handleQuickWater(150)}
               className="dp-btn-secondary py-1 text-[11.5px] tabular-nums"
             >
               +150 ml
             </button>
             <button
+              type="button"
               onClick={() => handleQuickWater(250)}
               className="dp-btn-secondary py-1 text-[11.5px] tabular-nums"
             >
@@ -295,113 +390,68 @@ export const TodayView: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Vision */}
+        {/* Daily Body Coverage */}
         <div className="dp-card p-4 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between">
-              <span className="text-[12px] text-[var(--dp-ink-secondary)]">
-                {t.today.vision}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12.5px] font-medium text-[var(--dp-ink-secondary)]">
+                {t.today.zonesCared}
               </span>
-              <span style={{ color: "var(--dp-accent)" }}>
-                <ModuleIcon kind="eye_rest" size={18} />
-              </span>
-            </div>
-            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
-              <span className="text-[24px] font-semibold tracking-[-0.02em]">
-                {todayStats.eye_rest_count + (todayStats.micro_check_count ?? 0)}
-              </span>
-              <span className="text-[11.5px] text-[var(--dp-ink-muted)]">
-                {t.today.sessionsUnit}
+              <span className="text-[11.5px] tabular-nums text-[var(--dp-ink-muted)]">
+                {t.today.zonesCoveredMeta(coveredZoneCount, BODY_ZONES.length)}
               </span>
             </div>
-          </div>
-          <div className="mt-3.5 pt-2.5 border-t border-[var(--dp-border)]">
-            <button
-              onClick={() => api.triggerTaskNow("builtin-eye-rest")}
-              className="w-full dp-btn-secondary py-1 text-[11.5px]"
-            >
-              {t.today.startEye20s}
-            </button>
-          </div>
-        </div>
 
-        {/* Cervical & Pelvic Core */}
-        <div className="dp-card p-4 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-[12px] text-[var(--dp-ink-secondary)]">
-                {t.today.upperBody}
-              </span>
-              <span style={{ color: "var(--dp-accent)" }}>
-                <ModuleIcon kind="cervical" size={18} />
-              </span>
-            </div>
-            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
+            <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
               <span className="text-[24px] font-semibold tracking-[-0.02em]">
-                {(todayStats.cervical_count ?? 0) +
-                  todayStats.kegel_count +
-                  (todayStats.wrist_count ?? 0)}
+                {totalBodySets}
               </span>
               <span className="text-[11.5px] text-[var(--dp-ink-muted)]">
                 {t.common.sets}
               </span>
             </div>
-          </div>
-          <div className="mt-3.5 pt-2.5 border-t border-[var(--dp-border)] grid grid-cols-2 gap-1.5">
-            <button
-              onClick={() => api.triggerTaskNow("builtin-cervical")}
-              className="dp-btn-secondary py-1 text-[11.5px]"
-            >
-              {t.today.cervicalShort}
-            </button>
-            <button
-              onClick={() => api.triggerTaskNow("builtin-kegel")}
-              className="dp-btn-secondary py-1 text-[11.5px]"
-            >
-              {t.today.kegelShort}
-            </button>
-          </div>
-        </div>
 
-        {/* Circulation & Breath */}
-        <div className="dp-card p-4 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-[12px] text-[var(--dp-ink-secondary)]">
-                {t.today.circulation}
-              </span>
-              <span style={{ color: "var(--dp-accent)" }}>
-                <ModuleIcon kind="calf_raise" size={18} />
-              </span>
-            </div>
-            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
-              <span className="text-[24px] font-semibold tracking-[-0.02em]">
-                {todayStats.calf_raise_count +
-                  (todayStats.ankle_pump_count ?? 0) +
-                  (todayStats.chair_squat_count ?? 0) +
-                  todayStats.standing_count +
-                  (todayStats.hip_flexor_count ?? 0) +
-                  (todayStats.upper_back_count ?? 0) +
-                  (todayStats.thoracic_rotation_count ?? 0) +
-                  (todayStats.breathing_count ?? 0)}
-              </span>
-              <span className="text-[11.5px] text-[var(--dp-ink-muted)]">
-                {t.common.sets}
-              </span>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {zoneProgress.map(({ zone, sets }) => (
+                <button
+                  key={zone.id}
+                  type="button"
+                  onClick={() =>
+                    onOpenWorkoutKind
+                      ? onOpenWorkoutKind(zone.representativeKind)
+                      : onNavigateTab("workouts")
+                  }
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[11px] font-medium transition cursor-pointer border"
+                  style={
+                    sets > 0
+                      ? {
+                          backgroundColor: "var(--dp-accent-tint)",
+                          borderColor: "var(--dp-accent-border)",
+                          color: "var(--dp-accent)",
+                        }
+                      : {
+                          backgroundColor: "var(--dp-surface-subtle)",
+                          borderColor: "var(--dp-border)",
+                          color: "var(--dp-ink-muted)",
+                        }
+                  }
+                >
+                  <span>{zone.shortTitle[locale]}</span>
+                  {sets > 0 && <span className="tabular-nums">{sets}</span>}
+                </button>
+              ))}
             </div>
           </div>
-          <div className="mt-3.5 pt-2.5 border-t border-[var(--dp-border)] grid grid-cols-2 gap-1.5">
+
+          <div className="mt-3.5 pt-2.5 border-t border-[var(--dp-border)] flex justify-end">
             <button
-              onClick={() => api.triggerTaskNow("builtin-calf-raise")}
-              className="dp-btn-secondary py-1 text-[11.5px]"
+              type="button"
+              onClick={() => onNavigateTab("stats")}
+              className="inline-flex items-center gap-1 text-[11.5px] font-medium hover:opacity-80 transition cursor-pointer"
+              style={{ color: "var(--dp-accent)" }}
             >
-              {t.today.calfShort}
-            </button>
-            <button
-              onClick={() => api.triggerTaskNow("builtin-breathing")}
-              className="dp-btn-secondary py-1 text-[11.5px]"
-            >
-              {t.today.breathShort}
+              {t.today.viewStats}
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -412,6 +462,7 @@ export const TodayView: React.FC<Props> = ({
         <div className="flex items-center justify-between pb-3 border-b border-[var(--dp-border)]">
           <h3 className="text-[13.5px] font-semibold">{t.today.activeQueue}</h3>
           <button
+            type="button"
             onClick={() => onNavigateTab("reminders")}
             className="inline-flex items-center gap-1 text-[12px] text-[var(--dp-ink-secondary)] hover:text-[var(--dp-ink)] transition cursor-pointer"
           >
@@ -467,6 +518,7 @@ export const TodayView: React.FC<Props> = ({
                       {st?.next_fire_label ?? "--"}
                     </span>
                     <button
+                      type="button"
                       onClick={() => api.triggerTaskNow(task.id)}
                       className="dp-btn-secondary px-2.5 py-1 text-[11.5px]"
                     >

@@ -1,6 +1,6 @@
 [package]
 name = "deskpulse"
-version = "0.1.10"
+version = "0.1.11"
 description = "轻刻 DeskPulse — 久坐健康提醒与引导式微运动桌面助手"
 authors = ["MaxMeng"]
 edition = "2021"

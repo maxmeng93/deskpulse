@@ -24,6 +24,7 @@ interface Props {
   license: LicenseView;
   onRefresh: () => void;
   onGoUpgrade: () => void;
+  onOpenWorkoutKind?: (kind: TaskKind) => void;
 }
 
 type RangeKey = "today" | "7d" | "30d" | "all";
@@ -149,6 +150,7 @@ export const StatsView: React.FC<Props> = ({
   license,
   onRefresh,
   onGoUpgrade,
+  onOpenWorkoutKind,
 }) => {
   const t = getDict(locale);
   const [range, setRange] = useState<RangeKey>("7d");
@@ -342,64 +344,77 @@ export const StatsView: React.FC<Props> = ({
         Math.round((raw / Math.max(1, targetPerDay * daysFactor)) * 100)
       );
 
-    const eyeRaw =
+    const eyesRaw =
       (catCounts.get("eye_rest") ?? 0) + (catCounts.get("micro_check") ?? 0);
-    const neckWristRaw =
-      (catCounts.get("cervical") ?? 0) + (catCounts.get("wrist") ?? 0);
-    const upperBackRaw =
+    const neckBackRaw =
+      (catCounts.get("cervical") ?? 0) +
       (catCounts.get("upper_back") ?? 0) +
       (catCounts.get("thoracic_rotation") ?? 0);
-    const lumbarRaw =
+    const wristRaw = catCounts.get("wrist") ?? 0;
+    const lumbarHipRaw =
       (catCounts.get("standing") ?? 0) + (catCounts.get("hip_flexor") ?? 0);
-    const pelvicRaw = catCounts.get("kegel") ?? 0;
-    const lowerBreathRaw =
+    const legsEnergyRaw =
       (catCounts.get("calf_raise") ?? 0) +
       (catCounts.get("ankle_pump") ?? 0) +
-      (catCounts.get("chair_squat") ?? 0) +
-      (catCounts.get("breathing") ?? 0);
+      (catCounts.get("chair_squat") ?? 0);
+    const coreBreathRaw =
+      (catCounts.get("kegel") ?? 0) + (catCounts.get("breathing") ?? 0);
 
-    const radarAxes = [
+    const radarAxes: {
+      key: string;
+      label: string;
+      score: number;
+      raw: number;
+      recommendTaskId: string;
+      recommendKind: TaskKind;
+    }[] = [
       {
-        key: "eye",
-        label: t.stats.axes.eye,
-        score: scoreNorm(eyeRaw, 4),
-        raw: eyeRaw,
+        key: "eyes",
+        label: t.stats.axes.eyes,
+        score: scoreNorm(eyesRaw, 4),
+        raw: eyesRaw,
         recommendTaskId: "builtin-eye-rest",
+        recommendKind: "eye_rest",
       },
       {
-        key: "neck_wrist",
-        label: t.stats.axes.neck_wrist,
-        score: scoreNorm(neckWristRaw, 2),
-        raw: neckWristRaw,
+        key: "neck_back",
+        label: t.stats.axes.neck_back,
+        score: scoreNorm(neckBackRaw, 2),
+        raw: neckBackRaw,
         recommendTaskId: "builtin-cervical",
+        recommendKind: "cervical",
       },
       {
-        key: "thoracic",
-        label: t.stats.axes.thoracic,
-        score: scoreNorm(upperBackRaw, 1),
-        raw: upperBackRaw,
-        recommendTaskId: "builtin-upper-back",
+        key: "wrist_hand",
+        label: t.stats.axes.wrist_hand,
+        score: scoreNorm(wristRaw, 1),
+        raw: wristRaw,
+        recommendTaskId: "builtin-wrist",
+        recommendKind: "wrist",
       },
       {
-        key: "lumbar",
-        label: t.stats.axes.lumbar,
-        score: scoreNorm(lumbarRaw, 1),
-        raw: lumbarRaw,
+        key: "lumbar_hip",
+        label: t.stats.axes.lumbar_hip,
+        score: scoreNorm(lumbarHipRaw, 1),
+        raw: lumbarHipRaw,
         recommendTaskId: "builtin-standing",
+        recommendKind: "standing",
       },
       {
-        key: "pelvic",
-        label: t.stats.axes.pelvic,
-        score: scoreNorm(pelvicRaw, 2),
-        raw: pelvicRaw,
-        recommendTaskId: "builtin-kegel",
-      },
-      {
-        key: "circulation",
-        label: t.stats.axes.circulation,
-        score: scoreNorm(lowerBreathRaw, 2),
-        raw: lowerBreathRaw,
+        key: "legs_energy",
+        label: t.stats.axes.legs_energy,
+        score: scoreNorm(legsEnergyRaw, 2),
+        raw: legsEnergyRaw,
         recommendTaskId: "builtin-calf-raise",
+        recommendKind: "calf_raise",
+      },
+      {
+        key: "core_breath",
+        label: t.stats.axes.core_breath,
+        score: scoreNorm(coreBreathRaw, 1),
+        raw: coreBreathRaw,
+        recommendTaskId: "builtin-breathing",
+        recommendKind: "breathing",
       },
     ];
 
@@ -976,15 +991,22 @@ export const StatsView: React.FC<Props> = ({
 
           {analytics.weakestAxis && (
             <div className="dp-subtle px-3 py-2.5 flex items-center justify-between gap-2">
-              <div className="text-[12px] min-w-0 truncate">
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenWorkoutKind?.(analytics.weakestAxis.recommendKind)
+                }
+                className="text-left text-[12px] min-w-0 truncate hover:text-[var(--dp-accent)] transition cursor-pointer"
+              >
                 <span className="text-[var(--dp-ink-muted)]">
                   {t.stats.lowestAxis}:{" "}
                 </span>
                 <span className="font-medium">
                   {analytics.weakestAxis.label}
                 </span>
-              </div>
+              </button>
               <button
+                type="button"
                 onClick={() =>
                   api.triggerTaskNow(analytics.weakestAxis.recommendTaskId)
                 }

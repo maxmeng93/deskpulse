@@ -43,6 +43,15 @@ import {
   resolveTaskCopy,
 } from "../../i18n";
 import {
+  BODY_ZONES,
+  CarePlanSpec,
+  estimateHourlyReminders,
+  getModuleMeta,
+  getPostureLabel,
+  PAIN_CARE_PLANS,
+  WORKOUT_MODULES,
+} from "../../lib/bodyZones";
+import {
   ModuleIcon,
   PresetIcon,
   TactileSwitch,
@@ -54,6 +63,9 @@ interface Props {
   scheduler: SchedulerSnapshot;
   license: LicenseView;
   soundVolume: number;
+  focusEditTaskId?: string | null;
+  focusEditSeq?: number;
+  onConsumeFocusEdit?: () => void;
   onRefresh: () => void;
   onGoUpgrade: () => void;
 }
@@ -64,11 +76,16 @@ export const RemindersView: React.FC<Props> = ({
   scheduler,
   license,
   soundVolume,
+  focusEditTaskId,
+  focusEditSeq,
+  onConsumeFocusEdit,
   onRefresh,
   onGoUpgrade,
 }) => {
   const t = getDict(locale);
   const [editingTask, setEditingTask] = useState<ReminderTask | null>(null);
+  const [onlyEnabledFilter, setOnlyEnabledFilter] = useState(false);
+  const [applyingPlanId, setApplyingPlanId] = useState<string | null>(null);
   const [newTimeInput, setNewTimeInput] = useState("10:30");
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
@@ -214,7 +231,48 @@ export const RemindersView: React.FC<Props> = ({
   const statusMap = new Map(scheduler.statuses.map((s) => [s.task_id, s]));
   const builtinTasks = tasks.filter((x) => x.builtin);
   const customTasks = tasks.filter((x) => !x.builtin);
+  const enabledBuiltinTasks = builtinTasks.filter((x) => x.enabled);
   const enabledCustomCount = customTasks.filter((x) => x.enabled).length;
+  const totalEnabledCount = tasks.filter((x) => x.enabled).length;
+  const hourlyLoad = estimateHourlyReminders(tasks);
+  const isDenseLoad = hourlyLoad > 6.5;
+
+  useEffect(() => {
+    if (!focusEditTaskId) return;
+    const target = tasks.find((x) => x.id === focusEditTaskId);
+    if (target) {
+      setErrorBanner(null);
+      openOrCloseEditor(structuredClone(target));
+    }
+    onConsumeFocusEdit?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusEditTaskId, focusEditSeq]);
+
+  const isPlanActive = (plan: CarePlanSpec): boolean => {
+    if (enabledBuiltinTasks.length !== plan.enabledTaskIds.length) return false;
+    const set = new Set(plan.enabledTaskIds);
+    return enabledBuiltinTasks.every((task) => set.has(task.id));
+  };
+
+  const handleApplyCarePlan = async (plan: CarePlanSpec) => {
+    if (applyingPlanId) return;
+    setErrorBanner(null);
+    setApplyingPlanId(plan.id);
+    try {
+      const targetSet = new Set(plan.enabledTaskIds);
+      for (const task of builtinTasks) {
+        const shouldEnable = targetSet.has(task.id);
+        if (task.enabled !== shouldEnable) {
+          await api.saveTask({ ...task, enabled: shouldEnable });
+        }
+      }
+      onRefresh();
+    } catch (err) {
+      setErrorBanner(cleanBackendError(err));
+    } finally {
+      setApplyingPlanId(null);
+    }
+  };
 
   const presets = getOfficePresets(locale);
   const weekdays = getWeekdayLabels(locale);
@@ -498,34 +556,99 @@ export const RemindersView: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Built-in Wellness Modules */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[14px] font-semibold">
-            {t.reminders.builtinTitle}
-          </h2>
-          <span className="text-[11.5px] tabular-nums text-[var(--dp-ink-muted)]">
-            {t.reminders.activeCount(
-              builtinTasks.filter((x) => x.enabled).length,
-              builtinTasks.length
-            )}
+      {/* Cadence Density Indicator */}
+      <div
+        className="rounded-[10px] px-4 py-2.5 border flex flex-wrap items-center justify-between gap-2 text-[12px]"
+        style={
+          totalEnabledCount === 0
+            ? {
+                backgroundColor: "var(--dp-surface-subtle)",
+                borderColor: "var(--dp-border)",
+                color: "var(--dp-ink-secondary)",
+              }
+            : isDenseLoad
+              ? {
+                  backgroundColor: "var(--dp-warn-tint)",
+                  borderColor: "var(--dp-warn-border)",
+                  color: "var(--dp-ink)",
+                }
+              : {
+                  backgroundColor: "var(--dp-surface)",
+                  borderColor: "var(--dp-border)",
+                  color: "var(--dp-ink)",
+                }
+        }
+      >
+        <div className="flex items-center gap-2">
+          <span
+            className="w-2 h-2 rounded-full shrink-0"
+            style={{
+              backgroundColor:
+                totalEnabledCount === 0
+                  ? "var(--dp-border-strong)"
+                  : isDenseLoad
+                    ? "var(--dp-warn)"
+                    : "var(--dp-accent)",
+            }}
+          />
+          <span className="tabular-nums">
+            {totalEnabledCount === 0
+              ? t.reminders.cadenceEmpty
+              : t.reminders.cadenceSummary(totalEnabledCount, hourlyLoad)}
           </span>
         </div>
 
-        <div className="dp-card divide-y divide-[var(--dp-border)]">
-          {builtinTasks.map((task) => {
-            const st = statusMap.get(task.id);
-            const copy = resolveTaskCopy(task, locale);
+        {totalEnabledCount > 0 && (
+          <span
+            className="px-2 py-0.5 rounded-full text-[11px] font-medium"
+            style={
+              isDenseLoad
+                ? {
+                    backgroundColor: "rgba(122, 84, 25, 0.10)",
+                    color: "var(--dp-warn)",
+                  }
+                : {
+                    backgroundColor: "var(--dp-accent-tint)",
+                    color: "var(--dp-accent)",
+                  }
+            }
+          >
+            {isDenseLoad
+              ? t.reminders.cadenceDense
+              : t.reminders.cadenceBalanced}
+          </span>
+        )}
+      </div>
+
+      {/* One-Click Pain-Point Care Plans */}
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-[14px] font-semibold">
+            {t.reminders.carePlansTitle}
+          </h2>
+          <p className="text-[12px] text-[var(--dp-ink-secondary)] mt-0.5">
+            {t.reminders.carePlansSub}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {PAIN_CARE_PLANS.map((plan) => {
+            const matched = isPlanActive(plan);
             return (
               <div
-                key={task.id}
-                className="px-4 py-3.5 flex items-center justify-between gap-4"
+                key={plan.id}
+                className="dp-card p-3.5 flex items-start justify-between gap-3"
+                style={
+                  matched
+                    ? { borderColor: "var(--dp-accent)" }
+                    : undefined
+                }
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-start gap-2.5 min-w-0">
                   <span
-                    className="dp-icon-well"
+                    className="dp-icon-well !w-8 !h-8 shrink-0"
                     style={
-                      task.kind === "hydration"
+                      plan.iconKind === "hydration"
                         ? {
                             backgroundColor: "var(--dp-water-tint)",
                             color: "var(--dp-water)",
@@ -533,53 +656,290 @@ export const RemindersView: React.FC<Props> = ({
                         : undefined
                     }
                   >
-                    <ModuleIcon kind={task.kind} size={19} />
+                    <ModuleIcon kind={plan.iconKind} size={17} />
                   </span>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[13.5px] font-medium truncate">
-                        {copy.title}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[13px] font-semibold">
+                        {plan.title[locale]}
                       </span>
-                      <span className="dp-badge tabular-nums">
-                        {formatTriggerSummary(task.trigger, locale)}
+                      <span className="dp-badge !text-[10.5px]">
+                        {plan.badge[locale]}
                       </span>
-                      {task.enabled && st && (
-                        <span className="text-[11px] font-mono tabular-nums text-[var(--dp-ink-muted)]">
-                          {st.next_fire_label}
-                        </span>
-                      )}
                     </div>
-                    <p className="text-[12px] text-[var(--dp-ink-secondary)] truncate mt-0.5">
-                      {copy.subtitle}
+                    <p className="text-[11.5px] text-[var(--dp-ink-secondary)] leading-relaxed mt-1">
+                      {plan.desc[locale]}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    onClick={() => api.triggerTaskNow(task.id)}
-                    title={t.common.preview}
-                    className="dp-btn-ghost p-2"
-                  >
-                    <Play className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => {
-                      setErrorBanner(null);
-                      openOrCloseEditor(structuredClone(task));
-                    }}
-                    title={t.common.edit}
-                    className="dp-btn-ghost p-2"
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                  </button>
-                  <div className="pl-1">
-                    <TactileSwitch
-                      checked={task.enabled}
-                      onChange={(next) => handleToggleTask(task, next)}
-                      ariaLabel={copy.title}
-                    />
+                <button
+                  type="button"
+                  disabled={matched || applyingPlanId !== null}
+                  onClick={() => handleApplyCarePlan(plan)}
+                  className={
+                    matched
+                      ? "dp-btn-secondary shrink-0 px-2.5 py-1.5 text-[11.5px] !cursor-default"
+                      : "dp-btn-primary shrink-0 px-2.5 py-1.5 text-[11.5px]"
+                  }
+                >
+                  {matched ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      {t.reminders.currentPlan}
+                    </>
+                  ) : (
+                    t.reminders.applyPlan
+                  )}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Built-in Wellness Modules Grouped by Body Area */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-[14px] font-semibold">
+              {t.reminders.builtinTitle}
+            </h2>
+            <span className="text-[11.5px] tabular-nums text-[var(--dp-ink-muted)]">
+              {t.reminders.activeCount(
+                enabledBuiltinTasks.length,
+                builtinTasks.length
+              )}
+            </span>
+          </div>
+
+          <div className="dp-segmented">
+            <button
+              type="button"
+              data-active={!onlyEnabledFilter}
+              onClick={() => setOnlyEnabledFilter(false)}
+              className="dp-segmented-item !px-2.5 !py-0.5 !text-[11px]"
+            >
+              {t.reminders.filterAll(builtinTasks.length)}
+            </button>
+            <button
+              type="button"
+              data-active={onlyEnabledFilter}
+              onClick={() => setOnlyEnabledFilter(true)}
+              className="dp-segmented-item !px-2.5 !py-0.5 !text-[11px]"
+            >
+              {t.reminders.filterEnabled(enabledBuiltinTasks.length)}
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          {/* Hydration Card */}
+          {(() => {
+            const hydrationTask = builtinTasks.find(
+              (x) => x.kind === "hydration"
+            );
+            if (!hydrationTask) return null;
+            if (onlyEnabledFilter && !hydrationTask.enabled) return null;
+            const st = statusMap.get(hydrationTask.id);
+            const copy = resolveTaskCopy(hydrationTask, locale);
+            return (
+              <div className="dp-card overflow-hidden">
+                <div className="px-4 py-2 bg-[var(--dp-surface-subtle)] border-b border-[var(--dp-border)] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[12.5px] font-semibold text-[var(--dp-ink)]">
+                      {t.reminders.hydrationGroupTitle}
+                    </span>
+                    <span className="text-[11.5px] text-[var(--dp-ink-muted)] truncate">
+                      {t.reminders.hydrationGroupSub}
+                    </span>
                   </div>
+                  <span className="text-[11px] tabular-nums text-[var(--dp-ink-muted)] shrink-0">
+                    {hydrationTask.enabled ? "1 / 1" : "0 / 1"}
+                  </span>
+                </div>
+
+                <div className="px-4 py-3.5 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className="dp-icon-well"
+                      style={{
+                        backgroundColor: "var(--dp-water-tint)",
+                        color: "var(--dp-water)",
+                      }}
+                    >
+                      <ModuleIcon kind="hydration" size={19} />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[13.5px] font-medium truncate">
+                          {copy.title}
+                        </span>
+                        <span className="dp-badge tabular-nums">
+                          {formatTriggerSummary(hydrationTask.trigger, locale)}
+                        </span>
+                        {hydrationTask.enabled && st && (
+                          <span className="text-[11px] font-mono tabular-nums text-[var(--dp-ink-muted)]">
+                            {st.next_fire_label}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[12px] text-[var(--dp-ink-secondary)] truncate mt-0.5">
+                        {copy.subtitle}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => api.triggerTaskNow(hydrationTask.id)}
+                      title={t.common.preview}
+                      className="dp-btn-ghost p-2"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setErrorBanner(null);
+                        openOrCloseEditor(structuredClone(hydrationTask));
+                      }}
+                      title={t.common.edit}
+                      className="dp-btn-ghost p-2"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                    </button>
+                    <div className="pl-1">
+                      <TactileSwitch
+                        checked={hydrationTask.enabled}
+                        onChange={(next) =>
+                          handleToggleTask(hydrationTask, next)
+                        }
+                        ariaLabel={copy.title}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* 6 Body Zones Grouped Cards */}
+          {BODY_ZONES.map((zone) => {
+            const zoneTaskIds = WORKOUT_MODULES.filter(
+              (m) => m.zone === zone.id
+            ).map((m) => m.taskId);
+            const allZoneTasks = zoneTaskIds
+              .map((id) => builtinTasks.find((tItem) => tItem.id === id))
+              .filter((x): x is ReminderTask => Boolean(x));
+            const shownTasks = onlyEnabledFilter
+              ? allZoneTasks.filter((x) => x.enabled)
+              : allZoneTasks;
+
+            if (shownTasks.length === 0) return null;
+            const enabledInZone = allZoneTasks.filter((x) => x.enabled).length;
+
+            return (
+              <div key={zone.id} className="dp-card overflow-hidden">
+                <div className="px-4 py-2 bg-[var(--dp-surface-subtle)] border-b border-[var(--dp-border)] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[12.5px] font-semibold text-[var(--dp-ink)] shrink-0">
+                      {zone.title[locale]}
+                    </span>
+                    <span className="text-[11.5px] text-[var(--dp-ink-muted)] truncate">
+                      {zone.symptomHint[locale]}
+                    </span>
+                  </div>
+                  <span
+                    className="text-[11px] tabular-nums shrink-0 font-medium"
+                    style={{
+                      color:
+                        enabledInZone > 0
+                          ? "var(--dp-accent)"
+                          : "var(--dp-ink-muted)",
+                    }}
+                  >
+                    {enabledInZone} / {allZoneTasks.length}
+                  </span>
+                </div>
+
+                <div className="divide-y divide-[var(--dp-border)]">
+                  {shownTasks.map((task) => {
+                    const st = statusMap.get(task.id);
+                    const copy = resolveTaskCopy(task, locale);
+                    const meta = getModuleMeta(task.kind);
+                    return (
+                      <div
+                        key={task.id}
+                        className="px-4 py-3.5 flex items-center justify-between gap-4"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="dp-icon-well">
+                            <ModuleIcon kind={task.kind} size={19} />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[13.5px] font-medium truncate">
+                                {copy.title}
+                              </span>
+                              {meta && (
+                                <span
+                                  className={`dp-badge !text-[10.5px] ${
+                                    meta.posture === "seated_discreet"
+                                      ? "dp-badge-accent"
+                                      : ""
+                                  }`}
+                                >
+                                  {getPostureLabel(meta.posture, locale)}
+                                </span>
+                              )}
+                              <span className="dp-badge tabular-nums">
+                                {formatTriggerSummary(task.trigger, locale)}
+                              </span>
+                              {task.enabled && st && (
+                                <span className="text-[11px] font-mono tabular-nums text-[var(--dp-ink-muted)]">
+                                  {st.next_fire_label}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[12px] text-[var(--dp-ink-secondary)] truncate mt-0.5">
+                              {copy.subtitle}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => api.triggerTaskNow(task.id)}
+                            title={t.common.preview}
+                            className="dp-btn-ghost p-2"
+                          >
+                            <Play className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setErrorBanner(null);
+                              openOrCloseEditor(structuredClone(task));
+                            }}
+                            title={t.common.edit}
+                            className="dp-btn-ghost p-2"
+                          >
+                            <SlidersHorizontal className="w-3.5 h-3.5" />
+                          </button>
+                          <div className="pl-1">
+                            <TactileSwitch
+                              checked={task.enabled}
+                              onChange={(next) => handleToggleTask(task, next)}
+                              ariaLabel={copy.title}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             );

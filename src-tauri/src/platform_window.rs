@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
     AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
@@ -30,6 +31,7 @@ pub fn open_or_focus_dashboard(app: &AppHandle) {
             let _ = win.show();
             let _ = win.set_focus();
             activate_macos_app_and_window(&win);
+            crate::maybe_trigger_silent_update_check(&app_handle, 350);
             return;
         }
 
@@ -49,6 +51,7 @@ pub fn open_or_focus_dashboard(app: &AppHandle) {
             let _ = win.show();
             let _ = win.set_focus();
             activate_macos_app_and_window(&win);
+            crate::maybe_trigger_silent_update_check(&app_handle, 350);
         }
     });
 }
@@ -82,11 +85,20 @@ fn activate_macos_app_and_window(win: &WebviewWindow) {
 #[cfg(not(target_os = "macos"))]
 fn activate_macos_app_and_window(_win: &WebviewWindow) {}
 
-/// Attaches destroy-on-close behavior to the main window so background memory stays tiny.
+/// Attaches destroy-on-close behavior and background-to-foreground update checks to the main window.
 pub fn attach_main_close_destroy_hook(app: AppHandle, win: &WebviewWindow) {
     let win_clone = win.clone();
-    win.on_window_event(move |event| {
-        if let WindowEvent::Destroyed = event {
+    let was_unfocused = AtomicBool::new(false);
+    win.on_window_event(move |event| match event {
+        WindowEvent::Focused(false) => {
+            was_unfocused.store(true, Ordering::Relaxed);
+        }
+        WindowEvent::Focused(true) => {
+            if was_unfocused.swap(false, Ordering::Relaxed) {
+                crate::maybe_trigger_silent_update_check(&app, 250);
+            }
+        }
+        WindowEvent::Destroyed => {
             #[cfg(target_os = "macos")]
             {
                 let app_for_policy = app.clone();
@@ -98,6 +110,7 @@ pub fn attach_main_close_destroy_hook(app: AppHandle, win: &WebviewWindow) {
             }
             let _ = &win_clone;
         }
+        _ => {}
     });
 }
 

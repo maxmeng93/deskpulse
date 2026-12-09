@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Check, Lock, Play } from "lucide-react";
+import { Check, Lock, Play, SlidersHorizontal } from "lucide-react";
 import {
   AppLocale,
   AppSettings,
@@ -10,9 +10,24 @@ import {
   TaskKind,
 } from "../../types";
 import { resolveBuiltinExerciseGuide } from "../../lib/trainingResolver";
-import { getDict, getModuleShortName } from "../../i18n";
+import {
+  formatTriggerSummary,
+  getDict,
+  getModuleShortName,
+} from "../../i18n";
+import {
+  BODY_ZONES,
+  BodyZoneId,
+  getPostureLabel,
+  getZoneForKind,
+  WORKOUT_MODULES,
+} from "../../lib/bodyZones";
 import { TrainingVisualStage } from "../../components/animations/TrainingVisualStage";
-import { ModuleIcon, NavIcon } from "../../components/icons/DeskPulseIcons";
+import {
+  ModuleIcon,
+  NavIcon,
+  TactileSwitch,
+} from "../../components/icons/DeskPulseIcons";
 import { api } from "../../lib/ipc";
 
 interface Props {
@@ -22,25 +37,11 @@ interface Props {
   license: LicenseView;
   focusKind?: TaskKind | null;
   focusSeq?: number;
+  onConsumeFocusKind?: () => void;
   onRefresh: () => void;
   onGoUpgrade: () => void;
+  onOpenScheduleRule?: (taskId: string) => void;
 }
-
-const STUDIO_MODULES: { kind: TaskKind; taskId: string }[] = [
-  { kind: "cervical", taskId: "builtin-cervical" },
-  { kind: "upper_back", taskId: "builtin-upper-back" },
-  { kind: "thoracic_rotation", taskId: "builtin-thoracic-rotation" },
-  { kind: "wrist", taskId: "builtin-wrist" },
-  { kind: "standing", taskId: "builtin-standing" },
-  { kind: "hip_flexor", taskId: "builtin-hip-flexor" },
-  { kind: "chair_squat", taskId: "builtin-chair-squat" },
-  { kind: "calf_raise", taskId: "builtin-calf-raise" },
-  { kind: "ankle_pump", taskId: "builtin-ankle-pump" },
-  { kind: "kegel", taskId: "builtin-kegel" },
-  { kind: "breathing", taskId: "builtin-breathing" },
-  { kind: "eye_rest", taskId: "builtin-eye-rest" },
-  { kind: "micro_check", taskId: "builtin-micro-check" },
-];
 
 export const WorkoutsView: React.FC<Props> = ({
   locale,
@@ -49,16 +50,23 @@ export const WorkoutsView: React.FC<Props> = ({
   license,
   focusKind,
   focusSeq,
+  onConsumeFocusKind,
   onRefresh,
   onGoUpgrade,
+  onOpenScheduleRule,
 }) => {
   const t = getDict(locale);
 
-  const [selectedKind, setSelectedKind] = useState<TaskKind>(
-    focusKind && STUDIO_MODULES.some((m) => m.kind === focusKind)
+  const initialKind: TaskKind =
+    focusKind && WORKOUT_MODULES.some((m) => m.kind === focusKind)
       ? focusKind
-      : "cervical"
+      : "cervical";
+
+  const [selectedKind, setSelectedKind] = useState<TaskKind>(initialKind);
+  const [selectedZone, setSelectedZone] = useState<BodyZoneId>(
+    () => getZoneForKind(initialKind).id
   );
+  const [discreetOnly, setDiscreetOnly] = useState(false);
   const [previewPrivacy, setPreviewPrivacy] = useState(false);
   const [previewModeOverride, setPreviewModeOverride] = useState<string | null>(
     null
@@ -66,13 +74,31 @@ export const WorkoutsView: React.FC<Props> = ({
   const [demoPhaseIdx, setDemoPhaseIdx] = useState(0);
   const [demoProgress, setDemoProgress] = useState(0);
 
+  const discreetModules = useMemo(
+    () => WORKOUT_MODULES.filter((m) => m.posture === "seated_discreet"),
+    []
+  );
+
+  const visibleModules = useMemo(
+    () =>
+      discreetOnly
+        ? discreetModules
+        : WORKOUT_MODULES.filter((m) => m.zone === selectedZone),
+    [discreetOnly, discreetModules, selectedZone]
+  );
+
+  const taskMap = useMemo(
+    () => new Map(tasks.map((task) => [task.id, task])),
+    [tasks]
+  );
+
   const guide = useMemo(
     () => resolveBuiltinExerciseGuide(selectedKind, locale),
     [selectedKind, locale]
   );
   const tabMeta =
-    STUDIO_MODULES.find((x) => x.kind === selectedKind) ?? STUDIO_MODULES[0];
-  const boundTask = tasks.find((x) => x.id === tabMeta.taskId);
+    WORKOUT_MODULES.find((x) => x.kind === selectedKind) ?? WORKOUT_MODULES[0];
+  const boundTask = taskMap.get(tabMeta.taskId);
 
   const activePreviewMode =
     guide?.modes.find(
@@ -80,9 +106,14 @@ export const WorkoutsView: React.FC<Props> = ({
     ) ?? guide?.modes[0];
 
   useEffect(() => {
-    if (focusKind && STUDIO_MODULES.some((m) => m.kind === focusKind)) {
+    if (!focusKind) return;
+    if (WORKOUT_MODULES.some((m) => m.kind === focusKind)) {
       setSelectedKind(focusKind);
+      setSelectedZone(getZoneForKind(focusKind).id);
+      setDiscreetOnly(false);
     }
+    onConsumeFocusKind?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKind, focusSeq]);
 
   useEffect(() => {
@@ -133,6 +164,35 @@ export const WorkoutsView: React.FC<Props> = ({
     cycles: 10,
   };
 
+  const handleSelectZone = (zoneId: BodyZoneId) => {
+    setDiscreetOnly(false);
+    setSelectedZone(zoneId);
+    const inZone = WORKOUT_MODULES.filter((m) => m.zone === zoneId);
+    if (inZone.length > 0 && !inZone.some((m) => m.kind === selectedKind)) {
+      setSelectedKind(inZone[0].kind);
+    }
+  };
+
+  const handleToggleDiscreetMode = (nextDiscreet: boolean) => {
+    setDiscreetOnly(nextDiscreet);
+    if (nextDiscreet) {
+      if (!discreetModules.some((m) => m.kind === selectedKind)) {
+        setSelectedKind(discreetModules[0].kind);
+      }
+    } else {
+      setSelectedZone(getZoneForKind(selectedKind).id);
+    }
+  };
+
+  const handleToggleScheduledReminder = async (nextEnabled: boolean) => {
+    if (!boundTask) return;
+    await api.saveTask({
+      ...boundTask,
+      enabled: nextEnabled,
+    });
+    onRefresh();
+  };
+
   const handleSelectDefaultMode = async (modeId: string) => {
     if (!boundTask) return;
     await api.saveTask({
@@ -156,30 +216,170 @@ export const WorkoutsView: React.FC<Props> = ({
   if (!guide) return null;
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <header className="flex items-center justify-between">
+    <div className="space-y-5">
+      {/* Header + Browse Mode Filter */}
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[22px] font-semibold tracking-[-0.02em]">
           {t.nav.workouts}
         </h1>
+
+        <div className="dp-segmented">
+          <button
+            type="button"
+            data-active={!discreetOnly}
+            onClick={() => handleToggleDiscreetMode(false)}
+            className="dp-segmented-item !px-3 !py-1 !text-[11.5px]"
+          >
+            {t.workouts.filterAllZones}
+          </button>
+          <button
+            type="button"
+            data-active={discreetOnly}
+            onClick={() => handleToggleDiscreetMode(true)}
+            className="dp-segmented-item !px-3 !py-1 !text-[11.5px]"
+          >
+            {t.workouts.filterDiscreetOnly(discreetModules.length)}
+          </button>
+        </div>
       </header>
 
-      {/* Module Selector Strip (Zero Emojis — Custom SVGs) */}
-      <div className="flex flex-wrap gap-1.5">
-        {STUDIO_MODULES.map((m) => {
+      {/* 6 Body Zones Grid (or Discreet Office Banner) */}
+      {!discreetOnly ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          {BODY_ZONES.map((zone) => {
+            const active = selectedZone === zone.id;
+            const zoneMods = WORKOUT_MODULES.filter((m) => m.zone === zone.id);
+            const enabledInZone = zoneMods.filter(
+              (m) => taskMap.get(m.taskId)?.enabled
+            ).length;
+
+            return (
+              <button
+                key={zone.id}
+                type="button"
+                onClick={() => handleSelectZone(zone.id)}
+                className={`text-left rounded-[11px] px-3.5 py-3 transition cursor-pointer border ${
+                  active
+                    ? "bg-[var(--dp-surface)] border-[var(--dp-accent)] shadow-[0_1px_3px_rgba(30,91,73,0.10)]"
+                    : "bg-[var(--dp-surface)] border-[var(--dp-border)] hover:border-[var(--dp-border-strong)]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="inline-flex w-7 h-7 rounded-[7px] items-center justify-center shrink-0 border"
+                      style={
+                        active
+                          ? {
+                              backgroundColor: "var(--dp-accent)",
+                              borderColor: "var(--dp-accent)",
+                              color: "var(--dp-accent-fg)",
+                            }
+                          : {
+                              backgroundColor: "var(--dp-surface-subtle)",
+                              borderColor: "var(--dp-border)",
+                              color: "var(--dp-accent)",
+                            }
+                      }
+                    >
+                      <ModuleIcon kind={zone.representativeKind} size={15} />
+                    </span>
+                    <span className="text-[13px] font-semibold text-[var(--dp-ink)] truncate">
+                      {zone.title[locale]}
+                    </span>
+                  </div>
+
+                  {enabledInZone > 0 && (
+                    <span
+                      className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10.5px] font-medium tabular-nums"
+                      style={{
+                        backgroundColor: "var(--dp-accent-tint)",
+                        color: "var(--dp-accent)",
+                      }}
+                    >
+                      <span
+                        className="w-1.5 h-1.5 rounded-full"
+                        style={{ backgroundColor: "var(--dp-accent)" }}
+                      />
+                      {t.workouts.zoneActiveBadge(
+                        enabledInZone,
+                        zoneMods.length
+                      )}
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-[11.5px] text-[var(--dp-ink-secondary)] truncate mt-1.5">
+                  {zone.symptomHint[locale]}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div
+          className="rounded-[11px] px-4 py-3 border flex items-center justify-between gap-3"
+          style={{
+            backgroundColor: "var(--dp-accent-tint)",
+            borderColor: "var(--dp-accent-border)",
+          }}
+        >
+          <div>
+            <div
+              className="text-[13px] font-semibold"
+              style={{ color: "var(--dp-accent)" }}
+            >
+              {t.workouts.discreetBannerTitle}
+            </div>
+            <div className="text-[11.5px] text-[var(--dp-ink-secondary)] mt-0.5">
+              {t.workouts.discreetBannerSub}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Focused Module Strip within Active Body Zone */}
+      <div className="flex flex-wrap gap-2">
+        {visibleModules.map((m) => {
           const active = selectedKind === m.kind;
+          const isScheduled = Boolean(taskMap.get(m.taskId)?.enabled);
           return (
             <button
               key={m.kind}
-              onClick={() => setSelectedKind(m.kind)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-[12px] font-medium transition cursor-pointer border ${
+              type="button"
+              onClick={() => {
+                setSelectedKind(m.kind);
+                if (!discreetOnly) {
+                  setSelectedZone(m.zone);
+                }
+              }}
+              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-[9px] text-[12.5px] font-medium transition cursor-pointer border ${
                 active
                   ? "bg-[var(--dp-accent)] text-[var(--dp-accent-fg)] border-transparent"
-                  : "bg-[var(--dp-surface)] text-[var(--dp-ink-secondary)] border-[var(--dp-border)] hover:text-[var(--dp-ink)] hover:border-[var(--dp-border-strong)]"
+                  : "bg-[var(--dp-surface)] text-[var(--dp-ink)] border-[var(--dp-border)] hover:border-[var(--dp-border-strong)]"
               }`}
             >
               <ModuleIcon kind={m.kind} size={15} />
               <span>{getModuleShortName(m.kind, locale)}</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-[5px] text-[10.5px] font-normal ${
+                  active
+                    ? "bg-white/18 text-[var(--dp-accent-fg)]"
+                    : "bg-[var(--dp-surface-subtle)] text-[var(--dp-ink-secondary)]"
+                }`}
+              >
+                {getPostureLabel(m.posture, locale)}
+              </span>
+              {isScheduled && (
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{
+                    backgroundColor: active
+                      ? "var(--dp-accent-fg)"
+                      : "var(--dp-accent)",
+                  }}
+                />
+              )}
             </button>
           );
         })}
@@ -197,6 +397,7 @@ export const WorkoutsView: React.FC<Props> = ({
             </span>
 
             <button
+              type="button"
               onClick={() => setPreviewPrivacy((p) => !p)}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[11.5px] font-medium transition cursor-pointer border ${
                 previewPrivacy
@@ -241,6 +442,7 @@ export const WorkoutsView: React.FC<Props> = ({
                 return (
                   <button
                     key={m.id}
+                    type="button"
                     onClick={() => {
                       setPreviewModeOverride(m.id);
                       setDemoPhaseIdx(0);
@@ -273,23 +475,83 @@ export const WorkoutsView: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Form Cues Card */}
+        {/* Form Cues + Integrated Reminder Switch */}
         <div className="lg:col-span-3 dp-card p-5 space-y-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2.5">
-              <span className="dp-icon-well !w-8 !h-8">
-                <ModuleIcon kind={selectedKind} size={18} />
-              </span>
-              <div>
-                <h2 className="text-[16px] font-semibold tracking-[-0.015em]">
-                  {guide.name}
-                </h2>
-                <p className="text-[12px] text-[var(--dp-ink-secondary)]">
-                  {guide.tagline}
-                </p>
+          <div className="space-y-2.5">
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="dp-icon-well !w-8 !h-8 shrink-0">
+                  <ModuleIcon kind={selectedKind} size={18} />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-[16px] font-semibold tracking-[-0.015em]">
+                      {guide.name}
+                    </h2>
+                    <span
+                      className={`dp-badge ${
+                        tabMeta.posture === "seated_discreet"
+                          ? "dp-badge-accent"
+                          : ""
+                      }`}
+                    >
+                      {getPostureLabel(tabMeta.posture, locale)}
+                    </span>
+                  </div>
+                  <p className="text-[12px] text-[var(--dp-ink-secondary)] mt-0.5">
+                    {guide.tagline}
+                  </p>
+                </div>
               </div>
             </div>
-            <p className="text-[12.5px] text-[var(--dp-ink-secondary)] leading-relaxed pt-1">
+
+            {/* Direct Schedule Guard Toggle inside Studio */}
+            {boundTask && (
+              <div className="rounded-[9px] px-3 py-2 bg-[var(--dp-surface-subtle)] border border-[var(--dp-border)] flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0 text-[12px]">
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{
+                      backgroundColor: boundTask.enabled
+                        ? "var(--dp-accent)"
+                        : "var(--dp-border-strong)",
+                    }}
+                  />
+                  <span className="font-medium text-[var(--dp-ink)] shrink-0">
+                    {t.workouts.scheduleGuardLabel}
+                  </span>
+                  <span className="text-[var(--dp-ink-secondary)] truncate tabular-nums">
+                    {boundTask.enabled
+                      ? t.workouts.scheduleGuardOn(
+                          formatTriggerSummary(boundTask.trigger, locale)
+                        )
+                      : t.workouts.scheduleGuardOff(
+                          formatTriggerSummary(boundTask.trigger, locale)
+                        )}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2.5 shrink-0">
+                  {onOpenScheduleRule && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenScheduleRule(boundTask.id)}
+                      className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--dp-ink-secondary)] hover:text-[var(--dp-ink)] transition cursor-pointer"
+                    >
+                      <SlidersHorizontal className="w-3 h-3" />
+                      <span>{t.workouts.editInSchedule}</span>
+                    </button>
+                  )}
+                  <TactileSwitch
+                    checked={boundTask.enabled}
+                    onChange={handleToggleScheduledReminder}
+                    ariaLabel={guide.name}
+                  />
+                </div>
+              </div>
+            )}
+
+            <p className="text-[12.5px] text-[var(--dp-ink-secondary)] leading-relaxed">
               {guide.whyItMatters}
             </p>
           </div>
@@ -411,9 +673,17 @@ export const WorkoutsView: React.FC<Props> = ({
                     <div className="pt-2 grid grid-cols-4 gap-2">
                       {(
                         [
-                          [t.workouts.contract, "contract_secs", customParams.contract_secs],
+                          [
+                            t.workouts.contract,
+                            "contract_secs",
+                            customParams.contract_secs,
+                          ],
                           [t.workouts.hold, "hold_secs", customParams.hold_secs],
-                          [t.workouts.relax, "relax_secs", customParams.relax_secs],
+                          [
+                            t.workouts.relax,
+                            "relax_secs",
+                            customParams.relax_secs,
+                          ],
                           [t.workouts.cycles, "cycles", customParams.cycles],
                         ] as const
                       ).map(([lbl, key, val]) => (
@@ -446,6 +716,7 @@ export const WorkoutsView: React.FC<Props> = ({
                 <div className="flex items-center gap-2 pt-1">
                   {locked ? (
                     <button
+                      type="button"
                       onClick={onGoUpgrade}
                       className="flex-1 dp-btn-secondary py-2 text-[12px]"
                     >
@@ -455,6 +726,7 @@ export const WorkoutsView: React.FC<Props> = ({
                   ) : (
                     <>
                       <button
+                        type="button"
                         onClick={() =>
                           api.triggerTaskNow(tabMeta.taskId, mode.id)
                         }
@@ -467,6 +739,7 @@ export const WorkoutsView: React.FC<Props> = ({
                       </button>
                       {!isDefault && (
                         <button
+                          type="button"
                           onClick={() => handleSelectDefaultMode(mode.id)}
                           className="dp-btn-secondary px-3 py-2 text-[12px]"
                         >

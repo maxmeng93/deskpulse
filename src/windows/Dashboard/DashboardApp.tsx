@@ -25,6 +25,28 @@ export const DashboardApp: React.FC = () => {
     null
   );
   const [focusWorkoutSeq, setFocusWorkoutSeq] = useState(0);
+  const [focusEditTaskId, setFocusEditTaskId] = useState<string | null>(null);
+  const [focusEditSeq, setFocusEditSeq] = useState(0);
+
+  const openWorkoutByKind = useCallback((kind: TaskKind) => {
+    setFocusWorkoutKind(kind);
+    setFocusWorkoutSeq((s) => s + 1);
+    setTab("workouts");
+  }, []);
+
+  const openScheduleRuleById = useCallback((taskId: string) => {
+    setFocusEditTaskId(taskId);
+    setFocusEditSeq((s) => s + 1);
+    setTab("reminders");
+  }, []);
+
+  const consumeFocusWorkout = useCallback(() => {
+    setFocusWorkoutKind(null);
+  }, []);
+
+  const consumeFocusEdit = useCallback(() => {
+    setFocusEditTaskId(null);
+  }, []);
 
   const refreshAll = useCallback(async () => {
     try {
@@ -255,6 +277,7 @@ export const DashboardApp: React.FC = () => {
               license={data.license}
               onRefresh={refreshAll}
               onNavigateTab={(next) => setTab(next)}
+              onOpenWorkoutKind={openWorkoutByKind}
             />
           )}
 
@@ -267,6 +290,9 @@ export const DashboardApp: React.FC = () => {
               soundVolume={
                 data.settings.sound_enabled ? data.settings.sound_volume : 0
               }
+              focusEditTaskId={focusEditTaskId}
+              focusEditSeq={focusEditSeq}
+              onConsumeFocusEdit={consumeFocusEdit}
               onRefresh={refreshAll}
               onGoUpgrade={() => setTab("settings")}
             />
@@ -280,8 +306,10 @@ export const DashboardApp: React.FC = () => {
               license={data.license}
               focusKind={focusWorkoutKind}
               focusSeq={focusWorkoutSeq}
+              onConsumeFocusKind={consumeFocusWorkout}
               onRefresh={refreshAll}
               onGoUpgrade={() => setTab("settings")}
+              onOpenScheduleRule={openScheduleRuleById}
             />
           )}
 
@@ -294,6 +322,7 @@ export const DashboardApp: React.FC = () => {
               license={data.license}
               onRefresh={refreshAll}
               onGoUpgrade={() => setTab("settings")}
+              onOpenWorkoutKind={openWorkoutByKind}
             />
           )}
 

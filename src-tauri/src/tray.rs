@@ -36,49 +36,88 @@ fn build_tray_menu(
     let item_eye = MenuItem::with_id(
         app,
         "quick_eye",
-        if en { "20-20-20 Eye Rest" } else { "20-20-20 远眺护眼" },
+        if en {
+            "Eyes · 20-20-20 Eye Rest"
+        } else {
+            "眼与颌 · 20-20-20 远眺"
+        },
         true,
         None::<&str>,
     )?;
     let item_cervical = MenuItem::with_id(
         app,
         "quick_cervical",
-        if en { "Cervical Reset" } else { "颈椎复位" },
+        if en {
+            "Neck · Cervical Reset"
+        } else {
+            "颈肩背 · 颈椎复位"
+        },
         true,
         None::<&str>,
     )?;
-    let item_kegel = MenuItem::with_id(
+    let item_wrist = MenuItem::with_id(
         app,
-        "quick_kegel",
-        if en { "Pelvic Floor Rhythm" } else { "凯格尔训练" },
+        "quick_wrist",
+        if en {
+            "Wrist · Wrist & Tendon Glide"
+        } else {
+            "手腕指 · 腕指舒缓"
+        },
+        true,
+        None::<&str>,
+    )?;
+    let item_lumbar = MenuItem::with_id(
+        app,
+        "quick_lumbar",
+        if en {
+            "Lumbar · Lumbar Decompress"
+        } else {
+            "腰与髋 · 腰椎减压"
+        },
         true,
         None::<&str>,
     )?;
     let item_calf = MenuItem::with_id(
         app,
         "quick_calf",
-        if en { "Soleus Calf Raise" } else { "比目鱼肌提踵" },
-        true,
-        None::<&str>,
-    )?;
-    let item_ankle = MenuItem::with_id(
-        app,
-        "quick_ankle",
-        if en { "Ankle Pump & Glide" } else { "桌下踝泵滑动" },
+        if en {
+            "Legs · Soleus Calf Raise"
+        } else {
+            "下肢 · 比目鱼肌提踵"
+        },
         true,
         None::<&str>,
     )?;
     let item_squat = MenuItem::with_id(
         app,
         "quick_squat",
-        if en { "Chair Sit-to-Stand" } else { "餐后椅式起坐" },
+        if en {
+            "Post-Meal · Chair Sit-to-Stand"
+        } else {
+            "餐后 · 椅式起坐"
+        },
+        true,
+        None::<&str>,
+    )?;
+    let item_kegel = MenuItem::with_id(
+        app,
+        "quick_kegel",
+        if en {
+            "Core · Pelvic Floor Rhythm"
+        } else {
+            "核心 · 凯格尔训练"
+        },
         true,
         None::<&str>,
     )?;
     let item_breath = MenuItem::with_id(
         app,
         "quick_breath",
-        if en { "Physiological Sigh" } else { "生理叹息" },
+        if en {
+            "Breath · Physiological Sigh"
+        } else {
+            "呼吸 · 生理叹息"
+        },
         true,
         None::<&str>,
     )?;
@@ -140,10 +179,11 @@ fn build_tray_menu(
             &item_water,
             &item_eye,
             &item_cervical,
-            &item_kegel,
+            &item_wrist,
+            &item_lumbar,
             &item_calf,
-            &item_ankle,
             &item_squat,
+            &item_kegel,
             &item_breath,
             &sep2,
             &item_fullscreen_dnd,
@@ -196,10 +236,11 @@ pub fn setup_tray(
             "quick_water" => record_quick_water_from_tray(app, 200),
             "quick_eye" => trigger_instant_workout_from_tray(app, "builtin-eye-rest"),
             "quick_cervical" => trigger_instant_workout_from_tray(app, "builtin-cervical"),
-            "quick_kegel" => trigger_instant_workout_from_tray(app, "builtin-kegel"),
+            "quick_wrist" => trigger_instant_workout_from_tray(app, "builtin-wrist"),
+            "quick_lumbar" => trigger_instant_workout_from_tray(app, "builtin-standing"),
             "quick_calf" => trigger_instant_workout_from_tray(app, "builtin-calf-raise"),
-            "quick_ankle" => trigger_instant_workout_from_tray(app, "builtin-ankle-pump"),
             "quick_squat" => trigger_instant_workout_from_tray(app, "builtin-chair-squat"),
+            "quick_kegel" => trigger_instant_workout_from_tray(app, "builtin-kegel"),
             "quick_breath" => trigger_instant_workout_from_tray(app, "builtin-breathing"),
             "toggle_fullscreen_dnd" => toggle_fullscreen_dnd_from_tray(app),
             "dnd_30" => set_dnd_from_tray(app, Some(30)),

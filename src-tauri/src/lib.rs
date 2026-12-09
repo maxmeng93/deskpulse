@@ -37,6 +37,52 @@ use updater::{check_remote_update, download_and_install_remote_update, UpdateChe
 
 pub static SHOULD_QUIT: AtomicBool = AtomicBool::new(false);
 
+pub const AUTO_UPDATE_SUCCESS_COOLDOWN_SECS: i64 = 600; // 10 min between successful silent checks
+pub const AUTO_UPDATE_FAILURE_RETRY_SECS: i64 = 60;     // 60 sec retry cooldown after offline/transient failure
+
+#[derive(Debug, Clone, Default)]
+pub struct AutoUpdateGate {
+    pub in_flight: bool,
+    pub last_success_ts: Option<i64>,
+    pub last_attempt_ts: Option<i64>,
+}
+
+impl AutoUpdateGate {
+    pub fn try_acquire(&mut self, now_ts: i64, auto_enabled: bool) -> bool {
+        if !auto_enabled || self.in_flight {
+            return false;
+        }
+        if let Some(succ_ts) = self.last_success_ts {
+            if now_ts.saturating_sub(succ_ts) < AUTO_UPDATE_SUCCESS_COOLDOWN_SECS {
+                return false;
+            }
+        }
+        if let Some(att_ts) = self.last_attempt_ts {
+            if now_ts.saturating_sub(att_ts) < AUTO_UPDATE_FAILURE_RETRY_SECS {
+                return false;
+            }
+        }
+        self.in_flight = true;
+        self.last_attempt_ts = Some(now_ts);
+        true
+    }
+
+    pub fn finish(&mut self, now_ts: i64, succeeded: bool) {
+        self.in_flight = false;
+        self.last_attempt_ts = Some(now_ts);
+        if succeeded {
+            self.last_success_ts = Some(now_ts);
+        }
+    }
+
+    pub fn record_manual_result(&mut self, now_ts: i64, succeeded: bool) {
+        self.last_attempt_ts = Some(now_ts);
+        if succeeded {
+            self.last_success_ts = Some(now_ts);
+        }
+    }
+}
+
 pub struct AppSharedState {
     pub storage: StoragePaths,
     pub settings: AppSettings,
@@ -46,6 +92,7 @@ pub struct AppSharedState {
     pub scheduler: SchedulerEngine,
     pub active_popup: Option<ActivePopupPayload>,
     pub latest_update_info: Option<UpdateCheckInfo>,
+    pub auto_update_gate: AutoUpdateGate,
     pub pending_workout_kind: Option<TaskKind>,
 }
 
@@ -876,6 +923,10 @@ async fn check_app_update(
     };
     let info = check_remote_update(&app, mirror, &lang).await;
     if let Ok(mut guard) = state.lock() {
+        let now_ts = Local::now().timestamp();
+        guard
+            .auto_update_gate
+            .record_manual_result(now_ts, info.error_hint.is_none());
         guard.latest_update_info = Some(info.clone());
     }
     let _ = app.emit("state-changed", ());
@@ -927,9 +978,54 @@ pub fn trigger_update_check_from_tray(app: &AppHandle) {
                 .unwrap_or_else(|| (None, "zh-CN".to_string()));
             let info = check_remote_update(&app_clone, mirror, &lang).await;
             if let Ok(mut g) = shared.lock() {
+                let now_ts = Local::now().timestamp();
+                g.auto_update_gate
+                    .record_manual_result(now_ts, info.error_hint.is_none());
                 g.latest_update_info = Some(info);
             }
             let _ = app_clone.emit("state-changed", ());
+        }
+    });
+}
+
+/// Runs a non-intrusive, throttled background update check (on launch and whenever the user
+/// brings DeskPulse to the foreground after cooldown).
+pub fn maybe_trigger_silent_update_check(app: &AppHandle, delay_ms: u64) {
+    let app_bg = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if delay_ms > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+        }
+        let Some(shared) = app_bg.try_state::<SharedState>() else {
+            return;
+        };
+        let check_params = {
+            let Ok(mut g) = shared.lock() else {
+                return;
+            };
+            let now_ts = Local::now().timestamp();
+            let auto_enabled = g.settings.auto_check_updates;
+            if !g.auto_update_gate.try_acquire(now_ts, auto_enabled) {
+                return;
+            }
+            let m = g.settings.update_endpoint_override.clone();
+            let mirror = if m.trim().is_empty() { None } else { Some(m) };
+            (mirror, g.settings.language.clone())
+        };
+
+        let info = check_remote_update(&app_bg, check_params.0, &check_params.1).await;
+        let succeeded = info.error_hint.is_none();
+        let mut should_emit = false;
+        if let Ok(mut g) = shared.lock() {
+            let done_ts = Local::now().timestamp();
+            g.auto_update_gate.finish(done_ts, succeeded);
+            if succeeded {
+                g.latest_update_info = Some(info);
+                should_emit = true;
+            }
+        }
+        if should_emit {
+            let _ = app_bg.emit("state-changed", ());
         }
     });
 }
@@ -1058,34 +1154,7 @@ pub fn trigger_instant_workout_from_tray(app: &AppHandle, task_id: &str) {
 
 fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
     // Non-intrusive background update check 10s after launch
-    {
-        let app_bg = app.clone();
-        let shared_bg = shared.clone();
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_secs(10)).await;
-            let (auto_enabled, mirror, lang) = {
-                if let Ok(g) = shared_bg.lock() {
-                    let m = g.settings.update_endpoint_override.clone();
-                    (
-                        g.settings.auto_check_updates,
-                        if m.trim().is_empty() { None } else { Some(m) },
-                        g.settings.language.clone(),
-                    )
-                } else {
-                    (false, None, "zh-CN".to_string())
-                }
-            };
-            if auto_enabled {
-                let info = check_remote_update(&app_bg, mirror, &lang).await;
-                if info.update_available {
-                    if let Ok(mut g) = shared_bg.lock() {
-                        g.latest_update_info = Some(info);
-                    }
-                    let _ = app_bg.emit("state-changed", ());
-                }
-            }
-        });
-    }
+    maybe_trigger_silent_update_check(&app, 10_000);
 
     tauri::async_runtime::spawn(async move {
         // Low-frequency silent license validation check on startup
@@ -1336,6 +1405,7 @@ pub fn run() {
                 scheduler,
                 active_popup: None,
                 latest_update_info: None,
+                auto_update_gate: AutoUpdateGate::default(),
                 pending_workout_kind: None,
             }));
 
@@ -1380,13 +1450,18 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building DeskPulse tauri application");
 
-    app.run(|_app_handle, event| {
-        if let RunEvent::ExitRequested { api, code, .. } = event {
+    app.run(|app_handle, event| match event {
+        RunEvent::ExitRequested { api, code, .. } => {
             // Keep background tray daemon alive when all WebView windows are destroyed to save RAM!
             if !SHOULD_QUIT.load(Ordering::SeqCst) && code.is_none() {
                 api.prevent_exit();
             }
         }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => {
+            open_or_focus_dashboard(app_handle);
+        }
+        _ => {}
     });
 }
 
@@ -1437,6 +1512,7 @@ mod tests {
             scheduler,
             active_popup: None,
             latest_update_info: None,
+            auto_update_gate: AutoUpdateGate::default(),
             pending_workout_kind: None,
         };
         (state, dir)
@@ -1583,5 +1659,35 @@ mod tests {
         task.builtin = true;
         assert_eq!(initial_hud_height_for_task(&task), 276.0);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn auto_update_gate_throttles_rapid_focus_and_allows_foreground_recheck() {
+        let mut gate = AutoUpdateGate::default();
+        let t0 = 1_765_000_000;
+
+        // Disabled setting blocks auto checks
+        assert!(!gate.try_acquire(t0, false));
+        assert!(!gate.in_flight);
+
+        // First foreground/launch check acquires lock
+        assert!(gate.try_acquire(t0, true));
+        assert!(gate.in_flight);
+        // Concurrent focus event while in-flight is deduplicated
+        assert!(!gate.try_acquire(t0 + 1, true));
+
+        // Simulate transient offline failure -> allows retry after 60s (not 10m)
+        gate.finish(t0 + 2, false);
+        assert!(!gate.try_acquire(t0 + 30, true));
+        assert!(gate.try_acquire(t0 + 65, true));
+
+        // Simulate successful check -> suppresses rapid Cmd+Tab focus checks within 10m
+        gate.finish(t0 + 66, true);
+        assert!(!gate.try_acquire(t0 + 120, true));
+        assert!(!gate.try_acquire(t0 + 665, true));
+
+        // Opening app from background after 10m cooldown triggers fresh check
+        assert!(gate.try_acquire(t0 + 666, true));
+        gate.finish(t0 + 667, true);
     }
 }
