@@ -72,6 +72,10 @@ export interface UIDict {
     zonesCared: string;
     zonesCoveredMeta: (covered: number, total: number) => string;
     viewStats: string;
+    goalMetStopped: string;
+    goalMetContinuing: string;
+    pacedCompletedCount: (n: number) => string;
+    logHydrationSip: string;
   };
   reminders: {
     builtinTitle: string;
@@ -89,6 +93,22 @@ export interface UIDict {
     hydrationGroupTitle: string;
     hydrationGroupSub: string;
     presetsTitle: string;
+    dailyGoalTitle: string;
+    goalModeNone: string;
+    goalModeQuota: string;
+    goalModePaced: string;
+    goalTargetLabel: string;
+    goalUnitLabel: string;
+    goalUnitPlaceholder: string;
+    goalStepLabel: string;
+    goalQuickStepsLabel: string;
+    goalPacedUnlimited: string;
+    goalPacedCapped: string;
+    goalPacedCountLabel: string;
+    goalStopWhenMetLabel: string;
+    goalResetTimerOnLogLabel: string;
+    goalDoneTodayBadge: string;
+    goalPacedUnlimitedBadge: (n: number) => string;
     customTitle: string;
     freeQuota: (used: number, max: number) => string;
     newRule: string;
@@ -288,6 +308,10 @@ export interface UIDict {
     switchedFreeNotice: string;
     privacyProNotice: string;
     logCup: (ml: number) => string;
+    drankOnceBtn: string;
+    quotaAddBtn: (step: number, unit: string) => string;
+    pacedProgress: (cur: number, target: number) => string;
+    pacedUnlimitedProgress: (cur: number) => string;
     snooze10m: string;
     snooze5m: string;
     checkIn: string;
@@ -372,6 +396,10 @@ const ZH_DICT: UIDict = {
     zonesCared: "今日全身照顾",
     zonesCoveredMeta: (covered, total) => `已照顾 ${covered} / ${total} 个部位`,
     viewStats: "查看均衡度",
+    goalMetStopped: "今日已达标 · 已停止今日提醒",
+    goalMetContinuing: "今日已达标",
+    pacedCompletedCount: (n) => `今日已打卡 ${n} 次`,
+    logHydrationSip: "喝过了 (+1 次)",
   },
   reminders: {
     builtinTitle: "按身体部位配置提醒",
@@ -390,6 +418,22 @@ const ZH_DICT: UIDict = {
     hydrationGroupTitle: "日常水分补给",
     hydrationGroupSub: "忙碌屏蔽口渴信号 · 定时小口慢饮保持清醒代谢",
     presetsTitle: "办公习惯预设",
+    dailyGoalTitle: "每日目标与停止策略",
+    goalModeNone: "不限目标",
+    goalModeQuota: "累计总量",
+    goalModePaced: "分段打卡",
+    goalTargetLabel: "每日总目标",
+    goalUnitLabel: "单位",
+    goalUnitPlaceholder: "ml / 个 / 分钟",
+    goalStepLabel: "单次默认量",
+    goalQuickStepsLabel: "快捷档位（逗号分隔，最多 3 档）",
+    goalPacedUnlimited: "不封顶（全天按节奏一直提醒）",
+    goalPacedCapped: "完成指定次数达标",
+    goalPacedCountLabel: "每日目标次数",
+    goalStopWhenMetLabel: "达标后停止今日提醒（次日 00:00 自动恢复）",
+    goalResetTimerOnLogLabel: "主动补记或打卡后顺延下一轮间隔",
+    goalDoneTodayBadge: "今日已达标",
+    goalPacedUnlimitedBadge: (n) => `今日 ${n} 次`,
     customTitle: "自定义规则",
     freeQuota: (used, max) => `${used}/${max}`,
     newRule: "新建规则",
@@ -590,6 +634,10 @@ const ZH_DICT: UIDict = {
     switchedFreeNotice: "体验次数已用完，已切换为基础模式",
     privacyProNotice: "防窥模式为 Pro 功能",
     logCup: (ml) => `记录饮水 +${ml}ml`,
+    drankOnceBtn: "喝过了 (+1 次)",
+    quotaAddBtn: (step, unit) => `+${step} ${unit}`,
+    pacedProgress: (cur, target) => `今日进度 ${cur} / ${target} 次`,
+    pacedUnlimitedProgress: (cur) => `今日已完成 ${cur} 次`,
     snooze10m: "10 分钟后",
     snooze5m: "推迟 5m",
     checkIn: "直接打卡",
@@ -674,6 +722,10 @@ const EN_DICT: UIDict = {
     zonesCared: "Today's Body Coverage",
     zonesCoveredMeta: (covered, total) => `${covered} of ${total} body areas cared for`,
     viewStats: "Body Radar",
+    goalMetStopped: "Goal met · Paused until tomorrow",
+    goalMetContinuing: "Goal met",
+    pacedCompletedCount: (n) => `${n} check-ins today`,
+    logHydrationSip: "Drank Water (+1)",
   },
   reminders: {
     builtinTitle: "Reminders by Body Area",
@@ -692,6 +744,22 @@ const EN_DICT: UIDict = {
     hydrationGroupTitle: "Daily Hydration",
     hydrationGroupSub: "Gentle timed water sips before thirst sets in",
     presetsTitle: "Workday Habit Presets",
+    dailyGoalTitle: "Daily Goal & Stop Policy",
+    goalModeNone: "No Limit",
+    goalModeQuota: "Total Quota",
+    goalModePaced: "Paced Check-ins",
+    goalTargetLabel: "Daily target",
+    goalUnitLabel: "Unit",
+    goalUnitPlaceholder: "ml / reps / min",
+    goalStepLabel: "Default step",
+    goalQuickStepsLabel: "Quick steps (comma-separated, up to 3)",
+    goalPacedUnlimited: "Unlimited (keep reminding all day)",
+    goalPacedCapped: "Target daily sessions",
+    goalPacedCountLabel: "Target sessions / day",
+    goalStopWhenMetLabel: "Stop reminders for today once met (resumes at 00:00)",
+    goalResetTimerOnLogLabel: "Reset running interval after manual check-in",
+    goalDoneTodayBadge: "Done today",
+    goalPacedUnlimitedBadge: (n) => `${n}x today`,
     customTitle: "Custom Rules",
     freeQuota: (used, max) => `${used}/${max}`,
     newRule: "New Rule",
@@ -895,6 +963,10 @@ const EN_DICT: UIDict = {
     switchedFreeNotice: "Trials used — switched to core mode",
     privacyProNotice: "Discreet mode requires Pro",
     logCup: (ml) => `Log +${ml}ml`,
+    drankOnceBtn: "Drank Water (+1)",
+    quotaAddBtn: (step, unit) => `+${step} ${unit}`,
+    pacedProgress: (cur, target) => `Today ${cur} / ${target} sessions`,
+    pacedUnlimitedProgress: (cur) => `${cur} check-ins today`,
     snooze10m: "In 10m",
     snooze5m: "Snooze 5m",
     checkIn: "Done",

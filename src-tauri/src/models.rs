@@ -128,6 +128,76 @@ pub struct CustomTrainingSpec {
     pub phases: Vec<CustomTrainingPhase>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+pub enum DailyGoalSpec {
+    /// Cumulative quantity goal (e.g. 2000 ml water, 60 squats, 60 min standing)
+    Quota {
+        target: u32,
+        #[serde(default)]
+        unit: String,
+        #[serde(default = "default_one")]
+        default_step: u32,
+        #[serde(default)]
+        quick_steps: Vec<u32>,
+        #[serde(default = "default_true")]
+        stop_when_met: bool,
+        #[serde(default = "default_true")]
+        reset_timer_on_log: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ledger_key: Option<String>,
+    },
+    /// Segmented / Paced cadence ("do once per interval without worrying about amount")
+    Paced {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target_count: Option<u32>,
+        #[serde(default = "default_true")]
+        stop_when_met: bool,
+        #[serde(default = "default_true")]
+        reset_timer_on_log: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ledger_key: Option<String>,
+    },
+}
+
+impl DailyGoalSpec {
+    pub fn reset_timer_on_log(&self) -> bool {
+        match self {
+            DailyGoalSpec::Quota {
+                reset_timer_on_log, ..
+            }
+            | DailyGoalSpec::Paced {
+                reset_timer_on_log, ..
+            } => *reset_timer_on_log,
+        }
+    }
+
+    pub fn default_delta(&self) -> u32 {
+        match self {
+            DailyGoalSpec::Quota { default_step, .. } => (*default_step).max(1),
+            DailyGoalSpec::Paced { .. } => 1,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DailyTaskState {
+    #[default]
+    Active,
+    GoalMetPaused,
+    GoalMetContinuing,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct LedgerEntry {
+    pub value: u32,
+    pub checkins: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_logged_at: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReminderTask {
     pub id: String,
@@ -145,6 +215,8 @@ pub struct ReminderTask {
     pub water_ml_step: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_training: Option<CustomTrainingSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_goal: Option<DailyGoalSpec>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -153,6 +225,14 @@ pub struct RuntimeTaskStatus {
     pub seconds_remaining: Option<i64>,
     pub next_fire_label: String,
     pub snoozed: bool,
+    #[serde(default)]
+    pub daily_state: DailyTaskState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress_current: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress_target: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress_unit: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -198,6 +278,8 @@ pub struct AppSettings {
     pub smart_fullscreen_dnd: bool,
     #[serde(default)]
     pub fullscreen_dnd_default_migrated: bool,
+    #[serde(default)]
+    pub hydration_goal_migrated: bool,
     pub privacy_mode: bool,
     pub sound_enabled: bool,
     pub sound_volume: f32,
@@ -224,6 +306,7 @@ impl Default for AppSettings {
             smart_idle_reset: true,
             smart_fullscreen_dnd: true,
             fullscreen_dnd_default_migrated: true,
+            hydration_goal_migrated: true,
             privacy_mode: false,
             sound_enabled: true,
             sound_volume: 0.72,
@@ -275,6 +358,8 @@ pub struct DailyStats {
     pub active_seconds_trained: u32,
     pub hourly_counts: Vec<u32>,   // length 24 (0..23h) when populated
     pub logs: Vec<WorkoutLogItem>, // recent chronological logs for that day
+    #[serde(default)]
+    pub progress_ledger: BTreeMap<String, LedgerEntry>,
 }
 
 pub type StatsHistory = BTreeMap<String, DailyStats>;
@@ -319,8 +404,242 @@ pub struct ActivePopupPayload {
     pub free_pro_trials_remaining: u32,
     pub today_water_ml: u32,
     pub daily_water_goal_ml: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal_progress_current: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal_progress_target: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal_progress_unit: Option<String>,
     pub triggered_at: String,
     pub preview_only: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EvaluatedGoal {
+    pub daily_state: DailyTaskState,
+    pub current: Option<u32>,
+    pub target: Option<u32>,
+    pub unit: Option<String>,
+}
+
+pub fn ledger_key_for_builtin_kind(kind: &TaskKind) -> Option<&'static str> {
+    match kind {
+        TaskKind::Hydration => Some("hydration"),
+        TaskKind::EyeRest => Some("kind:eye_rest"),
+        TaskKind::Cervical => Some("kind:cervical"),
+        TaskKind::Wrist => Some("kind:wrist"),
+        TaskKind::UpperBack => Some("kind:upper_back"),
+        TaskKind::Standing => Some("kind:standing"),
+        TaskKind::Kegel => Some("kind:kegel"),
+        TaskKind::CalfRaise => Some("kind:calf_raise"),
+        TaskKind::Breathing => Some("kind:breathing"),
+        TaskKind::MicroCheck => Some("kind:micro_check"),
+        TaskKind::ChairSquat => Some("kind:chair_squat"),
+        TaskKind::HipFlexor => Some("kind:hip_flexor"),
+        TaskKind::ThoracicRotation => Some("kind:thoracic_rotation"),
+        TaskKind::AnklePump => Some("kind:ankle_pump"),
+        TaskKind::Custom => None,
+    }
+}
+
+pub fn canonical_quota_unit(raw_unit: &str) -> String {
+    let trimmed = raw_unit.trim();
+    if trimmed.is_empty() {
+        return "default".to_string();
+    }
+    let lower = trimmed.to_lowercase();
+    match lower.as_str() {
+        "ml" | "毫升" => "ml".to_string(),
+        "set" | "sets" | "组" => "set".to_string(),
+        "rep" | "reps" | "个" => "rep".to_string(),
+        "min" | "mins" | "minute" | "minutes" | "分钟" | "分" => "min".to_string(),
+        "sec" | "secs" | "second" | "seconds" | "秒" => "sec".to_string(),
+        "cup" | "cups" | "杯" => "cup".to_string(),
+        "time" | "times" | "session" | "sessions" | "x" | "次" => "checkin".to_string(),
+        _ => lower,
+    }
+}
+
+pub fn base_ledger_key(task: &ReminderTask) -> String {
+    if let Some(ref goal) = task.daily_goal {
+        let explicit = match goal {
+            DailyGoalSpec::Quota { ledger_key, .. } | DailyGoalSpec::Paced { ledger_key, .. } => {
+                ledger_key.as_deref()
+            }
+        };
+        if let Some(k) = explicit.map(str::trim).filter(|s| !s.is_empty()) {
+            return k.to_string();
+        }
+    }
+    ledger_key_for_builtin_kind(&task.kind)
+        .map(str::to_string)
+        .unwrap_or_else(|| task.id.clone())
+}
+
+pub fn canonical_ledger_key(task: &ReminderTask) -> String {
+    let base = base_ledger_key(task);
+    match task.daily_goal {
+        Some(DailyGoalSpec::Quota { ref unit, .. }) => {
+            let norm_unit = canonical_quota_unit(unit);
+            let is_native = (base == "hydration" && norm_unit == "ml")
+                || (base.starts_with("kind:") && norm_unit == "set");
+            if is_native {
+                base
+            } else {
+                format!("{base}#unit:{norm_unit}")
+            }
+        }
+        _ => base,
+    }
+}
+
+pub fn builtin_kind_stat_count(kind: &TaskKind, st: &DailyStats) -> u32 {
+    match kind {
+        TaskKind::Hydration => st
+            .logs
+            .iter()
+            .filter(|l| l.kind == TaskKind::Hydration)
+            .count() as u32,
+        TaskKind::EyeRest => st.eye_rest_count,
+        TaskKind::Cervical => st.cervical_count,
+        TaskKind::Wrist => st.wrist_count,
+        TaskKind::UpperBack => st.upper_back_count,
+        TaskKind::Standing => st.standing_count,
+        TaskKind::Kegel => st.kegel_count,
+        TaskKind::CalfRaise => st.calf_raise_count,
+        TaskKind::Breathing => st.breathing_count,
+        TaskKind::MicroCheck => st.micro_check_count,
+        TaskKind::ChairSquat => st.chair_squat_count,
+        TaskKind::HipFlexor => st.hip_flexor_count,
+        TaskKind::ThoracicRotation => st.thoracic_rotation_count,
+        TaskKind::AnklePump => st.ankle_pump_count,
+        TaskKind::Custom => 0,
+    }
+}
+
+pub fn record_ledger_progress(
+    st: &mut DailyStats,
+    ledger_key: &str,
+    added_value: u32,
+    time_str: &str,
+) {
+    let entry = st
+        .progress_ledger
+        .entry(ledger_key.to_string())
+        .or_default();
+    entry.value = entry.value.saturating_add(added_value);
+    entry.checkins = entry.checkins.saturating_add(1);
+    entry.last_logged_at = Some(time_str.to_string());
+}
+
+pub fn evaluate_task_daily_goal(
+    task: &ReminderTask,
+    today_stats: Option<&DailyStats>,
+    lang: &str,
+) -> EvaluatedGoal {
+    let Some(ref goal) = task.daily_goal else {
+        return EvaluatedGoal {
+            daily_state: DailyTaskState::Active,
+            current: None,
+            target: None,
+            unit: None,
+        };
+    };
+
+    let key = canonical_ledger_key(task);
+    let en = lang == "en";
+
+    match goal {
+        DailyGoalSpec::Quota {
+            target,
+            unit,
+            stop_when_met,
+            ..
+        } => {
+            let ledger_val = today_stats
+                .and_then(|s| s.progress_ledger.get(&key))
+                .map(|e| e.value)
+                .unwrap_or(0);
+            let cur = if key == "hydration" {
+                today_stats
+                    .map(|s| s.water_ml)
+                    .unwrap_or(0)
+                    .max(ledger_val)
+            } else {
+                ledger_val
+            };
+            let tgt = (*target).max(1);
+            let met = cur >= tgt;
+            let daily_state = if !met {
+                DailyTaskState::Active
+            } else if *stop_when_met {
+                DailyTaskState::GoalMetPaused
+            } else {
+                DailyTaskState::GoalMetContinuing
+            };
+            let unit_label = if unit.trim().is_empty() {
+                if en {
+                    "units".to_string()
+                } else {
+                    "次".to_string()
+                }
+            } else {
+                unit.trim().to_string()
+            };
+            EvaluatedGoal {
+                daily_state,
+                current: Some(cur),
+                target: Some(tgt),
+                unit: Some(unit_label),
+            }
+        }
+        DailyGoalSpec::Paced {
+            target_count,
+            stop_when_met,
+            ..
+        } => {
+            let ledger_cnt = today_stats
+                .and_then(|s| s.progress_ledger.get(&key))
+                .map(|e| e.checkins)
+                .unwrap_or(0);
+            let fallback_cnt = today_stats
+                .map(|s| {
+                    if ledger_key_for_builtin_kind(&task.kind) == Some(key.as_str()) {
+                        builtin_kind_stat_count(&task.kind, s)
+                    } else {
+                        0
+                    }
+                })
+                .unwrap_or(0);
+            let cur = ledger_cnt.max(fallback_cnt);
+            let unit_label = if en { "x".to_string() } else { "次".to_string() };
+
+            if let Some(raw_tgt) = target_count {
+                let tgt = (*raw_tgt).max(1);
+                let met = cur >= tgt;
+                let daily_state = if !met {
+                    DailyTaskState::Active
+                } else if *stop_when_met {
+                    DailyTaskState::GoalMetPaused
+                } else {
+                    DailyTaskState::GoalMetContinuing
+                };
+                EvaluatedGoal {
+                    daily_state,
+                    current: Some(cur),
+                    target: Some(tgt),
+                    unit: Some(unit_label),
+                }
+            } else {
+                EvaluatedGoal {
+                    daily_state: DailyTaskState::Active,
+                    current: Some(cur),
+                    target: None,
+                    unit: Some(unit_label),
+                }
+            }
+        }
+    }
 }
 
 pub fn localized_builtin_title<'a>(task_id: &str, fallback: &'a str, lang: &str) -> &'a str {
@@ -392,6 +711,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             custom_workout: None,
             water_ml_step: None,
             custom_training: None,
+            daily_goal: None,
         },
         ReminderTask {
             id: "builtin-hydration".to_string(),
@@ -411,6 +731,15 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             custom_workout: None,
             water_ml_step: Some(200),
             custom_training: None,
+            daily_goal: Some(DailyGoalSpec::Quota {
+                target: 2000,
+                unit: "ml".to_string(),
+                default_step: 200,
+                quick_steps: vec![150, 200, 300],
+                stop_when_met: true,
+                reset_timer_on_log: true,
+                ledger_key: Some("hydration".to_string()),
+            }),
         },
         ReminderTask {
             id: "builtin-cervical".to_string(),
@@ -430,6 +759,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             custom_workout: None,
             water_ml_step: None,
             custom_training: None,
+            daily_goal: None,
         },
         ReminderTask {
             id: "builtin-kegel".to_string(),
@@ -454,6 +784,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             }),
             water_ml_step: None,
             custom_training: None,
+            daily_goal: None,
         },
         ReminderTask {
             id: "builtin-calf-raise".to_string(),
@@ -473,6 +804,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             custom_workout: None,
             water_ml_step: None,
             custom_training: None,
+            daily_goal: None,
         },
         ReminderTask {
             id: "builtin-standing".to_string(),
@@ -492,6 +824,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             custom_workout: None,
             water_ml_step: None,
             custom_training: None,
+            daily_goal: None,
         },
         ReminderTask {
             id: "builtin-wrist".to_string(),
@@ -511,6 +844,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             custom_workout: None,
             water_ml_step: None,
             custom_training: None,
+            daily_goal: None,
         },
         ReminderTask {
             id: "builtin-upper-back".to_string(),
@@ -530,6 +864,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             custom_workout: None,
             water_ml_step: None,
             custom_training: None,
+            daily_goal: None,
         },
         ReminderTask {
             id: "builtin-breathing".to_string(),
@@ -549,6 +884,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             custom_workout: None,
             water_ml_step: None,
             custom_training: None,
+            daily_goal: None,
         },
         ReminderTask {
             id: "builtin-micro-check".to_string(),
@@ -568,6 +904,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             custom_workout: None,
             water_ml_step: None,
             custom_training: None,
+            daily_goal: None,
         },
         ReminderTask {
             id: "builtin-chair-squat".to_string(),
@@ -587,6 +924,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             custom_workout: None,
             water_ml_step: None,
             custom_training: None,
+            daily_goal: None,
         },
         ReminderTask {
             id: "builtin-hip-flexor".to_string(),
@@ -606,6 +944,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             custom_workout: None,
             water_ml_step: None,
             custom_training: None,
+            daily_goal: None,
         },
         ReminderTask {
             id: "builtin-thoracic-rotation".to_string(),
@@ -625,6 +964,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             custom_workout: None,
             water_ml_step: None,
             custom_training: None,
+            daily_goal: None,
         },
         ReminderTask {
             id: "builtin-ankle-pump".to_string(),
@@ -644,6 +984,7 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             custom_workout: None,
             water_ml_step: None,
             custom_training: None,
+            daily_goal: None,
         },
     ]
 }

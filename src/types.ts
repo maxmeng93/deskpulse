@@ -83,6 +83,36 @@ export interface CustomTrainingSpec {
   phases: CustomTrainingPhase[];
 }
 
+export type DailyGoalSpec =
+  | {
+      mode: "quota";
+      target: number;
+      unit: string;
+      default_step: number;
+      quick_steps: number[];
+      stop_when_met: boolean;
+      reset_timer_on_log: boolean;
+      ledger_key?: string | null;
+    }
+  | {
+      mode: "paced";
+      target_count?: number | null;
+      stop_when_met: boolean;
+      reset_timer_on_log: boolean;
+      ledger_key?: string | null;
+    };
+
+export type DailyTaskState =
+  | "active"
+  | "goal_met_paused"
+  | "goal_met_continuing";
+
+export interface LedgerEntry {
+  value: number;
+  checkins: number;
+  last_logged_at?: string | null;
+}
+
 export interface ReminderTask {
   id: string;
   builtin: boolean;
@@ -98,6 +128,7 @@ export interface ReminderTask {
   custom_workout?: CustomWorkoutParams | null;
   water_ml_step?: number | null;
   custom_training?: CustomTrainingSpec | null;
+  daily_goal?: DailyGoalSpec | null;
 }
 
 export interface RuntimeTaskStatus {
@@ -105,6 +136,10 @@ export interface RuntimeTaskStatus {
   seconds_remaining: number | null;
   next_fire_label: string;
   snoozed: boolean;
+  daily_state?: DailyTaskState;
+  progress_current?: number | null;
+  progress_target?: number | null;
+  progress_unit?: string | null;
 }
 
 export interface SchedulerSnapshot {
@@ -126,6 +161,7 @@ export interface AppSettings {
   smart_idle_reset: boolean;
   smart_fullscreen_dnd: boolean;
   fullscreen_dnd_default_migrated?: boolean;
+  hydration_goal_migrated?: boolean;
   privacy_mode: boolean;
   sound_enabled: boolean;
   sound_volume: number;
@@ -170,6 +206,7 @@ export interface DailyStats {
   active_seconds_trained: number;
   hourly_counts?: number[];
   logs?: WorkoutLogItem[];
+  progress_ledger?: Record<string, LedgerEntry>;
 }
 
 export type StatsHistory = Record<string, DailyStats>;
@@ -196,6 +233,9 @@ export interface ActivePopupPayload {
   free_pro_trials_remaining: number;
   today_water_ml: number;
   daily_water_goal_ml: number;
+  goal_progress_current?: number | null;
+  goal_progress_target?: number | null;
+  goal_progress_unit?: string | null;
   triggered_at: string;
   preview_only: boolean;
 }

@@ -1,5 +1,6 @@
 use crate::models::{
-    default_builtin_tasks, AppSettings, DailyStats, PersistedLicense, ReminderTask, StatsHistory,
+    default_builtin_tasks, AppSettings, DailyGoalSpec, DailyStats, PersistedLicense, ReminderTask,
+    StatsHistory,
 };
 use crate::scheduler::PersistedSchedulerState;
 use serde::de::DeserializeOwned;
@@ -136,6 +137,38 @@ impl StoragePaths {
         loaded
     }
 
+    pub fn migrate_hydration_goal_once(
+        &self,
+        settings: &mut AppSettings,
+        tasks: &mut [ReminderTask],
+    ) {
+        if settings.hydration_goal_migrated {
+            return;
+        }
+        let mut tasks_changed = false;
+        for t in tasks.iter_mut() {
+            if t.id == "builtin-hydration" && t.daily_goal.is_none() {
+                let target = settings.daily_water_goal_ml.max(200);
+                let step = t.water_ml_step.unwrap_or(200).max(1);
+                t.daily_goal = Some(DailyGoalSpec::Quota {
+                    target,
+                    unit: "ml".to_string(),
+                    default_step: step,
+                    quick_steps: vec![150, 200, 300],
+                    stop_when_met: true,
+                    reset_timer_on_log: true,
+                    ledger_key: Some("hydration".to_string()),
+                });
+                tasks_changed = true;
+            }
+        }
+        settings.hydration_goal_migrated = true;
+        let _ = self.save_settings(settings);
+        if tasks_changed {
+            let _ = self.save_tasks(tasks);
+        }
+    }
+
     pub fn save_tasks(&self, tasks: &[ReminderTask]) -> Result<(), String> {
         write_json_atomic(&self.tasks_file(), &tasks)
     }
@@ -229,6 +262,7 @@ mod tests {
                 custom_workout: None,
                 water_ml_step: None,
                 custom_training: None,
+                daily_goal: None,
             },
             ReminderTask {
                 id: "custom-user-1".to_string(),
@@ -248,6 +282,7 @@ mod tests {
                 custom_workout: None,
                 water_ml_step: None,
                 custom_training: None,
+                daily_goal: None,
             },
         ];
         storage.save_tasks(&legacy_tasks).unwrap();
@@ -333,6 +368,72 @@ mod tests {
         let reloaded = storage.load_settings();
         assert!(!reloaded.smart_fullscreen_dnd);
         assert!(reloaded.fullscreen_dnd_default_migrated);
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn migrates_legacy_hydration_task_to_quota_daily_goal_once_and_preserves_user_edits() {
+        let dir = std::env::temp_dir().join(format!(
+            "deskpulse-hydration-mig-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let storage = StoragePaths::new(dir.clone());
+
+        let legacy_settings = r#"{
+          "language": "zh-CN",
+          "daily_water_goal_ml": 2400,
+          "smart_fullscreen_dnd": true,
+          "fullscreen_dnd_default_migrated": true
+        }"#;
+        fs::write(storage.settings_file(), legacy_settings).unwrap();
+
+        let mut legacy_tasks = default_builtin_tasks();
+        for t in &mut legacy_tasks {
+            if t.id == "builtin-hydration" {
+                t.daily_goal = None;
+                t.water_ml_step = Some(250);
+            }
+        }
+        storage.save_tasks(&legacy_tasks).unwrap();
+
+        let mut settings = storage.load_settings();
+        let mut tasks = storage.load_tasks();
+        assert!(!settings.hydration_goal_migrated);
+
+        storage.migrate_hydration_goal_once(&mut settings, &mut tasks);
+        assert!(settings.hydration_goal_migrated);
+
+        let hyd = tasks.iter().find(|t| t.id == "builtin-hydration").unwrap();
+        match hyd.daily_goal.as_ref().expect("migrated quota goal") {
+            DailyGoalSpec::Quota {
+                target,
+                unit,
+                default_step,
+                stop_when_met,
+                ..
+            } => {
+                assert_eq!(*target, 2400);
+                assert_eq!(unit, "ml");
+                assert_eq!(*default_step, 250);
+                assert!(*stop_when_met);
+            }
+            other => panic!("expected Quota goal, got {other:?}"),
+        }
+
+        // If user subsequently switches hydration to No Limit (None), reload must not overwrite it
+        for t in &mut tasks {
+            if t.id == "builtin-hydration" {
+                t.daily_goal = None;
+            }
+        }
+        storage.save_tasks(&tasks).unwrap();
+
+        let mut s2 = storage.load_settings();
+        let mut t2 = storage.load_tasks();
+        storage.migrate_hydration_goal_once(&mut s2, &mut t2);
+        let hyd2 = t2.iter().find(|t| t.id == "builtin-hydration").unwrap();
+        assert!(hyd2.daily_goal.is_none());
 
         let _ = fs::remove_dir_all(dir);
     }

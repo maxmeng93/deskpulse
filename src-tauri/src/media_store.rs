@@ -713,6 +713,7 @@ mod tests {
                 cycles: 1,
                 phases: vec![],
             }),
+            daily_goal: None,
         };
 
         gc_orphan_user_media(&storage, &[task], 0);

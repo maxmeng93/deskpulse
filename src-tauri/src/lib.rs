@@ -19,9 +19,10 @@ use media_store::{
     resolve_safe_media_path, serve_dpmedia_http_request,
 };
 use models::{
-    ActivePopupPayload, AppSettings, CustomTrainingMode, DailyStats, LicenseView, MediaAsset,
-    PersistedLicense, ReminderTask, SchedulerSnapshot, StatsHistory, TaskKind, TriggerConfig,
-    WorkoutLogItem,
+    canonical_ledger_key, canonical_quota_unit, evaluate_task_daily_goal,
+    ledger_key_for_builtin_kind, record_ledger_progress, ActivePopupPayload, AppSettings,
+    CustomTrainingMode, DailyGoalSpec, DailyStats, LicenseView, MediaAsset, PersistedLicense,
+    ReminderTask, SchedulerSnapshot, StatsHistory, TaskKind, TriggerConfig, WorkoutLogItem,
 };
 use platform_window::{
     attach_main_close_destroy_hook, hide_hud_popup, open_or_focus_dashboard, resize_hud_popup,
@@ -133,9 +134,13 @@ fn get_bootstrap_data(
     let now_ts = Local::now().timestamp();
     let idle = get_system_idle_secs();
     let lang = guard.settings.language.clone();
-    let mut snap = guard
-        .scheduler
-        .snapshot_localized(now_ts, &guard.tasks, idle, &lang);
+    let mut snap = guard.scheduler.snapshot_localized_with_stats(
+        now_ts,
+        &guard.tasks,
+        idle,
+        &lang,
+        Some(&today_stats),
+    );
     snap.fullscreen_busy =
         !snap.screen_locked && guard.settings.smart_fullscreen_dnd && is_fullscreen_busy();
     let initial_workout_kind = guard.pending_workout_kind.take();
@@ -166,10 +171,35 @@ fn update_settings(
         new_settings.smart_idle_reset = false;
     }
     new_settings.fullscreen_dnd_default_migrated = true;
+    let water_goal_changed =
+        guard.settings.daily_water_goal_ml != new_settings.daily_water_goal_ml;
     let tray_changed = guard.settings.language != new_settings.language
         || guard.settings.smart_fullscreen_dnd != new_settings.smart_fullscreen_dnd;
     guard.storage.save_settings(&new_settings)?;
     guard.settings = new_settings.clone();
+
+    if water_goal_changed {
+        let mut tasks_updated = false;
+        for t in guard.tasks.iter_mut() {
+            if t.id == "builtin-hydration" {
+                if let Some(DailyGoalSpec::Quota {
+                    ref mut target,
+                    ref unit,
+                    ..
+                }) = t.daily_goal
+                {
+                    if canonical_quota_unit(unit) == "ml" {
+                        *target = new_settings.daily_water_goal_ml.max(200);
+                        tasks_updated = true;
+                    }
+                }
+            }
+        }
+        if tasks_updated {
+            let tasks_clone = guard.tasks.clone();
+            let _ = guard.storage.save_tasks(&tasks_clone);
+        }
+    }
 
     if tray_changed {
         refresh_tray_menu(
@@ -209,6 +239,41 @@ fn save_task(
             ct.mode == CustomTrainingMode::DisplayOnly && ct.media_assets.is_empty();
         if is_effectively_empty {
             task.custom_training = None;
+        }
+    }
+
+    // Sanitize daily_goal (free for all tiers; one-shot Countdowns do not use recurring daily goals)
+    if matches!(task.trigger, TriggerConfig::Countdown { .. }) {
+        task.daily_goal = None;
+    } else if let Some(ref mut goal) = task.daily_goal {
+        match goal {
+            DailyGoalSpec::Quota {
+                target,
+                unit,
+                default_step,
+                quick_steps,
+                ..
+            } => {
+                *target = (*target).max(1);
+                *default_step = (*default_step).max(1);
+                *unit = unit.trim().to_string();
+                quick_steps.retain(|&s| s > 0);
+                quick_steps.dedup();
+                if task.id == "builtin-hydration" && canonical_quota_unit(unit) == "ml" {
+                    task.water_ml_step = Some(*default_step);
+                    if guard.settings.daily_water_goal_ml != *target {
+                        guard.settings.daily_water_goal_ml = *target;
+                        let _ = guard.storage.save_settings(&guard.settings);
+                    }
+                }
+            }
+            DailyGoalSpec::Paced { target_count, .. } => {
+                if let Some(c) = target_count {
+                    if *c == 0 {
+                        *target_count = None;
+                    }
+                }
+            }
         }
     }
 
@@ -335,10 +400,15 @@ fn set_dnd_minutes(
         .storage
         .save_scheduler_state(&guard.scheduler.export_state(now_ts));
     let lang = guard.settings.language.clone();
-    let snap =
-        guard
-            .scheduler
-            .snapshot_localized(now_ts, &guard.tasks, get_system_idle_secs(), &lang);
+    let today = today_key();
+    let today_stat = guard.stats.get(&today);
+    let snap = guard.scheduler.snapshot_localized_with_stats(
+        now_ts,
+        &guard.tasks,
+        get_system_idle_secs(),
+        &lang,
+        today_stat,
+    );
     let _ = app.emit("state-changed", ());
     Ok(snap)
 }
@@ -347,18 +417,52 @@ fn new_popup_session_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
+fn build_active_popup_payload(
+    guard: &AppSharedState,
+    task: ReminderTask,
+    preview_only: bool,
+) -> ActivePopupPayload {
+    let today = today_key();
+    let today_stat = guard.stats.get(&today);
+    let today_water = today_stat.map(|s| s.water_ml).unwrap_or(0);
+    let pro = is_pro_unlocked(&guard.license);
+    let trials_rem = FREE_PRO_TRIAL_LIMIT.saturating_sub(guard.license.free_pro_trials_used);
+    let eval = evaluate_task_daily_goal(&task, today_stat, &guard.settings.language);
+    ActivePopupPayload {
+        session_id: new_popup_session_id(),
+        language: guard.settings.language.clone(),
+        privacy_mode: pro && guard.settings.privacy_mode,
+        animation_style: guard.settings.animation_style.clone(),
+        is_pro: pro,
+        free_pro_trials_remaining: trials_rem,
+        today_water_ml: today_water,
+        daily_water_goal_ml: guard.settings.daily_water_goal_ml,
+        goal_progress_current: eval.current,
+        goal_progress_target: eval.target,
+        goal_progress_unit: eval.unit,
+        triggered_at: Local::now().format("%H:%M").to_string(),
+        preview_only,
+        task,
+    }
+}
+
 fn initial_hud_height_for_task(task: &ReminderTask) -> f64 {
+    let goal_extra = if task.daily_goal.is_some() && task.kind != TaskKind::Hydration {
+        34.0
+    } else {
+        0.0
+    };
     if !task.builtin {
         if let Some(ref ct) = task.custom_training {
             if !ct.media_assets.is_empty() {
                 if ct.mode == CustomTrainingMode::Guided && !ct.phases.is_empty() {
-                    return 472.0;
+                    return 472.0 + goal_extra;
                 }
-                return 444.0;
+                return 444.0 + goal_extra;
             }
         }
     }
-    276.0
+    276.0 + goal_extra
 }
 
 /// When an unacknowledged scheduled popup (`preview_only == false`) is preempted by a manual
@@ -424,23 +528,7 @@ fn trigger_task_now(
         if let Some(m) = mode_override {
             task.selected_mode_id = Some(m);
         }
-        let today = today_key();
-        let today_water = guard.stats.get(&today).map(|s| s.water_ml).unwrap_or(0);
-        let pro = is_pro_unlocked(&guard.license);
-        let trials_rem = FREE_PRO_TRIAL_LIMIT.saturating_sub(guard.license.free_pro_trials_used);
-        let p = ActivePopupPayload {
-            session_id: new_popup_session_id(),
-            language: guard.settings.language.clone(),
-            privacy_mode: pro && guard.settings.privacy_mode,
-            animation_style: guard.settings.animation_style.clone(),
-            is_pro: pro,
-            free_pro_trials_remaining: trials_rem,
-            today_water_ml: today_water,
-            daily_water_goal_ml: guard.settings.daily_water_goal_ml,
-            triggered_at: Local::now().format("%H:%M").to_string(),
-            preview_only: true,
-            task,
-        };
+        let p = build_active_popup_payload(&guard, task, true);
         guard.active_popup = Some(p.clone());
         p
     };
@@ -520,6 +608,32 @@ fn consume_matching_popup_session(
     slot.take()
 }
 
+fn apply_completed_popup_timer_policy(
+    scheduler: &mut SchedulerEngine,
+    storage: &StoragePaths,
+    tasks: &mut [ReminderTask],
+    now_ts: i64,
+    task_id: &str,
+    ledger_key: &str,
+    preview_only: bool,
+) {
+    if !preview_only {
+        if let Some(task) = tasks.iter().find(|t| t.id == task_id).cloned() {
+            let disable_countdown = scheduler.mark_completed_or_skipped(now_ts, &task);
+            if disable_countdown {
+                if let Some(t) = tasks.iter_mut().find(|t| t.id == task_id) {
+                    t.enabled = false;
+                }
+                let _ = storage.save_tasks(tasks);
+            }
+        }
+    }
+    // Reset running interval timers for tasks sharing `ledger_key` that opt into `reset_timer_on_log`.
+    // For manually launched sessions (`preview_only == true`), tasks with `reset_timer_on_log == false`
+    // keep their existing countdown untouched.
+    scheduler.reset_intervals_for_ledger(now_ts, tasks, ledger_key);
+}
+
 #[tauri::command]
 fn complete_popup_action(
     app: AppHandle,
@@ -529,6 +643,7 @@ fn complete_popup_action(
     action: String, // "complete" | "snooze" | "skip"
     snooze_minutes: Option<u32>,
     water_ml_added: Option<u32>,
+    progress_delta: Option<u32>,
     trained_seconds: Option<u32>,
     mode_name: Option<String>,
 ) -> Result<(), String> {
@@ -575,27 +690,63 @@ fn complete_popup_action(
                     .as_ref()
                     .map(|t| t.title.clone())
                     .unwrap_or_else(|| "健康打卡".to_string());
-
-                if let Some(task) = matched_task {
-                    if !consumed.preview_only || !matches!(task.trigger, TriggerConfig::Countdown { .. }) {
-                        let disable_countdown =
-                            guard.scheduler.mark_completed_or_skipped(now_ts, &task);
-                        if disable_countdown {
-                            if let Some(t) = guard.tasks.iter_mut().find(|t| t.id == task_id) {
-                                t.enabled = false;
-                            }
-                            let tasks_clone = guard.tasks.clone();
-                            let _ = guard.storage.save_tasks(&tasks_clone);
+                let ledger_key = matched_task
+                    .as_ref()
+                    .map(canonical_ledger_key)
+                    .unwrap_or_else(|| task_id.clone());
+                let default_step = matched_task
+                    .as_ref()
+                    .and_then(|t| t.daily_goal.as_ref().map(|g| g.default_delta()))
+                    .unwrap_or_else(|| {
+                        if kind == TaskKind::Hydration {
+                            matched_task
+                                .as_ref()
+                                .and_then(|t| t.water_ml_step)
+                                .unwrap_or(200)
+                        } else {
+                            1
                         }
-                    }
-                }
+                    });
+
+                let AppSharedState {
+                    ref mut scheduler,
+                    ref storage,
+                    ref mut tasks,
+                    ..
+                } = *guard;
+                apply_completed_popup_timer_policy(
+                    scheduler,
+                    storage,
+                    tasks,
+                    now_ts,
+                    &task_id,
+                    &ledger_key,
+                    consumed.preview_only,
+                );
 
                 let now_dt = Local::now();
                 let hour = now_dt.hour() as usize;
                 let time_str = now_dt.format("%H:%M").to_string();
                 let dur = trained_seconds.unwrap_or(0);
+                let resolved_delta = progress_delta.or(water_ml_added).unwrap_or(default_step);
+                let is_ml_hydration_ledger =
+                    kind == TaskKind::Hydration && ledger_key == "hydration";
                 let water_added = if kind == TaskKind::Hydration {
-                    water_ml_added.unwrap_or(200)
+                    if let Some(ml) = water_ml_added {
+                        ml
+                    } else if is_ml_hydration_ledger {
+                        progress_delta.unwrap_or_else(|| {
+                            matched_task
+                                .as_ref()
+                                .and_then(|t| t.water_ml_step)
+                                .unwrap_or(200)
+                        })
+                    } else {
+                        matched_task
+                            .as_ref()
+                            .and_then(|t| t.water_ml_step)
+                            .unwrap_or(200)
+                    }
                 } else {
                     0
                 };
@@ -622,6 +773,12 @@ fn complete_popup_action(
                         TaskKind::AnklePump => st.ankle_pump_count += 1,
                         TaskKind::Custom => st.custom_count += 1,
                     }
+                    let ledger_val = if is_ml_hydration_ledger {
+                        water_added
+                    } else {
+                        resolved_delta
+                    };
+                    record_ledger_progress(st, &ledger_key, ledger_val, &time_str);
                     append_stat_log_and_hour(
                         st,
                         hour,
@@ -656,6 +813,7 @@ fn quick_log_water(
 ) -> Result<DailyStats, String> {
     let mut guard = state.lock().map_err(|e| e.to_string())?;
     let now_dt = Local::now();
+    let now_ts = now_dt.timestamp();
     let today = today_key();
     let hour = now_dt.hour() as usize;
     let time_str = now_dt.format("%H:%M").to_string();
@@ -667,6 +825,7 @@ fn quick_log_water(
     let history = guard.storage.record_stat_updater(&today, |st| {
         st.water_ml += ml;
         st.completed_total += 1;
+        record_ledger_progress(st, "hydration", ml, &time_str);
         append_stat_log_and_hour(
             st,
             hour,
@@ -681,6 +840,110 @@ fn quick_log_water(
         );
     })?;
     guard.stats = history;
+    let tasks_clone = guard.tasks.clone();
+    guard
+        .scheduler
+        .reset_intervals_for_ledger(now_ts, &tasks_clone, "hydration");
+    let _ = guard
+        .storage
+        .save_scheduler_state(&guard.scheduler.export_state(now_ts));
+    let today_stat = guard.stats.get(&today).cloned().unwrap_or_default();
+    let _ = app.emit("state-changed", ());
+    Ok(today_stat)
+}
+
+#[tauri::command]
+fn quick_log_task_progress(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    task_id: String,
+    delta: Option<u32>,
+) -> Result<DailyStats, String> {
+    let mut guard = state.lock().map_err(|e| e.to_string())?;
+    let Some(task) = guard.tasks.iter().find(|t| t.id == task_id).cloned() else {
+        return Err("Task not found".to_string());
+    };
+    let now_dt = Local::now();
+    let now_ts = now_dt.timestamp();
+    let today = today_key();
+    let hour = now_dt.hour() as usize;
+    let time_str = now_dt.format("%H:%M").to_string();
+    let ledger_key = canonical_ledger_key(&task);
+    let step = delta.unwrap_or_else(|| {
+        task.daily_goal
+            .as_ref()
+            .map(|g| g.default_delta())
+            .unwrap_or_else(|| {
+                if task.kind == TaskKind::Hydration {
+                    task.water_ml_step.unwrap_or(200)
+                } else {
+                    1
+                }
+            })
+    });
+    let is_ml_hydration_ledger =
+        task.kind == TaskKind::Hydration && ledger_key == "hydration";
+    let water_added = if task.kind == TaskKind::Hydration {
+        if is_ml_hydration_ledger {
+            match task.daily_goal {
+                Some(DailyGoalSpec::Quota { .. }) | None => step,
+                Some(DailyGoalSpec::Paced { .. }) => task.water_ml_step.unwrap_or(200),
+            }
+        } else {
+            task.water_ml_step.unwrap_or(200)
+        }
+    } else {
+        0
+    };
+    let kind = task.kind.clone();
+    let title = task.title.clone();
+
+    let history = guard.storage.record_stat_updater(&today, |st| {
+        st.completed_total += 1;
+        match kind {
+            TaskKind::Hydration => st.water_ml += water_added,
+            TaskKind::EyeRest => st.eye_rest_count += 1,
+            TaskKind::Cervical => st.cervical_count += 1,
+            TaskKind::Wrist => st.wrist_count += 1,
+            TaskKind::UpperBack => st.upper_back_count += 1,
+            TaskKind::Standing => st.standing_count += 1,
+            TaskKind::Kegel => st.kegel_count += 1,
+            TaskKind::CalfRaise => st.calf_raise_count += 1,
+            TaskKind::Breathing => st.breathing_count += 1,
+            TaskKind::MicroCheck => st.micro_check_count += 1,
+            TaskKind::ChairSquat => st.chair_squat_count += 1,
+            TaskKind::HipFlexor => st.hip_flexor_count += 1,
+            TaskKind::ThoracicRotation => st.thoracic_rotation_count += 1,
+            TaskKind::AnklePump => st.ankle_pump_count += 1,
+            TaskKind::Custom => st.custom_count += 1,
+        }
+        let ledger_val = if is_ml_hydration_ledger {
+            water_added
+        } else {
+            step.max(1)
+        };
+        record_ledger_progress(st, &ledger_key, ledger_val, &time_str);
+        append_stat_log_and_hour(
+            st,
+            hour,
+            WorkoutLogItem {
+                time: time_str,
+                kind,
+                title,
+                mode_name: None,
+                duration_secs: 0,
+                water_ml: water_added,
+            },
+        );
+    })?;
+    guard.stats = history;
+    let tasks_clone = guard.tasks.clone();
+    guard
+        .scheduler
+        .reset_intervals_for_ledger(now_ts, &tasks_clone, &ledger_key);
+    let _ = guard
+        .storage
+        .save_scheduler_state(&guard.scheduler.export_state(now_ts));
     let today_stat = guard.stats.get(&today).cloned().unwrap_or_default();
     let _ = app.emit("state-changed", ());
     Ok(today_stat)
@@ -697,9 +960,11 @@ fn log_manual_workout(
 ) -> Result<DailyStats, String> {
     let mut guard = state.lock().map_err(|e| e.to_string())?;
     let now_dt = Local::now();
+    let now_ts = now_dt.timestamp();
     let today = today_key();
     let hour = now_dt.hour() as usize;
     let time_str = now_dt.format("%H:%M").to_string();
+    let builtin_ledger = ledger_key_for_builtin_kind(&kind);
 
     let history = guard.storage.record_stat_updater(&today, |st| {
         st.completed_total += 1;
@@ -721,6 +986,10 @@ fn log_manual_workout(
             TaskKind::AnklePump => st.ankle_pump_count += 1,
             TaskKind::Custom => st.custom_count += 1,
         }
+        if let Some(lkey) = builtin_ledger {
+            let val = if kind == TaskKind::Hydration { 200 } else { 1 };
+            record_ledger_progress(st, lkey, val, &time_str);
+        }
         append_stat_log_and_hour(
             st,
             hour,
@@ -735,6 +1004,15 @@ fn log_manual_workout(
         );
     })?;
     guard.stats = history;
+    if let Some(lkey) = builtin_ledger {
+        let tasks_clone = guard.tasks.clone();
+        guard
+            .scheduler
+            .reset_intervals_for_ledger(now_ts, &tasks_clone, lkey);
+        let _ = guard
+            .storage
+            .save_scheduler_state(&guard.scheduler.export_state(now_ts));
+    }
     let today_stat = guard.stats.get(&today).cloned().unwrap_or_default();
     let _ = app.emit("state-changed", ());
     Ok(today_stat)
@@ -1035,6 +1313,7 @@ pub fn record_quick_water_from_tray(app: &AppHandle, ml: u32) {
     if let Some(state) = app.try_state::<SharedState>() {
         if let Ok(mut guard) = state.lock() {
             let now_dt = Local::now();
+            let now_ts = now_dt.timestamp();
             let today = today_key();
             let hour = now_dt.hour() as usize;
             let time_str = now_dt.format("%H:%M").to_string();
@@ -1046,6 +1325,7 @@ pub fn record_quick_water_from_tray(app: &AppHandle, ml: u32) {
             if let Ok(h) = guard.storage.record_stat_updater(&today, |st| {
                 st.water_ml += ml;
                 st.completed_total += 1;
+                record_ledger_progress(st, "hydration", ml, &time_str);
                 append_stat_log_and_hour(
                     st,
                     hour,
@@ -1061,6 +1341,13 @@ pub fn record_quick_water_from_tray(app: &AppHandle, ml: u32) {
             }) {
                 guard.stats = h;
             }
+            let tasks_clone = guard.tasks.clone();
+            guard
+                .scheduler
+                .reset_intervals_for_ledger(now_ts, &tasks_clone, "hydration");
+            let _ = guard
+                .storage
+                .save_scheduler_state(&guard.scheduler.export_state(now_ts));
         }
         let _ = app.emit("state-changed", ());
     }
@@ -1119,26 +1406,11 @@ pub fn trigger_instant_workout_from_tray(app: &AppHandle, task_id: &str) {
                 let now_ts = Local::now().timestamp();
                 retire_replaced_active_popup(&mut guard, now_ts);
 
-                let today = today_key();
-                let today_water = guard.stats.get(&today).map(|s| s.water_ml).unwrap_or(0);
                 let pro = is_pro_unlocked(&guard.license);
-                let trials_rem =
-                    FREE_PRO_TRIAL_LIMIT.saturating_sub(guard.license.free_pro_trials_used);
                 show_ov = pro && task.popup_intensity == "overlay";
                 hud_height = initial_hud_height_for_task(&task);
-                guard.active_popup = Some(ActivePopupPayload {
-                    session_id: new_popup_session_id(),
-                    language: guard.settings.language.clone(),
-                    privacy_mode: pro && guard.settings.privacy_mode,
-                    animation_style: guard.settings.animation_style.clone(),
-                    is_pro: pro,
-                    free_pro_trials_remaining: trials_rem,
-                    today_water_ml: today_water,
-                    daily_water_goal_ml: guard.settings.daily_water_goal_ml,
-                    triggered_at: Local::now().format("%H:%M").to_string(),
-                    preview_only: true,
-                    task,
-                });
+                let payload = build_active_popup_payload(&guard, task, true);
+                guard.active_popup = Some(payload);
                 found = true;
             }
         }
@@ -1198,10 +1470,12 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                 let idle_thresh = guard.settings.idle_threshold_secs;
                 let tasks_clone = guard.tasks.clone();
                 let popup_already_open = guard.active_popup.is_some();
+                let today = today_key();
+                let today_stat_clone = guard.stats.get(&today).cloned();
 
                 // Always advance scheduler clock & maintenance even while a popup is open or
                 // screen is locked so `last_tick_ts` never drifts into a false wake reset.
-                if let Some(due_task) = guard.scheduler.tick_with_lock(
+                if let Some(due_task) = guard.scheduler.tick_with_lock_and_stats(
                     now_ts,
                     &tasks_clone,
                     idle_secs,
@@ -1210,25 +1484,10 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                     fullscreen_dnd,
                     screen_locked,
                     !popup_already_open,
+                    today_stat_clone.as_ref(),
                 ) {
-                    let today = today_key();
-                    let today_water = guard.stats.get(&today).map(|s| s.water_ml).unwrap_or(0);
-                    let trials_rem = FREE_PRO_TRIAL_LIMIT
-                        .saturating_sub(guard.license.free_pro_trials_used);
                     let use_overlay = pro && due_task.popup_intensity == "overlay";
-                    let payload = ActivePopupPayload {
-                        session_id: new_popup_session_id(),
-                        language: guard.settings.language.clone(),
-                        privacy_mode: pro && guard.settings.privacy_mode,
-                        animation_style: guard.settings.animation_style.clone(),
-                        is_pro: pro,
-                        free_pro_trials_remaining: trials_rem,
-                        today_water_ml: today_water,
-                        daily_water_goal_ml: guard.settings.daily_water_goal_ml,
-                        triggered_at: Local::now().format("%H:%M").to_string(),
-                        preview_only: false,
-                        task: due_task,
-                    };
+                    let payload = build_active_popup_payload(&guard, due_task, false);
                     guard.active_popup = Some(payload.clone());
                     fired_payload = Some((payload, use_overlay));
                     let _ = guard
@@ -1270,9 +1529,13 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
 
                 let lang = guard.settings.language.clone();
                 let en = lang == "en";
-                let mut snap = guard
-                    .scheduler
-                    .snapshot_localized(now_ts, &guard.tasks, idle_secs, &lang);
+                let mut snap = guard.scheduler.snapshot_localized_with_stats(
+                    now_ts,
+                    &guard.tasks,
+                    idle_secs,
+                    &lang,
+                    today_stat_clone.as_ref(),
+                );
                 snap.fullscreen_busy = fullscreen_dnd;
                 if let Some(dnd_rem) = snap.dnd_remaining_secs {
                     if guard.settings.show_menubar_timer {
@@ -1384,8 +1647,9 @@ pub fn run() {
                 .app_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("deskpulse"));
             let storage = StoragePaths::new(data_dir);
-            let settings = storage.load_settings();
-            let tasks = storage.load_tasks();
+            let mut settings = storage.load_settings();
+            let mut tasks = storage.load_tasks();
+            storage.migrate_hydration_goal_once(&mut settings, &mut tasks);
             gc_orphan_user_media(&storage, &tasks, 1800);
             let stats = storage.load_stats();
             let license = storage.load_license(&get_device_name());
@@ -1435,6 +1699,7 @@ pub fn run() {
             consume_pro_trial,
             complete_popup_action,
             quick_log_water,
+            quick_log_task_progress,
             log_manual_workout,
             import_user_media_path,
             import_user_media_raw,
@@ -1490,6 +1755,7 @@ mod tests {
             custom_workout: None,
             water_ml_step: None,
             custom_training: None,
+            daily_goal: None,
         };
         let tasks = vec![cd_task];
         let scheduler = SchedulerEngine::new(1_765_000_000, &tasks);
@@ -1539,6 +1805,9 @@ mod tests {
             free_pro_trials_remaining: 3,
             today_water_ml: 0,
             daily_water_goal_ml: 2000,
+            goal_progress_current: None,
+            goal_progress_target: None,
+            goal_progress_unit: None,
             triggered_at: "10:10".to_string(),
             preview_only: false,
         });
@@ -1571,6 +1840,9 @@ mod tests {
             free_pro_trials_remaining: 3,
             today_water_ml: 0,
             daily_water_goal_ml: 2000,
+            goal_progress_current: None,
+            goal_progress_target: None,
+            goal_progress_unit: None,
             triggered_at: "10:10".to_string(),
             preview_only: false,
         });
@@ -1594,6 +1866,9 @@ mod tests {
             free_pro_trials_remaining: 3,
             today_water_ml: 0,
             daily_water_goal_ml: 2000,
+            goal_progress_current: None,
+            goal_progress_target: None,
+            goal_progress_unit: None,
             triggered_at: "10:10".to_string(),
             preview_only: false,
         });
@@ -1658,6 +1933,236 @@ mod tests {
         // Built-in tasks never inflate compact prompt height via user custom_training
         task.builtin = true;
         assert_eq!(initial_hud_height_for_task(&task), 276.0);
+
+        // Non-hydration tasks with daily_goal add +34px for the top goal progress strip
+        task.daily_goal = Some(DailyGoalSpec::Quota {
+            target: 4,
+            unit: "sets".to_string(),
+            default_step: 1,
+            quick_steps: vec![1, 2],
+            stop_when_met: true,
+            reset_timer_on_log: true,
+            ledger_key: None,
+        });
+        assert_eq!(initial_hud_height_for_task(&task), 310.0);
+
+        task.builtin = false;
+        assert_eq!(initial_hud_height_for_task(&task), 506.0);
+
+        // Hydration renders progress inline in its own body without extra +34px header strip
+        task.builtin = true;
+        task.kind = TaskKind::Hydration;
+        assert_eq!(initial_hud_height_for_task(&task), 276.0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn quota_ledgers_isolate_incompatible_units_while_sharing_matching_units() {
+        use crate::models::DailyTaskState;
+
+        let (mut state, dir) = make_test_state_with_countdown();
+        let base_task = state.tasks.remove(0);
+
+        let mut builtin_squat = ReminderTask {
+            id: "builtin-chair-squat".to_string(),
+            builtin: true,
+            kind: TaskKind::ChairSquat,
+            daily_goal: Some(DailyGoalSpec::Quota {
+                target: 4,
+                unit: "sets".to_string(),
+                default_step: 1,
+                quick_steps: vec![1, 2],
+                stop_when_met: true,
+                reset_timer_on_log: true,
+                ledger_key: None,
+            }),
+            ..base_task.clone()
+        };
+
+        let preset_squat = ReminderTask {
+            id: "preset-post-lunch-glucose".to_string(),
+            builtin: false,
+            kind: TaskKind::ChairSquat,
+            daily_goal: Some(DailyGoalSpec::Quota {
+                target: 30,
+                unit: "reps".to_string(),
+                default_step: 10,
+                quick_steps: vec![10, 15, 20],
+                stop_when_met: true,
+                reset_timer_on_log: true,
+                ledger_key: None,
+            }),
+            ..base_task.clone()
+        };
+
+        assert_ne!(
+            canonical_ledger_key(&builtin_squat),
+            canonical_ledger_key(&preset_squat)
+        );
+
+        // Logging 10 reps on the preset must NOT satisfy the 4-set built-in goal
+        let mut today_stats = DailyStats::default();
+        let preset_key = canonical_ledger_key(&preset_squat);
+        record_ledger_progress(&mut today_stats, &preset_key, 10, "12:30");
+
+        let eval_preset = evaluate_task_daily_goal(&preset_squat, Some(&today_stats), "en");
+        assert_eq!(eval_preset.current, Some(10));
+        assert_eq!(eval_preset.target, Some(30));
+        assert_eq!(eval_preset.daily_state, DailyTaskState::Active);
+
+        let eval_builtin = evaluate_task_daily_goal(&builtin_squat, Some(&today_stats), "en");
+        assert_eq!(eval_builtin.current, Some(0));
+        assert_eq!(eval_builtin.target, Some(4));
+        assert_eq!(eval_builtin.daily_state, DailyTaskState::Active);
+
+        // Localized equivalent unit ("组" == "sets") shares the native set ledger
+        let builtin_key = canonical_ledger_key(&builtin_squat);
+        record_ledger_progress(&mut today_stats, &builtin_key, 2, "14:00");
+        if let Some(DailyGoalSpec::Quota { ref mut unit, .. }) = builtin_squat.daily_goal {
+            *unit = "组".to_string();
+        }
+        let eval_zh_sets = evaluate_task_daily_goal(&builtin_squat, Some(&today_stats), "zh-CN");
+        assert_eq!(eval_zh_sets.current, Some(2));
+
+        // Hydration configured in cups ("杯") is isolated from raw milliliter water_ml logs
+        let hydration_cups = ReminderTask {
+            id: "builtin-hydration".to_string(),
+            builtin: true,
+            kind: TaskKind::Hydration,
+            daily_goal: Some(DailyGoalSpec::Quota {
+                target: 8,
+                unit: "杯".to_string(),
+                default_step: 1,
+                quick_steps: vec![1, 2],
+                stop_when_met: true,
+                reset_timer_on_log: true,
+                ledger_key: Some("hydration".to_string()),
+            }),
+            ..base_task
+        };
+        today_stats.water_ml = 400;
+        record_ledger_progress(&mut today_stats, "hydration", 400, "15:00");
+        let eval_cups = evaluate_task_daily_goal(&hydration_cups, Some(&today_stats), "zh-CN");
+        assert_eq!(eval_cups.current, Some(0));
+        assert_eq!(eval_cups.daily_state, DailyTaskState::Active);
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn preview_session_completion_honors_reset_timer_on_log_preference() {
+        let dir = std::env::temp_dir().join(format!("deskpulse-prev-test-{}", uuid::Uuid::new_v4()));
+        let storage = StoragePaths::new(dir.clone());
+        let t0 = 1_765_000_000;
+
+        let no_reset_task = ReminderTask {
+            id: "custom-no-reset".to_string(),
+            builtin: false,
+            kind: TaskKind::Custom,
+            title: "Keep Cadence".to_string(),
+            subtitle: String::new(),
+            icon: "bell".to_string(),
+            enabled: true,
+            trigger: TriggerConfig::Interval {
+                every_minutes: 45,
+                reset_on_idle: false,
+            },
+            popup_intensity: "hud".to_string(),
+            sound: "drop".to_string(),
+            selected_mode_id: None,
+            custom_workout: None,
+            water_ml_step: None,
+            custom_training: None,
+            daily_goal: Some(DailyGoalSpec::Quota {
+                target: 30,
+                unit: "reps".to_string(),
+                default_step: 10,
+                quick_steps: vec![10, 15],
+                stop_when_met: true,
+                reset_timer_on_log: false,
+                ledger_key: None,
+            }),
+        };
+
+        let auto_reset_task = ReminderTask {
+            id: "custom-auto-reset".to_string(),
+            daily_goal: Some(DailyGoalSpec::Quota {
+                target: 30,
+                unit: "reps".to_string(),
+                default_step: 10,
+                quick_steps: vec![10, 15],
+                stop_when_met: true,
+                reset_timer_on_log: true,
+                ledger_key: None,
+            }),
+            ..no_reset_task.clone()
+        };
+
+        let mut tasks = vec![no_reset_task, auto_reset_task];
+        let mut scheduler = SchedulerEngine::new(t0, &tasks);
+
+        // 20 minutes into the 45-minute cycle (1500s left), user manually launches & completes both
+        let t_manual = t0 + 1200;
+        let key_no_reset = canonical_ledger_key(&tasks[0]);
+        apply_completed_popup_timer_policy(
+            &mut scheduler,
+            &storage,
+            &mut tasks,
+            t_manual,
+            "custom-no-reset",
+            &key_no_reset,
+            true,
+        );
+
+        let key_auto_reset = canonical_ledger_key(&tasks[1]);
+        apply_completed_popup_timer_policy(
+            &mut scheduler,
+            &storage,
+            &mut tasks,
+            t_manual,
+            "custom-auto-reset",
+            &key_auto_reset,
+            true,
+        );
+
+        let snap = scheduler.snapshot(t_manual, &tasks, 0);
+        let rem_no_reset = snap
+            .statuses
+            .iter()
+            .find(|s| s.task_id == "custom-no-reset")
+            .unwrap()
+            .seconds_remaining;
+        let rem_auto_reset = snap
+            .statuses
+            .iter()
+            .find(|s| s.task_id == "custom-auto-reset")
+            .unwrap()
+            .seconds_remaining;
+
+        // reset_timer_on_log == false preserves remaining 1500s on preview completion
+        assert_eq!(rem_no_reset, Some(1500));
+        // reset_timer_on_log == true resets to full 2700s on preview completion
+        assert_eq!(rem_auto_reset, Some(2700));
+
+        // Completing a real scheduled occurrence (preview_only == false) always advances the due timer
+        apply_completed_popup_timer_policy(
+            &mut scheduler,
+            &storage,
+            &mut tasks,
+            t0 + 2700,
+            "custom-no-reset",
+            &key_no_reset,
+            false,
+        );
+        let snap_after_due = scheduler.snapshot(t0 + 2700, &tasks, 0);
+        let rem_after_due = snap_after_due
+            .statuses
+            .iter()
+            .find(|s| s.task_id == "custom-no-reset")
+            .unwrap()
+            .seconds_remaining;
+        assert_eq!(rem_after_due, Some(2700));
+
         let _ = std::fs::remove_dir_all(dir);
     }
 

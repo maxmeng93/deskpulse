@@ -11,7 +11,12 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { ActivePopupPayload, AppLocale, WorkoutModeSpec } from "../../types";
+import {
+  ActivePopupPayload,
+  AppLocale,
+  ReminderTask,
+  WorkoutModeSpec,
+} from "../../types";
 import { api } from "../../lib/ipc";
 import {
   getDict,
@@ -31,6 +36,22 @@ import {
   ModuleIcon,
   NavIcon,
 } from "../../components/icons/DeskPulseIcons";
+
+export function computeCompactHudHeight(task: ReminderTask): number {
+  const hasInlineCustomMedia =
+    !task.builtin && (task.custom_training?.media_assets?.length ?? 0) > 0;
+  const hasCustomGuided =
+    !task.builtin &&
+    task.custom_training?.mode === "guided" &&
+    (task.custom_training?.phases?.length ?? 0) > 0;
+  const baseHeight = hasInlineCustomMedia
+    ? hasCustomGuided
+      ? 472
+      : 444
+    : 276;
+  const goalExtra = task.daily_goal && task.kind !== "hydration" ? 34 : 0;
+  return baseHeight + goalExtra;
+}
 
 export const HudApp: React.FC = () => {
   const [payload, setPayload] = useState<ActivePopupPayload | null>(null);
@@ -68,6 +89,7 @@ export const HudApp: React.FC = () => {
     action: "complete" | "snooze" | "skip";
     snoozeMinutes?: number;
     waterMlAdded?: number;
+    progressDelta?: number;
     trainedSeconds?: number;
     modeName?: string | null;
   }) => {
@@ -108,19 +130,7 @@ export const HudApp: React.FC = () => {
     setFinishedBanner(false);
     setTrialNotice(null);
 
-    const hasInlineCustomMedia =
-      !data.task.builtin &&
-      (data.task.custom_training?.media_assets?.length ?? 0) > 0;
-    const hasCustomGuided =
-      !data.task.builtin &&
-      data.task.custom_training?.mode === "guided" &&
-      (data.task.custom_training?.phases?.length ?? 0) > 0;
-    const initialHeight = hasInlineCustomMedia
-      ? hasCustomGuided
-        ? 472
-        : 444
-      : 276;
-    await api.setHudSize(392, initialHeight);
+    await api.setHudSize(392, computeCompactHudHeight(data.task));
 
     try {
       const boot = await api.getBootstrapData();
@@ -340,12 +350,7 @@ export const HudApp: React.FC = () => {
     setShowGuide(true);
   };
 
-  const compactPromptHeight =
-    !task.builtin && displayMedia.length > 0
-      ? activeMode
-        ? 472
-        : 444
-      : 276;
+  const compactPromptHeight = computeCompactHudHeight(task);
 
   const handleCloseGuide = async () => {
     setShowGuide(false);
@@ -681,78 +686,337 @@ export const HudApp: React.FC = () => {
               </p>
             )}
 
-            {task.kind === "hydration" ? (
-              <div className="space-y-2.5">
-                <div className="space-y-1.5">
+            {/* Universal Daily Goal Progress Strip (for non-hydration tasks with daily_goal) */}
+            {task.kind !== "hydration" && task.daily_goal && (
+              <div className="space-y-1.5">
+                {task.daily_goal.mode === "quota" ? (
+                  <>
+                    <div
+                      className="flex items-center justify-between text-[11px] tabular-nums"
+                      style={{ color: "var(--dp-hud-muted)" }}
+                    >
+                      <span>
+                        <strong
+                          className="font-semibold"
+                          style={{ color: "var(--dp-hud-ink)" }}
+                        >
+                          {payload.goal_progress_current ?? 0}
+                        </strong>{" "}
+                        / {task.daily_goal.target}{" "}
+                        {payload.goal_progress_unit ?? task.daily_goal.unit}
+                      </span>
+                      <span>
+                        {Math.min(
+                          100,
+                          Math.round(
+                            ((payload.goal_progress_current ?? 0) /
+                              Math.max(1, task.daily_goal.target)) *
+                              100
+                          )
+                        )}
+                        %
+                      </span>
+                    </div>
+                    <div
+                      className="h-[4px] rounded-full overflow-hidden"
+                      style={{ backgroundColor: "var(--dp-hud-subtle)" }}
+                    >
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            ((payload.goal_progress_current ?? 0) /
+                              Math.max(1, task.daily_goal.target)) *
+                              100
+                          )}%`,
+                          backgroundColor: "var(--dp-accent)",
+                        }}
+                      />
+                    </div>
+                  </>
+                ) : task.daily_goal.target_count ? (
+                  <>
+                    <div
+                      className="flex items-center justify-between text-[11px] tabular-nums"
+                      style={{ color: "var(--dp-hud-muted)" }}
+                    >
+                      <span>
+                        {t.hud.pacedProgress(
+                          payload.goal_progress_current ?? 0,
+                          task.daily_goal.target_count
+                        )}
+                      </span>
+                    </div>
+                    {task.daily_goal.target_count <= 12 ? (
+                      <div className="flex items-center gap-1">
+                        {Array.from({
+                          length: task.daily_goal.target_count,
+                        }).map((_, idx) => (
+                          <span
+                            key={idx}
+                            className="h-[5px] flex-1 rounded-full"
+                            style={{
+                              backgroundColor:
+                                idx < (payload.goal_progress_current ?? 0)
+                                  ? "var(--dp-accent)"
+                                  : "var(--dp-hud-subtle)",
+                            }}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <div
+                        className="h-[4px] rounded-full overflow-hidden"
+                        style={{ backgroundColor: "var(--dp-hud-subtle)" }}
+                      >
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              ((payload.goal_progress_current ?? 0) /
+                                Math.max(1, task.daily_goal.target_count)) *
+                                100
+                            )}%`,
+                            backgroundColor: "var(--dp-accent)",
+                          }}
+                        />
+                      </div>
+                    )}
+                  </>
+                ) : (
                   <div
-                    className="flex items-center justify-between text-[11.5px] tabular-nums"
+                    className="text-[11px] tabular-nums"
                     style={{ color: "var(--dp-hud-muted)" }}
                   >
-                    <span>
-                      <strong
-                        className="font-semibold"
-                        style={{ color: "var(--dp-hud-ink)" }}
-                      >
-                        {payload.today_water_ml}
-                      </strong>{" "}
-                      / {payload.daily_water_goal_ml} ml
-                    </span>
-                    <span>
-                      {Math.min(
-                        100,
-                        Math.round(
-                          (payload.today_water_ml /
-                            Math.max(1, payload.daily_water_goal_ml)) *
-                            100
-                        )
-                      )}
-                      %
-                    </span>
+                    {t.hud.pacedUnlimitedProgress(
+                      payload.goal_progress_current ?? 0
+                    )}
                   </div>
-                  <div
-                    className="h-[5px] rounded-full overflow-hidden"
-                    style={{ backgroundColor: "var(--dp-hud-subtle)" }}
-                  >
-                    <div
-                      className="h-full rounded-full transition-all"
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          (payload.today_water_ml /
-                            Math.max(1, payload.daily_water_goal_ml)) *
-                            100
-                        )}%`,
-                        backgroundColor: "var(--dp-water)",
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    onClick={() =>
-                      submitPopupAction({
-                        action: "complete",
-                        waterMlAdded: task.water_ml_step ?? 200,
-                      })
-                    }
-                    className="dp-btn-primary py-2 text-[12px] tabular-nums"
-                  >
-                    {t.hud.logCup(task.water_ml_step ?? 200)}
-                  </button>
-                  <button
-                    onClick={() =>
-                      submitPopupAction({
-                        action: "snooze",
-                        snoozeMinutes: 10,
-                      })
-                    }
-                    className="dp-btn-secondary py-2 text-[12px]"
-                  >
-                    {t.hud.snooze10m}
-                  </button>
-                </div>
+                )}
               </div>
+            )}
+
+            {task.kind === "hydration" ? (
+              task.daily_goal?.mode === "paced" ? (
+                <div className="space-y-2.5">
+                  {task.daily_goal.target_count ? (
+                    <div className="space-y-1.5">
+                      <div
+                        className="flex items-center justify-between text-[11.5px] tabular-nums"
+                        style={{ color: "var(--dp-hud-muted)" }}
+                      >
+                        <span>
+                          {t.hud.pacedProgress(
+                            payload.goal_progress_current ?? 0,
+                            task.daily_goal.target_count
+                          )}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {Array.from({
+                          length: Math.min(16, task.daily_goal.target_count),
+                        }).map((_, idx) => (
+                          <span
+                            key={idx}
+                            className="h-[5px] flex-1 rounded-full"
+                            style={{
+                              backgroundColor:
+                                idx < (payload.goal_progress_current ?? 0)
+                                  ? "var(--dp-water)"
+                                  : "var(--dp-hud-subtle)",
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      className="text-[11.5px] tabular-nums"
+                      style={{ color: "var(--dp-hud-muted)" }}
+                    >
+                      {t.hud.pacedUnlimitedProgress(
+                        payload.goal_progress_current ?? 0
+                      )}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() =>
+                        submitPopupAction({
+                          action: "complete",
+                          waterMlAdded: task.water_ml_step ?? 200,
+                          progressDelta: 1,
+                        })
+                      }
+                      className="dp-btn-primary py-2 text-[12px]"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      {t.hud.drankOnceBtn}
+                    </button>
+                    <button
+                      onClick={() =>
+                        submitPopupAction({
+                          action: "snooze",
+                          snoozeMinutes: 10,
+                        })
+                      }
+                      className="dp-btn-secondary py-2 text-[12px]"
+                    >
+                      {t.hud.snooze10m}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {(() => {
+                    const quotaUnit =
+                      task.daily_goal?.mode === "quota"
+                        ? task.daily_goal.unit.trim() || "ml"
+                        : "ml";
+                    const isMlQuota = ["ml", "毫升"].includes(
+                      quotaUnit.toLowerCase()
+                    );
+                    const curWater =
+                      payload.goal_progress_current ?? payload.today_water_ml;
+                    const targetWater =
+                      (task.daily_goal?.mode === "quota"
+                        ? task.daily_goal.target
+                        : null) ?? payload.daily_water_goal_ml;
+                    const quickSteps =
+                      task.daily_goal?.mode === "quota" &&
+                      task.daily_goal.quick_steps.length > 0
+                        ? task.daily_goal.quick_steps.slice(0, 3)
+                        : [];
+                    const defaultCup =
+                      (task.daily_goal?.mode === "quota"
+                        ? task.daily_goal.default_step
+                        : null) ??
+                      task.water_ml_step ??
+                      200;
+                    const fallbackCupMl = task.water_ml_step ?? 200;
+
+                    return (
+                      <>
+                        <div className="space-y-1.5">
+                          <div
+                            className="flex items-center justify-between text-[11.5px] tabular-nums"
+                            style={{ color: "var(--dp-hud-muted)" }}
+                          >
+                            <span>
+                              <strong
+                                className="font-semibold"
+                                style={{ color: "var(--dp-hud-ink)" }}
+                              >
+                                {curWater}
+                              </strong>{" "}
+                              / {targetWater} {isMlQuota ? "ml" : quotaUnit}
+                            </span>
+                            <span>
+                              {Math.min(
+                                100,
+                                Math.round(
+                                  (curWater / Math.max(1, targetWater)) * 100
+                                )
+                              )}
+                              %
+                            </span>
+                          </div>
+                          <div
+                            className="h-[5px] rounded-full overflow-hidden"
+                            style={{ backgroundColor: "var(--dp-hud-subtle)" }}
+                          >
+                            <div
+                              className="h-full rounded-full transition-all"
+                              style={{
+                                width: `${Math.min(
+                                  100,
+                                  (curWater / Math.max(1, targetWater)) * 100
+                                )}%`,
+                                backgroundColor: "var(--dp-water)",
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        {quickSteps.length > 1 ? (
+                          <div className="flex items-center gap-1.5">
+                            {quickSteps.map((stepVal) => {
+                              const isPrimary = stepVal === defaultCup;
+                              return (
+                                <button
+                                  key={stepVal}
+                                  onClick={() =>
+                                    submitPopupAction({
+                                      action: "complete",
+                                      waterMlAdded: isMlQuota
+                                        ? stepVal
+                                        : fallbackCupMl,
+                                      progressDelta: stepVal,
+                                    })
+                                  }
+                                  className={`flex-1 py-2 text-[11.5px] tabular-nums ${
+                                    isPrimary
+                                      ? "dp-btn-primary"
+                                      : "dp-btn-secondary"
+                                  }`}
+                                >
+                                  {isMlQuota
+                                    ? `+${stepVal}ml`
+                                    : t.hud.quotaAddBtn(stepVal, quotaUnit)}
+                                </button>
+                              );
+                            })}
+                            <button
+                              onClick={() =>
+                                submitPopupAction({
+                                  action: "snooze",
+                                  snoozeMinutes: 10,
+                                })
+                              }
+                              className="dp-btn-secondary px-2.5 py-2 text-[11.5px] shrink-0"
+                            >
+                              {t.hud.snooze10m}
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              onClick={() =>
+                                submitPopupAction({
+                                  action: "complete",
+                                  waterMlAdded: isMlQuota
+                                    ? defaultCup
+                                    : fallbackCupMl,
+                                  progressDelta: defaultCup,
+                                })
+                              }
+                              className="dp-btn-primary py-2 text-[12px] tabular-nums"
+                            >
+                              {isMlQuota
+                                ? t.hud.logCup(defaultCup)
+                                : t.hud.quotaAddBtn(defaultCup, quotaUnit)}
+                            </button>
+                            <button
+                              onClick={() =>
+                                submitPopupAction({
+                                  action: "snooze",
+                                  snoozeMinutes: 10,
+                                })
+                              }
+                              className="dp-btn-secondary py-2 text-[12px]"
+                            >
+                              {t.hud.snooze10m}
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
+                </div>
+              )
             ) : activeMode ? (
               <div className="space-y-2">
                 <button
@@ -811,7 +1075,48 @@ export const HudApp: React.FC = () => {
                   </button>
                 </div>
               </div>
-            ) : (
+            ) : (() => {
+              const quotaGoal =
+                task.daily_goal?.mode === "quota" &&
+                task.daily_goal.quick_steps.length > 1
+                  ? task.daily_goal
+                  : null;
+              if (!quotaGoal) return null;
+              return (
+                <div className="flex items-center gap-1.5 pt-1">
+                  {quotaGoal.quick_steps.slice(0, 3).map((stepVal) => {
+                    const isPrimary = stepVal === quotaGoal.default_step;
+                    return (
+                      <button
+                        key={stepVal}
+                        onClick={() =>
+                          submitPopupAction({
+                            action: "complete",
+                            progressDelta: stepVal,
+                          })
+                        }
+                        className={`flex-1 py-2 text-[11.5px] tabular-nums ${
+                          isPrimary ? "dp-btn-primary" : "dp-btn-secondary"
+                        }`}
+                      >
+                        {t.hud.quotaAddBtn(stepVal, quotaGoal.unit)}
+                      </button>
+                    );
+                  })}
+                  <button
+                    onClick={() =>
+                      submitPopupAction({
+                        action: "snooze",
+                        snoozeMinutes: 5,
+                      })
+                    }
+                    className="dp-btn-secondary px-2.5 py-2 text-[11.5px] shrink-0"
+                  >
+                    {t.hud.snooze5m}
+                  </button>
+                </div>
+              );
+            })() ?? (
               <div className="grid grid-cols-3 gap-2 pt-1">
                 <button
                   onClick={() =>
@@ -822,7 +1127,12 @@ export const HudApp: React.FC = () => {
                   className="col-span-2 dp-btn-primary py-2 text-[12px]"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  {t.common.done}
+                  {task.daily_goal?.mode === "quota"
+                    ? t.hud.quotaAddBtn(
+                        task.daily_goal.default_step,
+                        task.daily_goal.unit
+                      )
+                    : t.common.done}
                 </button>
                 <button
                   onClick={() =>

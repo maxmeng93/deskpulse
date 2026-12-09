@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowRight, Play } from "lucide-react";
+import { ArrowRight, Check, Play } from "lucide-react";
 import {
   AppLocale,
   AppSettings,
@@ -57,19 +57,44 @@ export const TodayView: React.FC<Props> = ({
   onOpenWorkoutKind,
 }) => {
   const t = getDict(locale);
-  const waterPct = Math.min(
-    100,
-    Math.round(
-      (todayStats.water_ml / Math.max(1, settings.daily_water_goal_ml)) * 100
-    )
-  );
-
   const statusMap = new Map(
     scheduler.statuses.map((st) => [st.task_id, st])
   );
 
+  const hydrationTask = tasks.find((x) => x.id === "builtin-hydration");
+  const hydrationStatus = statusMap.get("builtin-hydration");
+  const hydrationGoal = hydrationTask?.daily_goal ?? null;
+  const hydrationQuotaUnit =
+    hydrationGoal?.mode === "quota"
+      ? hydrationGoal.unit.trim() || "ml"
+      : "ml";
+  const isMlHydrationQuota = ["ml", "毫升"].includes(
+    hydrationQuotaUnit.toLowerCase()
+  );
+  const waterTargetMl =
+    (hydrationGoal?.mode === "quota" ? hydrationGoal.target : null) ??
+    settings.daily_water_goal_ml;
+  const waterCurMl =
+    hydrationGoal?.mode === "quota"
+      ? hydrationStatus?.progress_current ??
+        (isMlHydrationQuota ? todayStats.water_ml : 0)
+      : todayStats.water_ml;
+  const waterPct = Math.min(
+    100,
+    Math.round((waterCurMl / Math.max(1, waterTargetMl)) * 100)
+  );
+  const waterQuickSteps =
+    hydrationGoal?.mode === "quota" && hydrationGoal.quick_steps.length > 0
+      ? hydrationGoal.quick_steps.slice(0, 3)
+      : [150, 250];
+
   const handleQuickWater = async (ml: number) => {
     await api.quickLogWater(ml);
+    onRefresh();
+  };
+
+  const handleQuickTaskProgress = async (taskId: string, delta?: number) => {
+    await api.quickLogTaskProgress(taskId, delta ?? null);
     onRefresh();
   };
 
@@ -345,49 +370,172 @@ export const TodayView: React.FC<Props> = ({
       <section className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         {/* Hydration */}
         <div className="dp-card p-4 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-[12.5px] font-medium text-[var(--dp-ink-secondary)]">
-                {t.today.hydration}
-              </span>
-              <span style={{ color: "var(--dp-water)" }}>
-                <ModuleIcon kind="hydration" size={18} />
-              </span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
-              <span className="text-[24px] font-semibold tracking-[-0.02em]">
-                {todayStats.water_ml}
-              </span>
-              <span className="text-[11.5px] text-[var(--dp-ink-muted)]">
-                / {settings.daily_water_goal_ml} ml
-              </span>
-            </div>
-            <div className="mt-2.5 h-[5px] rounded-full bg-[var(--dp-surface-subtle)] overflow-hidden">
-              <div
-                className="h-full rounded-full transition-all duration-300"
-                style={{
-                  width: `${waterPct}%`,
-                  backgroundColor: "var(--dp-water)",
-                }}
-              />
-            </div>
-          </div>
-          <div className="mt-3.5 pt-2.5 border-t border-[var(--dp-border)] grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => handleQuickWater(150)}
-              className="dp-btn-secondary py-1 text-[11.5px] tabular-nums"
-            >
-              +150 ml
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickWater(250)}
-              className="dp-btn-secondary py-1 text-[11.5px] tabular-nums"
-            >
-              +250 ml
-            </button>
-          </div>
+          {hydrationGoal?.mode === "paced" ? (
+            <>
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[12.5px] font-medium text-[var(--dp-ink-secondary)]">
+                      {t.today.hydration}
+                    </span>
+                    {hydrationStatus?.daily_state === "goal_met_paused" && (
+                      <span className="dp-badge dp-badge-accent !text-[10.5px]">
+                        {t.reminders.goalDoneTodayBadge}
+                      </span>
+                    )}
+                  </div>
+                  <span style={{ color: "var(--dp-water)" }}>
+                    <ModuleIcon kind="hydration" size={18} />
+                  </span>
+                </div>
+
+                {(() => {
+                  const pacedCur = hydrationStatus?.progress_current ?? 0;
+                  const pacedTarget = hydrationGoal.target_count ?? null;
+                  return (
+                    <>
+                      <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
+                        <span className="text-[24px] font-semibold tracking-[-0.02em]">
+                          {pacedCur}
+                        </span>
+                        <span className="text-[11.5px] text-[var(--dp-ink-muted)]">
+                          {pacedTarget
+                            ? `/ ${pacedTarget} ${t.today.sessionsUnit}`
+                            : t.today.sessionsUnit}
+                        </span>
+                      </div>
+
+                      {pacedTarget ? (
+                        pacedTarget <= 16 ? (
+                          <div className="mt-2.5 flex items-center gap-1">
+                            {Array.from({ length: pacedTarget }).map(
+                              (_, idx) => (
+                                <span
+                                  key={idx}
+                                  className="h-[5px] flex-1 rounded-full transition-colors"
+                                  style={{
+                                    backgroundColor:
+                                      idx < pacedCur
+                                        ? "var(--dp-water)"
+                                        : "var(--dp-surface-subtle)",
+                                  }}
+                                />
+                              )
+                            )}
+                          </div>
+                        ) : (
+                          <div className="mt-2.5 h-[5px] rounded-full bg-[var(--dp-surface-subtle)] overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all duration-300"
+                              style={{
+                                width: `${Math.min(
+                                  100,
+                                  Math.round(
+                                    (pacedCur / Math.max(1, pacedTarget)) * 100
+                                  )
+                                )}%`,
+                                backgroundColor: "var(--dp-water)",
+                              }}
+                            />
+                          </div>
+                        )
+                      ) : (
+                        <div className="mt-2 text-[11.5px] text-[var(--dp-ink-muted)] tabular-nums">
+                          {t.today.pacedCompletedCount(pacedCur)}
+                          {todayStats.water_ml > 0
+                            ? ` · ${todayStats.water_ml} ml`
+                            : ""}
+                        </div>
+                      )}
+
+                      {hydrationStatus?.daily_state === "goal_met_paused" && (
+                        <div
+                          className="mt-1.5 text-[11px] font-medium"
+                          style={{ color: "var(--dp-accent)" }}
+                        >
+                          {t.today.goalMetStopped}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+
+              <div className="mt-3.5 pt-2.5 border-t border-[var(--dp-border)]">
+                <button
+                  type="button"
+                  onClick={() => handleQuickTaskProgress("builtin-hydration", 1)}
+                  className="w-full dp-btn-secondary py-1 text-[11.5px]"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  {t.today.logHydrationSip}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[12.5px] font-medium text-[var(--dp-ink-secondary)]">
+                      {t.today.hydration}
+                    </span>
+                    {hydrationStatus?.daily_state === "goal_met_paused" && (
+                      <span className="dp-badge dp-badge-accent !text-[10.5px]">
+                        {t.reminders.goalDoneTodayBadge}
+                      </span>
+                    )}
+                  </div>
+                  <span style={{ color: "var(--dp-water)" }}>
+                    <ModuleIcon kind="hydration" size={18} />
+                  </span>
+                </div>
+                <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
+                  <span className="text-[24px] font-semibold tracking-[-0.02em]">
+                    {waterCurMl}
+                  </span>
+                  <span className="text-[11.5px] text-[var(--dp-ink-muted)]">
+                    / {waterTargetMl}{" "}
+                    {isMlHydrationQuota ? "ml" : hydrationQuotaUnit}
+                  </span>
+                </div>
+                <div className="mt-2.5 h-[5px] rounded-full bg-[var(--dp-surface-subtle)] overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${waterPct}%`,
+                      backgroundColor: "var(--dp-water)",
+                    }}
+                  />
+                </div>
+                {hydrationStatus?.daily_state === "goal_met_paused" && (
+                  <div
+                    className="mt-1.5 text-[11px] font-medium"
+                    style={{ color: "var(--dp-accent)" }}
+                  >
+                    {t.today.goalMetStopped}
+                  </div>
+                )}
+              </div>
+              <div className="mt-3.5 pt-2.5 border-t border-[var(--dp-border)] flex items-center gap-2">
+                {waterQuickSteps.map((stepVal) => (
+                  <button
+                    key={stepVal}
+                    type="button"
+                    onClick={() =>
+                      isMlHydrationQuota
+                        ? handleQuickWater(stepVal)
+                        : handleQuickTaskProgress("builtin-hydration", stepVal)
+                    }
+                    className="flex-1 dp-btn-secondary py-1 text-[11.5px] tabular-nums"
+                  >
+                    +{stepVal}{" "}
+                    {isMlHydrationQuota ? "ml" : hydrationQuotaUnit}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
 
         {/* Daily Body Coverage */}
@@ -480,6 +628,18 @@ export const TodayView: React.FC<Props> = ({
             {enabledTasks.map((task) => {
               const st = statusMap.get(task.id);
               const copy = resolveTaskCopy(task, locale);
+              const hasProgress =
+                st?.progress_current !== undefined &&
+                st?.progress_current !== null;
+              const isMet =
+                st?.daily_state === "goal_met_paused" ||
+                st?.daily_state === "goal_met_continuing";
+              const quickStepLabel =
+                task.kind !== "hydration" && task.daily_goal
+                  ? task.daily_goal.mode === "quota"
+                    ? `+${task.daily_goal.default_step} ${task.daily_goal.unit}`.trim()
+                    : "+1"
+                  : null;
               return (
                 <div
                   key={task.id}
@@ -490,10 +650,25 @@ export const TodayView: React.FC<Props> = ({
                       <ModuleIcon kind={task.kind} size={17} />
                     </span>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-[13px] font-medium truncate">
                           {copy.title}
                         </span>
+                        {hasProgress && st && (
+                          <span
+                            className={`dp-badge !text-[10.5px] tabular-nums ${
+                              isMet ? "dp-badge-accent" : ""
+                            }`}
+                          >
+                            {st.progress_target
+                              ? `${st.progress_current} / ${
+                                  st.progress_target
+                                } ${st.progress_unit ?? ""}`.trim()
+                              : t.reminders.goalPacedUnlimitedBadge(
+                                  st.progress_current!
+                                )}
+                          </span>
+                        )}
                         {st?.snoozed && (
                           <span
                             className="dp-badge !text-[10px]"
@@ -513,10 +688,25 @@ export const TodayView: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <span className="text-[12px] font-mono tabular-nums text-[var(--dp-ink-secondary)] px-2 py-0.5 rounded-[6px] bg-[var(--dp-surface-subtle)]">
-                      {st?.next_fire_label ?? "--"}
-                    </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {st?.daily_state === "goal_met_paused" ? (
+                      <span className="dp-badge dp-badge-accent">
+                        {st.next_fire_label}
+                      </span>
+                    ) : (
+                      <span className="text-[12px] font-mono tabular-nums text-[var(--dp-ink-secondary)] px-2 py-0.5 rounded-[6px] bg-[var(--dp-surface-subtle)]">
+                        {st?.next_fire_label ?? "--"}
+                      </span>
+                    )}
+                    {quickStepLabel && (
+                      <button
+                        type="button"
+                        onClick={() => handleQuickTaskProgress(task.id)}
+                        className="dp-btn-secondary px-2 py-1 text-[11.5px] tabular-nums"
+                      >
+                        {quickStepLabel}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => api.triggerTaskNow(task.id)}

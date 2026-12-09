@@ -305,6 +305,16 @@ export const BreakOverlayApp: React.FC = () => {
               {t.hud.cycleProgress(timing.cycleIndex + 1, timing.totalCycles)}
             </span>
           )}
+          {payload.goal_progress_current !== undefined &&
+            payload.goal_progress_current !== null && (
+              <span className="dp-badge px-2.5 py-1 text-[11.5px] font-mono tabular-nums">
+                {payload.goal_progress_target
+                  ? `${payload.goal_progress_current} / ${payload.goal_progress_target} ${
+                      payload.goal_progress_unit ?? ""
+                    }`
+                  : t.hud.pacedUnlimitedProgress(payload.goal_progress_current)}
+              </span>
+            )}
         </div>
 
         <div

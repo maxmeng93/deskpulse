@@ -1,5 +1,6 @@
 use crate::models::{
-    localized_builtin_title, ReminderTask, RuntimeTaskStatus, SchedulerSnapshot, TriggerConfig,
+    canonical_ledger_key, evaluate_task_daily_goal, localized_builtin_title, DailyStats,
+    DailyTaskState, ReminderTask, RuntimeTaskStatus, SchedulerSnapshot, TriggerConfig,
 };
 use chrono::{Datelike, DateTime, Local, NaiveTime, TimeZone};
 use serde::{Deserialize, Serialize};
@@ -293,6 +294,47 @@ impl SchedulerEngine {
         self.dnd_until_ts = minutes.map(|m| now_ts + (m as i64) * 60);
     }
 
+    /// Resets running interval countdowns for enabled tasks sharing `ledger_key` when
+    /// `reset_timer_on_log` is enabled (default true), avoiding redundant reminders right
+    /// after the user manually logged water or completed an instant session.
+    pub fn reset_intervals_for_ledger(
+        &mut self,
+        now_ts: i64,
+        tasks: &[ReminderTask],
+        ledger_key: &str,
+    ) {
+        if ledger_key.trim().is_empty() {
+            return;
+        }
+        for task in tasks {
+            if !task.enabled {
+                continue;
+            }
+            if canonical_ledger_key(task) != ledger_key {
+                continue;
+            }
+            let should_reset = task
+                .daily_goal
+                .as_ref()
+                .map(|g| g.reset_timer_on_log())
+                .unwrap_or(true);
+            if !should_reset {
+                continue;
+            }
+            if let TriggerConfig::Interval { every_minutes, .. } = &task.trigger {
+                let full_secs = (*every_minutes as i64).max(1) * 60;
+                self.entries.insert(
+                    task.id.clone(),
+                    TaskTimerEntry {
+                        next_fire_ts: Some(now_ts + full_secs),
+                        snoozed: false,
+                        last_fixed_minute_key: None,
+                    },
+                );
+            }
+        }
+    }
+
     pub fn is_locked(&self) -> bool {
         self.locked_since_ts.is_some()
     }
@@ -396,6 +438,31 @@ impl SchedulerEngine {
         screen_locked: bool,
         allow_dequeue: bool,
     ) -> Option<ReminderTask> {
+        self.tick_with_lock_and_stats(
+            now_ts,
+            tasks,
+            system_idle_secs,
+            idle_threshold_secs,
+            smart_idle_enabled,
+            fullscreen_busy,
+            screen_locked,
+            allow_dequeue,
+            None,
+        )
+    }
+
+    pub fn tick_with_lock_and_stats(
+        &mut self,
+        now_ts: i64,
+        tasks: &[ReminderTask],
+        system_idle_secs: u64,
+        idle_threshold_secs: u32,
+        smart_idle_enabled: bool,
+        fullscreen_busy: bool,
+        screen_locked: bool,
+        allow_dequeue: bool,
+        today_stats: Option<&DailyStats>,
+    ) -> Option<ReminderTask> {
         let prev_tick_ts = self.last_tick_ts;
         let jump = (now_ts - prev_tick_ts).max(0);
         self.last_tick_ts = now_ts;
@@ -483,6 +550,33 @@ impl SchedulerEngine {
             let Some(fire_ts) = entry.next_fire_ts else {
                 continue;
             };
+
+            let eval = evaluate_task_daily_goal(task, today_stats, "zh-CN");
+            if eval.daily_state == DailyTaskState::GoalMetPaused {
+                if now_ts >= fire_ts {
+                    match &task.trigger {
+                        TriggerConfig::Interval { every_minutes, .. } => {
+                            entry.next_fire_ts =
+                                Some(now_ts + (*every_minutes as i64).max(1) * 60);
+                            entry.snoozed = false;
+                        }
+                        TriggerConfig::FixedTime { times, weekdays } => {
+                            let passed_key =
+                                format_minute_key(fire_ts).or_else(|| format_minute_key(now_ts));
+                            entry.last_fixed_minute_key = passed_key.clone();
+                            entry.next_fire_ts = compute_next_fixed_ts_after(
+                                now_ts,
+                                times,
+                                weekdays,
+                                passed_key.as_deref(),
+                            );
+                            entry.snoozed = false;
+                        }
+                        TriggerConfig::Countdown { .. } => {}
+                    }
+                }
+                continue;
+            }
 
             if now_ts >= fire_ts {
                 if dnd_active || fullscreen_busy {
@@ -621,17 +715,46 @@ impl SchedulerEngine {
         system_idle_secs: u64,
         lang: &str,
     ) -> SchedulerSnapshot {
+        self.snapshot_localized_with_stats(now_ts, tasks, system_idle_secs, lang, None)
+    }
+
+    pub fn snapshot_localized_with_stats(
+        &self,
+        now_ts: i64,
+        tasks: &[ReminderTask],
+        system_idle_secs: u64,
+        lang: &str,
+        today_stats: Option<&DailyStats>,
+    ) -> SchedulerSnapshot {
         let en = lang == "en";
         let mut statuses = Vec::with_capacity(tasks.len());
         let mut nearest: Option<(String, i64)> = None;
 
         for task in tasks {
+            let eval = evaluate_task_daily_goal(task, today_stats, lang);
             if !task.enabled {
                 statuses.push(RuntimeTaskStatus {
                     task_id: task.id.clone(),
                     seconds_remaining: None,
                     next_fire_label: if en { "Paused" } else { "已暂停" }.to_string(),
                     snoozed: false,
+                    daily_state: eval.daily_state,
+                    progress_current: eval.current,
+                    progress_target: eval.target,
+                    progress_unit: eval.unit,
+                });
+                continue;
+            }
+            if eval.daily_state == DailyTaskState::GoalMetPaused {
+                statuses.push(RuntimeTaskStatus {
+                    task_id: task.id.clone(),
+                    seconds_remaining: None,
+                    next_fire_label: if en { "Done today" } else { "今日已达标" }.to_string(),
+                    snoozed: false,
+                    daily_state: DailyTaskState::GoalMetPaused,
+                    progress_current: eval.current,
+                    progress_target: eval.target,
+                    progress_unit: eval.unit,
                 });
                 continue;
             }
@@ -649,6 +772,10 @@ impl SchedulerEngine {
                         seconds_remaining: Some(rem),
                         next_fire_label: label,
                         snoozed: entry.snoozed,
+                        daily_state: eval.daily_state,
+                        progress_current: eval.current,
+                        progress_target: eval.target,
+                        progress_unit: eval.unit,
                     });
                     continue;
                 }
@@ -658,6 +785,10 @@ impl SchedulerEngine {
                 seconds_remaining: None,
                 next_fire_label: if en { "Pending" } else { "待定" }.to_string(),
                 snoozed: false,
+                daily_state: eval.daily_state,
+                progress_current: eval.current,
+                progress_target: eval.target,
+                progress_unit: eval.unit,
             });
         }
 
@@ -805,6 +936,7 @@ mod tests {
             custom_workout: None,
             water_ml_step: None,
             custom_training: None,
+            daily_goal: None,
         }
     }
 
@@ -1128,5 +1260,328 @@ mod tests {
         }
         let fired = sched.tick_with_lock(t0 + 1500, &tasks, 0, 300, false, false, false, true);
         assert_eq!(fired.unwrap().id, "eye");
+    }
+
+    #[test]
+    fn daily_quota_goal_stops_reminders_when_met_and_resumes_next_day() {
+        use crate::models::{record_ledger_progress, DailyGoalSpec, TaskKind};
+
+        let t0 = 1_765_000_000;
+        let mut hydration = sample_interval_task(20);
+        hydration.id = "builtin-hydration".to_string();
+        hydration.builtin = true;
+        hydration.kind = TaskKind::Hydration;
+        hydration.daily_goal = Some(DailyGoalSpec::Quota {
+            target: 2000,
+            unit: "ml".to_string(),
+            default_step: 200,
+            quick_steps: vec![150, 200, 300],
+            stop_when_met: true,
+            reset_timer_on_log: true,
+            ledger_key: Some("hydration".to_string()),
+        });
+
+        let mut eye = sample_interval_task(20);
+        eye.id = "builtin-eye-rest".to_string();
+        eye.builtin = true;
+        eye.kind = TaskKind::EyeRest;
+
+        let tasks = vec![hydration, eye];
+        let mut sched = SchedulerEngine::new(t0, &tasks);
+
+        let mut day1_stats = DailyStats::default();
+        day1_stats.water_ml = 2000;
+        record_ledger_progress(&mut day1_stats, "hydration", 2000, "14:00");
+
+        // Snapshot while goal is met: hydration is GoalMetPaused, excluded from nearest_seconds
+        let snap_met =
+            sched.snapshot_localized_with_stats(t0 + 600, &tasks, 0, "zh-CN", Some(&day1_stats));
+        let hyd_st = snap_met
+            .statuses
+            .iter()
+            .find(|s| s.task_id == "builtin-hydration")
+            .unwrap();
+        assert_eq!(hyd_st.daily_state, DailyTaskState::GoalMetPaused);
+        assert_eq!(hyd_st.seconds_remaining, None);
+        assert_eq!(hyd_st.next_fire_label, "今日已达标");
+        assert_eq!(hyd_st.progress_current, Some(2000));
+        assert_eq!(hyd_st.progress_target, Some(2000));
+        assert_eq!(
+            snap_met.nearest_task_title.as_deref(),
+            Some("20-20-20 远眺护眼")
+        );
+
+        // Advance normal awake ticks up to t0 + 1200:
+        for ts in ((t0 + 30)..(t0 + 1200)).step_by(30) {
+            assert!(sched
+                .tick_with_lock_and_stats(
+                    ts,
+                    &tasks,
+                    0,
+                    300,
+                    false,
+                    false,
+                    false,
+                    true,
+                    Some(&day1_stats),
+                )
+                .is_none());
+        }
+
+        // At t0 + 1200 both timers reach fire_ts: hydration is skipped & rolled forward, eye fires
+        let fired = sched.tick_with_lock_and_stats(
+            t0 + 1200,
+            &tasks,
+            0,
+            300,
+            false,
+            false,
+            false,
+            true,
+            Some(&day1_stats),
+        );
+        assert_eq!(fired.unwrap().id, "builtin-eye-rest");
+
+        // Next calendar day (00:00 rollover -> fresh DailyStats): hydration automatically resumes
+        let day2_stats = DailyStats::default();
+        for ts in ((t0 + 1230)..=(t0 + 1800)).step_by(30) {
+            assert!(sched
+                .tick_with_lock_and_stats(
+                    ts,
+                    &tasks,
+                    0,
+                    300,
+                    false,
+                    false,
+                    false,
+                    true,
+                    Some(&day2_stats),
+                )
+                .is_none());
+        }
+        let snap_day2 =
+            sched.snapshot_localized_with_stats(t0 + 1800, &tasks, 0, "en", Some(&day2_stats));
+        let hyd_day2 = snap_day2
+            .statuses
+            .iter()
+            .find(|s| s.task_id == "builtin-hydration")
+            .unwrap();
+        assert_eq!(hyd_day2.daily_state, DailyTaskState::Active);
+        assert_eq!(hyd_day2.seconds_remaining, Some(600));
+
+        for ts in ((t0 + 1830)..(t0 + 2400)).step_by(30) {
+            assert!(sched
+                .tick_with_lock_and_stats(
+                    ts,
+                    &tasks,
+                    0,
+                    300,
+                    false,
+                    false,
+                    false,
+                    true,
+                    Some(&day2_stats),
+                )
+                .is_none());
+        }
+        let fired_day2 = sched.tick_with_lock_and_stats(
+            t0 + 2400,
+            &tasks,
+            0,
+            300,
+            false,
+            false,
+            false,
+            true,
+            Some(&day2_stats),
+        );
+        assert_eq!(fired_day2.unwrap().id, "builtin-hydration");
+    }
+
+    #[test]
+    fn daily_paced_goal_supports_unlimited_capped_stop_and_continuing_modes() {
+        use crate::models::{record_ledger_progress, DailyGoalSpec};
+
+        let t0 = 1_765_000_000;
+        let mut unlimited = sample_interval_task(30);
+        unlimited.id = "custom-paced-unlimited".to_string();
+        unlimited.daily_goal = Some(DailyGoalSpec::Paced {
+            target_count: None,
+            stop_when_met: true,
+            reset_timer_on_log: true,
+            ledger_key: None,
+        });
+
+        let mut stats = DailyStats::default();
+        for _ in 0..10 {
+            record_ledger_progress(&mut stats, "custom-paced-unlimited", 1, "15:00");
+        }
+
+        let tasks_unlim = vec![unlimited];
+        let mut sched = SchedulerEngine::new(t0, &tasks_unlim);
+        let snap_unlim =
+            sched.snapshot_localized_with_stats(t0 + 900, &tasks_unlim, 0, "zh-CN", Some(&stats));
+        assert_eq!(snap_unlim.statuses[0].daily_state, DailyTaskState::Active);
+        assert_eq!(snap_unlim.statuses[0].progress_current, Some(10));
+        assert_eq!(snap_unlim.statuses[0].progress_target, None);
+        for ts in ((t0 + 30)..(t0 + 1800)).step_by(30) {
+            assert!(sched
+                .tick_with_lock_and_stats(
+                    ts,
+                    &tasks_unlim,
+                    0,
+                    300,
+                    false,
+                    false,
+                    false,
+                    true,
+                    Some(&stats),
+                )
+                .is_none());
+        }
+        assert!(sched
+            .tick_with_lock_and_stats(
+                t0 + 1800,
+                &tasks_unlim,
+                0,
+                300,
+                false,
+                false,
+                false,
+                true,
+                Some(&stats),
+            )
+            .is_some());
+
+        // Capped with stop_when_met = true pauses at target_count
+        let mut capped_stop = sample_interval_task(30);
+        capped_stop.id = "custom-paced-stop".to_string();
+        capped_stop.daily_goal = Some(DailyGoalSpec::Paced {
+            target_count: Some(3),
+            stop_when_met: true,
+            reset_timer_on_log: true,
+            ledger_key: None,
+        });
+        for _ in 0..3 {
+            record_ledger_progress(&mut stats, "custom-paced-stop", 1, "16:00");
+        }
+        let tasks_stop = vec![capped_stop];
+        let mut sched_stop = SchedulerEngine::new(t0, &tasks_stop);
+        for ts in ((t0 + 30)..=(t0 + 1800)).step_by(30) {
+            assert!(sched_stop
+                .tick_with_lock_and_stats(
+                    ts,
+                    &tasks_stop,
+                    0,
+                    300,
+                    false,
+                    false,
+                    false,
+                    true,
+                    Some(&stats),
+                )
+                .is_none());
+        }
+
+        // Capped with stop_when_met = false reports GoalMetContinuing and keeps reminding
+        let mut capped_cont = sample_interval_task(30);
+        capped_cont.id = "custom-paced-stop".to_string();
+        capped_cont.daily_goal = Some(DailyGoalSpec::Paced {
+            target_count: Some(3),
+            stop_when_met: false,
+            reset_timer_on_log: true,
+            ledger_key: None,
+        });
+        let tasks_cont = vec![capped_cont];
+        let mut sched_cont = SchedulerEngine::new(t0, &tasks_cont);
+        let snap_cont = sched_cont.snapshot_localized_with_stats(
+            t0 + 900,
+            &tasks_cont,
+            0,
+            "en",
+            Some(&stats),
+        );
+        assert_eq!(
+            snap_cont.statuses[0].daily_state,
+            DailyTaskState::GoalMetContinuing
+        );
+        for ts in ((t0 + 30)..(t0 + 1800)).step_by(30) {
+            assert!(sched_cont
+                .tick_with_lock_and_stats(
+                    ts,
+                    &tasks_cont,
+                    0,
+                    300,
+                    false,
+                    false,
+                    false,
+                    true,
+                    Some(&stats),
+                )
+                .is_none());
+        }
+        assert!(sched_cont
+            .tick_with_lock_and_stats(
+                t0 + 1800,
+                &tasks_cont,
+                0,
+                300,
+                false,
+                false,
+                false,
+                true,
+                Some(&stats),
+            )
+            .is_some());
+    }
+
+    #[test]
+    fn manual_log_resets_running_interval_only_when_reset_timer_on_log_enabled() {
+        use crate::models::{DailyGoalSpec, TaskKind};
+
+        let t0 = 1_765_000_000;
+        let mut hyd = sample_interval_task(45); // 2700s
+        hyd.id = "builtin-hydration".to_string();
+        hyd.kind = TaskKind::Hydration;
+        hyd.daily_goal = Some(DailyGoalSpec::Quota {
+            target: 2000,
+            unit: "ml".to_string(),
+            default_step: 200,
+            quick_steps: vec![150, 200, 300],
+            stop_when_met: true,
+            reset_timer_on_log: true,
+            ledger_key: Some("hydration".to_string()),
+        });
+
+        let mut no_reset = sample_interval_task(45);
+        no_reset.id = "custom-hydration-2".to_string();
+        no_reset.daily_goal = Some(DailyGoalSpec::Paced {
+            target_count: None,
+            stop_when_met: false,
+            reset_timer_on_log: false,
+            ledger_key: Some("hydration".to_string()),
+        });
+
+        let tasks = vec![hyd, no_reset];
+        let mut sched = SchedulerEngine::new(t0, &tasks);
+
+        // 20 minutes (1200s) into the 45-minute cycle, user manually logs water
+        sched.reset_intervals_for_ledger(t0 + 1200, &tasks, "hydration");
+        let snap = sched.snapshot(t0 + 1200, &tasks, 0);
+        let hyd_rem = snap
+            .statuses
+            .iter()
+            .find(|s| s.task_id == "builtin-hydration")
+            .unwrap()
+            .seconds_remaining;
+        let no_reset_rem = snap
+            .statuses
+            .iter()
+            .find(|s| s.task_id == "custom-hydration-2")
+            .unwrap()
+            .seconds_remaining;
+
+        assert_eq!(hyd_rem, Some(2700));
+        assert_eq!(no_reset_rem, Some(1500));
     }
 }

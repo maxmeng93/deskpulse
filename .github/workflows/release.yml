@@ -28,6 +28,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -53,6 +55,10 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile || pnpm install
 
+      - name: Extract Release Notes
+        id: release_notes
+        run: node scripts/extract-release-notes.mjs --github-output body
+
       - name: Build Signed Tauri Installer & Updater Artifacts
         uses: tauri-apps/tauri-action@v0
         env:
@@ -62,7 +68,7 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: "轻刻 DeskPulse v__VERSION__"
-          releaseBody: "轻刻 DeskPulse 跨平台安装包（支持客户端内 R2 高速检查更新与自动升级）"
+          releaseBody: ${{ steps.release_notes.outputs.body }}
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
@@ -89,6 +95,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

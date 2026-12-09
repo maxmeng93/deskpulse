@@ -66,6 +66,7 @@ export const api = {
     action: "complete" | "snooze" | "skip";
     snoozeMinutes?: number;
     waterMlAdded?: number;
+    progressDelta?: number;
     trainedSeconds?: number;
     modeName?: string | null;
   }) =>
@@ -75,11 +76,18 @@ export const api = {
       action: params.action,
       snoozeMinutes: params.snoozeMinutes ?? null,
       waterMlAdded: params.waterMlAdded ?? null,
+      progressDelta: params.progressDelta ?? null,
       trainedSeconds: params.trainedSeconds ?? null,
       modeName: params.modeName ?? null,
     }),
 
   quickLogWater: (ml: number) => invoke<DailyStats>("quick_log_water", { ml }),
+
+  quickLogTaskProgress: (taskId: string, delta?: number | null) =>
+    invoke<DailyStats>("quick_log_task_progress", {
+      taskId,
+      delta: delta ?? null,
+    }),
 
   logManualWorkout: (params: {
     kind: TaskKind;

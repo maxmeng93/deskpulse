@@ -19,11 +19,13 @@ import {
   AppLocale,
   CustomTrainingPhase,
   CustomTrainingSpec,
+  DailyGoalSpec,
   LicenseView,
   MediaAsset,
   OfficePresetSpec,
   PhaseCue,
   ReminderTask,
+  RuntimeTaskStatus,
   SchedulerSnapshot,
   TriggerConfig,
 } from "../../types";
@@ -70,6 +72,19 @@ interface Props {
   onGoUpgrade: () => void;
 }
 
+function parseQuickStepsInput(raw: string, fallbackStep: number): number[] {
+  const nums = raw
+    .split(/[,，\s/]+/)
+    .map((s) => Math.floor(Number(s.trim())))
+    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 100000);
+  const dedup: number[] = [];
+  for (const n of nums) {
+    if (!dedup.includes(n)) dedup.push(n);
+    if (dedup.length >= 3) break;
+  }
+  return dedup.length > 0 ? dedup : [Math.max(1, fallbackStep)];
+}
+
 export const RemindersView: React.FC<Props> = ({
   locale,
   tasks,
@@ -92,6 +107,7 @@ export const RemindersView: React.FC<Props> = ({
   const [uploadingCount, setUploadingCount] = useState(0);
   const [editorSessionId, setEditorSessionId] = useState(0);
   const [dragActive, setDragActive] = useState(false);
+  const [quickStepsDraft, setQuickStepsDraft] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const editorSessionRef = useRef(0);
 
@@ -104,6 +120,11 @@ export const RemindersView: React.FC<Props> = ({
     setUploadingCount(0);
     setDragActive(false);
     setModalError(null);
+    if (nextTask?.daily_goal?.mode === "quota") {
+      setQuickStepsDraft(nextTask.daily_goal.quick_steps.join(", "));
+    } else {
+      setQuickStepsDraft("");
+    }
     setEditingTask(nextTask);
   };
 
@@ -299,6 +320,7 @@ export const RemindersView: React.FC<Props> = ({
       custom_workout: null,
       water_ml_step: null,
       custom_training: null,
+      daily_goal: null,
     });
   };
 
@@ -517,7 +539,117 @@ export const RemindersView: React.FC<Props> = ({
     } else {
       trigger = { type: "countdown", duration_minutes: 25 };
     }
-    setEditingTask({ ...editingTask, trigger });
+    setEditingTask({
+      ...editingTask,
+      trigger,
+      daily_goal: type === "countdown" ? null : editingTask.daily_goal,
+    });
+  };
+
+  const switchDailyGoalMode = (mode: "none" | "quota" | "paced") => {
+    if (!editingTask) return;
+    if (mode === "none") {
+      setQuickStepsDraft("");
+      setEditingTask({ ...editingTask, daily_goal: null });
+      return;
+    }
+    if (mode === "quota") {
+      let nextGoal: DailyGoalSpec;
+      if (editingTask.kind === "hydration") {
+        const step = editingTask.water_ml_step ?? 200;
+        const steps = [150, 200, 300];
+        nextGoal = {
+          mode: "quota",
+          target: 2000,
+          unit: "ml",
+          default_step: step,
+          quick_steps: steps,
+          stop_when_met: true,
+          reset_timer_on_log: true,
+          ledger_key: "hydration",
+        };
+        setQuickStepsDraft(steps.join(", "));
+      } else if (editingTask.builtin) {
+        const steps = [1, 2];
+        nextGoal = {
+          mode: "quota",
+          target: 4,
+          unit: locale === "en" ? "sets" : "组",
+          default_step: 1,
+          quick_steps: steps,
+          stop_when_met: true,
+          reset_timer_on_log: true,
+        };
+        setQuickStepsDraft(steps.join(", "));
+      } else {
+        const steps = [10, 15, 20];
+        nextGoal = {
+          mode: "quota",
+          target: 30,
+          unit: locale === "en" ? "reps" : "个",
+          default_step: 10,
+          quick_steps: steps,
+          stop_when_met: true,
+          reset_timer_on_log: true,
+        };
+        setQuickStepsDraft(steps.join(", "));
+      }
+      setEditingTask({ ...editingTask, daily_goal: nextGoal });
+      return;
+    }
+    setQuickStepsDraft("");
+    setEditingTask({
+      ...editingTask,
+      daily_goal: {
+        mode: "paced",
+        target_count: editingTask.kind === "hydration" ? null : 4,
+        stop_when_met: true,
+        reset_timer_on_log: true,
+        ...(editingTask.kind === "hydration"
+          ? { ledger_key: "hydration" }
+          : {}),
+      },
+    });
+  };
+
+  const renderTaskGoalBadges = (
+    st: RuntimeTaskStatus | undefined,
+    enabled: boolean
+  ) => {
+    if (!st) return null;
+    const hasProgress =
+      st.progress_current !== undefined && st.progress_current !== null;
+    const isMet =
+      st.daily_state === "goal_met_paused" ||
+      st.daily_state === "goal_met_continuing";
+
+    return (
+      <>
+        {hasProgress && (
+          <span
+            className={`dp-badge tabular-nums ${
+              isMet ? "dp-badge-accent" : ""
+            }`}
+          >
+            {st.progress_target
+              ? `${st.progress_current} / ${st.progress_target} ${
+                  st.progress_unit ?? ""
+                }`.trim()
+              : t.reminders.goalPacedUnlimitedBadge(st.progress_current!)}
+          </span>
+        )}
+        {enabled &&
+          (st.daily_state === "goal_met_paused" ? (
+            <span className="dp-badge dp-badge-accent">
+              {st.next_fire_label}
+            </span>
+          ) : (
+            <span className="text-[11px] font-mono tabular-nums text-[var(--dp-ink-muted)]">
+              {st.next_fire_label}
+            </span>
+          ))}
+      </>
+    );
   };
 
   return (
@@ -778,11 +910,7 @@ export const RemindersView: React.FC<Props> = ({
                         <span className="dp-badge tabular-nums">
                           {formatTriggerSummary(hydrationTask.trigger, locale)}
                         </span>
-                        {hydrationTask.enabled && st && (
-                          <span className="text-[11px] font-mono tabular-nums text-[var(--dp-ink-muted)]">
-                            {st.next_fire_label}
-                          </span>
-                        )}
+                        {renderTaskGoalBadges(st, hydrationTask.enabled)}
                       </div>
                       <p className="text-[12px] text-[var(--dp-ink-secondary)] truncate mt-0.5">
                         {copy.subtitle}
@@ -897,11 +1025,7 @@ export const RemindersView: React.FC<Props> = ({
                               <span className="dp-badge tabular-nums">
                                 {formatTriggerSummary(task.trigger, locale)}
                               </span>
-                              {task.enabled && st && (
-                                <span className="text-[11px] font-mono tabular-nums text-[var(--dp-ink-muted)]">
-                                  {st.next_fire_label}
-                                </span>
-                              )}
+                              {renderTaskGoalBadges(st, task.enabled)}
                             </div>
                             <p className="text-[12px] text-[var(--dp-ink-secondary)] truncate mt-0.5">
                               {copy.subtitle}
@@ -1073,11 +1197,7 @@ export const RemindersView: React.FC<Props> = ({
                               )}
                             </span>
                           )}
-                        {task.enabled && st && (
-                          <span className="text-[11px] font-mono tabular-nums text-[var(--dp-ink-muted)]">
-                            {st.next_fire_label}
-                          </span>
-                        )}
+                        {renderTaskGoalBadges(st, task.enabled)}
                       </div>
                       <p className="text-[12px] text-[var(--dp-ink-secondary)] truncate mt-0.5">
                         {copy.subtitle}
@@ -1834,6 +1954,334 @@ export const RemindersView: React.FC<Props> = ({
                     }
                     className="w-20 px-2.5 py-1 dp-input text-center font-mono tabular-nums"
                   />
+                </div>
+              )}
+
+              {/* Daily Goal & Stop Policy (Free for all users) */}
+              {editingTask.trigger.type !== "countdown" && (
+                <div className="space-y-2.5">
+                  <label className="block text-[var(--dp-ink-secondary)]">
+                    {t.reminders.dailyGoalTitle}
+                  </label>
+                  <div className="dp-segmented w-full grid grid-cols-3">
+                    {(
+                      [
+                        ["none", t.reminders.goalModeNone],
+                        ["quota", t.reminders.goalModeQuota],
+                        ["paced", t.reminders.goalModePaced],
+                      ] as const
+                    ).map(([gMode, label]) => {
+                      const curMode = editingTask.daily_goal?.mode ?? "none";
+                      return (
+                        <button
+                          key={gMode}
+                          type="button"
+                          data-active={curMode === gMode}
+                          onClick={() => switchDailyGoalMode(gMode)}
+                          className="dp-segmented-item"
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {editingTask.daily_goal?.mode === "quota" && (() => {
+                    const qGoal = editingTask.daily_goal;
+                    return (
+                      <div className="dp-subtle p-3.5 space-y-3">
+                        <div className="grid grid-cols-3 gap-2.5">
+                          <div>
+                            <span className="block text-[11.5px] text-[var(--dp-ink-secondary)] mb-1">
+                              {t.reminders.goalTargetLabel}
+                            </span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={100000}
+                              value={qGoal.target}
+                              onChange={(e) =>
+                                setEditingTask({
+                                  ...editingTask,
+                                  daily_goal: {
+                                    ...qGoal,
+                                    target: Math.max(
+                                      1,
+                                      Math.min(
+                                        100000,
+                                        Math.floor(Number(e.target.value)) || 1
+                                      )
+                                    ),
+                                  },
+                                })
+                              }
+                              className="w-full px-2.5 py-1 dp-input font-mono tabular-nums text-[12.5px]"
+                            />
+                          </div>
+
+                          <div>
+                            <span className="block text-[11.5px] text-[var(--dp-ink-secondary)] mb-1">
+                              {t.reminders.goalUnitLabel}
+                            </span>
+                            <input
+                              type="text"
+                              maxLength={12}
+                              value={qGoal.unit}
+                              placeholder={t.reminders.goalUnitPlaceholder}
+                              onChange={(e) =>
+                                setEditingTask({
+                                  ...editingTask,
+                                  daily_goal: {
+                                    ...qGoal,
+                                    unit: e.target.value,
+                                  },
+                                })
+                              }
+                              className="w-full px-2.5 py-1 dp-input text-[12.5px]"
+                            />
+                          </div>
+
+                          <div>
+                            <span className="block text-[11.5px] text-[var(--dp-ink-secondary)] mb-1">
+                              {t.reminders.goalStepLabel}
+                            </span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={100000}
+                              value={qGoal.default_step}
+                              onChange={(e) => {
+                                const nextStep = Math.max(
+                                  1,
+                                  Math.min(
+                                    100000,
+                                    Math.floor(Number(e.target.value)) || 1
+                                  )
+                                );
+                                setEditingTask({
+                                  ...editingTask,
+                                  water_ml_step:
+                                    editingTask.kind === "hydration" &&
+                                    ["ml", "毫升"].includes(
+                                      qGoal.unit.trim().toLowerCase()
+                                    )
+                                      ? nextStep
+                                      : editingTask.water_ml_step,
+                                  daily_goal: {
+                                    ...qGoal,
+                                    default_step: nextStep,
+                                    quick_steps: parseQuickStepsInput(
+                                      quickStepsDraft,
+                                      nextStep
+                                    ),
+                                  },
+                                });
+                              }}
+                              className="w-full px-2.5 py-1 dp-input font-mono tabular-nums text-[12.5px]"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="block text-[11.5px] text-[var(--dp-ink-secondary)] mb-1">
+                            {t.reminders.goalQuickStepsLabel}
+                          </span>
+                          <input
+                            type="text"
+                            value={quickStepsDraft}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              setQuickStepsDraft(raw);
+                              setEditingTask({
+                                ...editingTask,
+                                daily_goal: {
+                                  ...qGoal,
+                                  quick_steps: parseQuickStepsInput(
+                                    raw,
+                                    qGoal.default_step
+                                  ),
+                                },
+                              });
+                            }}
+                            onBlur={() => {
+                              const parsed = parseQuickStepsInput(
+                                quickStepsDraft,
+                                qGoal.default_step
+                              );
+                              setQuickStepsDraft(parsed.join(", "));
+                            }}
+                            placeholder="150, 200, 300"
+                            className="w-full px-2.5 py-1 dp-input font-mono tabular-nums text-[12px]"
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between gap-3 pt-1 border-t border-[var(--dp-border)]">
+                          <span className="text-[12px] text-[var(--dp-ink-secondary)]">
+                            {t.reminders.goalStopWhenMetLabel}
+                          </span>
+                          <TactileSwitch
+                            checked={qGoal.stop_when_met}
+                            onChange={(checked) =>
+                              setEditingTask({
+                                ...editingTask,
+                                daily_goal: {
+                                  ...qGoal,
+                                  stop_when_met: checked,
+                                },
+                              })
+                            }
+                            ariaLabel={t.reminders.goalStopWhenMetLabel}
+                          />
+                        </div>
+
+                        {editingTask.trigger.type === "interval" && (
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-[12px] text-[var(--dp-ink-secondary)]">
+                              {t.reminders.goalResetTimerOnLogLabel}
+                            </span>
+                            <TactileSwitch
+                              checked={qGoal.reset_timer_on_log}
+                              onChange={(checked) =>
+                                setEditingTask({
+                                  ...editingTask,
+                                  daily_goal: {
+                                    ...qGoal,
+                                    reset_timer_on_log: checked,
+                                  },
+                                })
+                              }
+                              ariaLabel={t.reminders.goalResetTimerOnLogLabel}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {editingTask.daily_goal?.mode === "paced" && (() => {
+                    const pGoal = editingTask.daily_goal;
+                    const isCapped =
+                      pGoal.target_count !== null &&
+                      pGoal.target_count !== undefined;
+                    return (
+                      <div className="dp-subtle p-3.5 space-y-3">
+                        <div className="dp-segmented w-full grid grid-cols-2">
+                          <button
+                            type="button"
+                            data-active={!isCapped}
+                            onClick={() =>
+                              setEditingTask({
+                                ...editingTask,
+                                daily_goal: {
+                                  ...pGoal,
+                                  target_count: null,
+                                },
+                              })
+                            }
+                            className="dp-segmented-item !text-[11.5px]"
+                          >
+                            {t.reminders.goalPacedUnlimited}
+                          </button>
+                          <button
+                            type="button"
+                            data-active={isCapped}
+                            onClick={() =>
+                              setEditingTask({
+                                ...editingTask,
+                                daily_goal: {
+                                  ...pGoal,
+                                  target_count:
+                                    pGoal.target_count ??
+                                    (editingTask.kind === "hydration" ? 8 : 4),
+                                },
+                              })
+                            }
+                            className="dp-segmented-item !text-[11.5px]"
+                          >
+                            {t.reminders.goalPacedCapped}
+                          </button>
+                        </div>
+
+                        {isCapped && (
+                          <>
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="text-[12px] text-[var(--dp-ink-secondary)]">
+                                {t.reminders.goalPacedCountLabel}
+                              </span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={200}
+                                value={pGoal.target_count ?? 4}
+                                onChange={(e) =>
+                                  setEditingTask({
+                                    ...editingTask,
+                                    daily_goal: {
+                                      ...pGoal,
+                                      target_count: Math.max(
+                                        1,
+                                        Math.min(
+                                          200,
+                                          Math.floor(Number(e.target.value)) || 1
+                                        )
+                                      ),
+                                    },
+                                  })
+                                }
+                                className="w-20 px-2.5 py-1 dp-input text-center font-mono tabular-nums text-[12.5px]"
+                              />
+                            </div>
+
+                            <div className="flex items-center justify-between gap-3 pt-1 border-t border-[var(--dp-border)]">
+                              <span className="text-[12px] text-[var(--dp-ink-secondary)]">
+                                {t.reminders.goalStopWhenMetLabel}
+                              </span>
+                              <TactileSwitch
+                                checked={pGoal.stop_when_met}
+                                onChange={(checked) =>
+                                  setEditingTask({
+                                    ...editingTask,
+                                    daily_goal: {
+                                      ...pGoal,
+                                      stop_when_met: checked,
+                                    },
+                                  })
+                                }
+                                ariaLabel={t.reminders.goalStopWhenMetLabel}
+                              />
+                            </div>
+                          </>
+                        )}
+
+                        {editingTask.trigger.type === "interval" && (
+                          <div
+                            className={`flex items-center justify-between gap-3 ${
+                              !isCapped
+                                ? "pt-1 border-t border-[var(--dp-border)]"
+                                : ""
+                            }`}
+                          >
+                            <span className="text-[12px] text-[var(--dp-ink-secondary)]">
+                              {t.reminders.goalResetTimerOnLogLabel}
+                            </span>
+                            <TactileSwitch
+                              checked={pGoal.reset_timer_on_log}
+                              onChange={(checked) =>
+                                setEditingTask({
+                                  ...editingTask,
+                                  daily_goal: {
+                                    ...pGoal,
+                                    reset_timer_on_log: checked,
+                                  },
+                                })
+                              }
+                              ariaLabel={t.reminders.goalResetTimerOnLogLabel}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 

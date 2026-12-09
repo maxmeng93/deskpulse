@@ -16,6 +16,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveReleaseNotes } from "./extract-release-notes.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -286,9 +287,7 @@ async function main() {
     fs.readFileSync(path.join(ROOT, "src-tauri", "tauri.conf.json"), "utf8")
   );
   const version = tauriConf.version;
-  const releaseNotes =
-    process.env.RELEASE_NOTES ||
-    `轻刻 DeskPulse v${version} 更新`;
+  const releaseNotes = resolveReleaseNotes({ version });
 
   // Phase 2 (CI serialized aggregation job): merge all platform JSON fragments & upload latest.json once
   if (opts.publishManifestFromDir) {
