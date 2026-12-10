@@ -229,6 +229,8 @@ export interface ActivePopupPayload {
   language?: AppLocale;
   privacy_mode: boolean;
   animation_style?: "svg" | "gif";
+  sound_enabled?: boolean;
+  sound_volume?: number;
   is_pro: boolean;
   free_pro_trials_remaining: number;
   today_water_ml: number;

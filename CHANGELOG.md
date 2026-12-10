@@ -2,6 +2,15 @@
 
 All notable changes to DeskPulse (轻刻) are documented in this file.
 
+## [0.1.13] - 2026-12-10
+
+- 修复提醒弹窗与跟练节拍无声问题：新增系统原生音频合成与播放引擎（macOS `NSSound` / Windows `PlaySoundW`），摆脱无焦点悬浮窗 WebView 自动播放拦截与跨 IPC 手势失效限制，后台菜单栏守护与全屏空间上方均可准时发声。
+- 音量与静音体验优化：右上角悬浮卡与全屏休息遮罩实时同步全局音量及静音设置，悬浮卡内取消静音即时播放轻柔反馈音。
+
+EN:
+- Fixed silent reminder popups and guided workout phase cues via a native OS audio synthesizer (macOS `NSSound` / Windows `PlaySoundW`), bypassing unfocused WebView autoplay blocks.
+- Synchronized global mute and volume settings across the corner HUD and fullscreen break overlay, with instant audio feedback when unmuting in the HUD.
+
 ## [0.1.12] - 2026-12-09
 
 - 新增「每日目标与停止策略」（全员免费开放）：支持「累计总量」（如每日饮水 2000 ml、深蹲 30 个）与「分段打卡」（按间隔不限次数持续提醒，或完成指定次数达标）两种通用目标模式，达标后可自动暂停当日提醒并于次日 00:00 自动恢复。

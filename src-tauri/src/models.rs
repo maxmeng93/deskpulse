@@ -266,6 +266,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_sound_volume() -> f32 {
+    0.72
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
@@ -400,6 +404,10 @@ pub struct ActivePopupPayload {
     pub privacy_mode: bool,
     #[serde(default = "default_anim_style")]
     pub animation_style: String,
+    #[serde(default = "default_true")]
+    pub sound_enabled: bool,
+    #[serde(default = "default_sound_volume")]
+    pub sound_volume: f32,
     pub is_pro: bool,
     pub free_pro_trials_remaining: u32,
     pub today_water_ml: u32,

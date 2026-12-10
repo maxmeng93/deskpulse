@@ -117,6 +117,9 @@ export const api = {
   setHudSize: (width: number, height: number) =>
     invoke<void>("set_hud_size", { width, height }),
 
+  playSynthAudio: (kind: "preset" | "cue", id: string, volume: number) =>
+    invoke<void>("play_synth_audio", { kind, id, volume }),
+
   openDashboardFromHud: (kind?: TaskKind | null) =>
     invoke<void>("open_dashboard_from_hud", { kind: kind ?? null }),
 

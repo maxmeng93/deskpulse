@@ -17,7 +17,7 @@ import {
   ReminderTask,
   WorkoutModeSpec,
 } from "../../types";
-import { api } from "../../lib/ipc";
+import { api, isTauriRuntime } from "../../lib/ipc";
 import {
   getDict,
   normalizeLocale,
@@ -29,6 +29,7 @@ import {
   playNotificationSound,
   playPhaseCue,
   SoundPreset,
+  unlockWebAudioOnGesture,
 } from "../../lib/soundSynth";
 import { TrainingVisualStage } from "../../components/animations/TrainingVisualStage";
 import {
@@ -76,6 +77,7 @@ export const HudApp: React.FC = () => {
 
   const volumeRef = useRef(0.72);
   const submittedSessionRef = useRef<string | null>(null);
+  const playedArrivalSessionRef = useRef<string | null>(null);
 
   const clearHudSession = () => {
     setIsPlaying(false);
@@ -130,23 +132,28 @@ export const HudApp: React.FC = () => {
     setFinishedBanner(false);
     setTrialNotice(null);
 
+    const soundEnabled = data.sound_enabled ?? true;
+    const configuredVol = Math.max(0.05, data.sound_volume ?? 0.72);
+    volumeRef.current = configuredVol;
+    setMuted(!soundEnabled);
+
     await api.setHudSize(392, computeCompactHudHeight(data.task));
+
+    // In Tauri desktop runtime, Rust `present_active_popup` plays the arrival chime natively
+    // the instant the popup opens; only invoke JS fallback in standalone browser dev mode.
+    const sid = data.session_id ?? `${data.task.id}@${data.triggered_at}`;
+    if (!isTauriRuntime() && playedArrivalSessionRef.current !== sid) {
+      playedArrivalSessionRef.current = sid;
+      if (soundEnabled && data.task.sound !== "mute") {
+        playNotificationSound(data.task.sound as SoundPreset, configuredVol);
+      }
+    }
 
     try {
       const boot = await api.getBootstrapData();
       setThemeSetting(boot.settings.theme ?? "system");
-      volumeRef.current = boot.settings.sound_enabled
-        ? boot.settings.sound_volume
-        : 0;
-      setMuted(!boot.settings.sound_enabled);
-      if (boot.settings.sound_enabled && data.task.sound !== "mute") {
-        playNotificationSound(
-          data.task.sound as SoundPreset,
-          boot.settings.sound_volume
-        );
-      }
     } catch {
-      playNotificationSound("drop", 0.65);
+      // Theme defaults to light Warm Stone
     }
   };
 
@@ -292,6 +299,9 @@ export const HudApp: React.FC = () => {
 
   const handleStartGuided = async () => {
     if (!activeMode) return;
+    if (!muted) {
+      unlockWebAudioOnGesture();
+    }
     if (activeMode.proOnly && !is_pro) {
       if (free_pro_trials_remaining > 0) {
         try {
@@ -436,7 +446,16 @@ export const HudApp: React.FC = () => {
             )}
 
             <button
-              onClick={() => setMuted((m) => !m)}
+              onClick={() =>
+                setMuted((prev) => {
+                  const next = !prev;
+                  if (!next) {
+                    unlockWebAudioOnGesture();
+                    playPhaseCue("focus", volumeRef.current);
+                  }
+                  return next;
+                })
+              }
               className="p-1 rounded-[6px] transition cursor-pointer hover:opacity-80"
               style={{ color: "var(--dp-hud-muted)" }}
             >

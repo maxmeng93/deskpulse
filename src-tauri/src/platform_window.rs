@@ -153,6 +153,11 @@ pub fn show_hud_popup_with_height(app: &AppHandle, height_logical: f64) {
             {
                 builder = builder.accept_first_mouse(true);
             }
+            #[cfg(target_os = "windows")]
+            {
+                builder = builder
+                    .additional_browser_args("--autoplay-policy=no-user-gesture-required");
+            }
 
             match builder.build() {
                 Ok(w) => {
@@ -254,6 +259,11 @@ pub fn show_break_overlay(app: &AppHandle) {
         #[cfg(target_os = "macos")]
         {
             builder = builder.accept_first_mouse(true);
+        }
+        #[cfg(target_os = "windows")]
+        {
+            builder =
+                builder.additional_browser_args("--autoplay-policy=no-user-gesture-required");
         }
 
         if let Ok(win) = builder.build() {

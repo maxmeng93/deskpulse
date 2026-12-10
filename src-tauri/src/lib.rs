@@ -1,3 +1,4 @@
+pub mod audio;
 pub mod idle_and_dnd;
 pub mod license;
 pub mod media_store;
@@ -433,6 +434,8 @@ fn build_active_popup_payload(
         language: guard.settings.language.clone(),
         privacy_mode: pro && guard.settings.privacy_mode,
         animation_style: guard.settings.animation_style.clone(),
+        sound_enabled: guard.settings.sound_enabled,
+        sound_volume: guard.settings.sound_volume,
         is_pro: pro,
         free_pro_trials_remaining: trials_rem,
         today_water_ml: today_water,
@@ -506,6 +509,26 @@ fn acknowledge_popup_on_dashboard_jump(guard: &mut AppSharedState, now_ts: i64) 
     }
 }
 
+fn present_active_popup(app: &AppHandle, payload: &ActivePopupPayload) {
+    if payload.is_pro && payload.task.popup_intensity == "overlay" {
+        show_break_overlay(app);
+    } else {
+        show_hud_popup_with_height(app, initial_hud_height_for_task(&payload.task));
+    }
+    if payload.sound_enabled && payload.task.sound != "mute" {
+        audio::play_notification_sound(app, &payload.task.sound, payload.sound_volume);
+    }
+}
+
+#[tauri::command]
+fn play_synth_audio(app: AppHandle, kind: String, id: String, volume: f32) {
+    if kind == "cue" {
+        audio::play_phase_cue(&app, &id, volume);
+    } else {
+        audio::play_notification_sound(&app, &id, volume);
+    }
+}
+
 #[tauri::command]
 fn trigger_task_now(
     app: AppHandle,
@@ -533,11 +556,7 @@ fn trigger_task_now(
         p
     };
 
-    if payload.is_pro && payload.task.popup_intensity == "overlay" {
-        show_break_overlay(&app);
-    } else {
-        show_hud_popup_with_height(&app, initial_hud_height_for_task(&payload.task));
-    }
+    present_active_popup(&app, &payload);
     let _ = app.emit("state-changed", ());
     Ok(())
 }
@@ -1398,28 +1417,19 @@ pub fn persist_scheduler_on_exit(app: &AppHandle) {
 
 pub fn trigger_instant_workout_from_tray(app: &AppHandle, task_id: &str) {
     if let Some(state) = app.try_state::<SharedState>() {
-        let mut show_ov = false;
-        let mut hud_height = 276.0;
-        let mut found = false;
+        let mut fired: Option<ActivePopupPayload> = None;
         if let Ok(mut guard) = state.lock() {
             if let Some(task) = guard.tasks.iter().find(|t| t.id == task_id).cloned() {
                 let now_ts = Local::now().timestamp();
                 retire_replaced_active_popup(&mut guard, now_ts);
 
-                let pro = is_pro_unlocked(&guard.license);
-                show_ov = pro && task.popup_intensity == "overlay";
-                hud_height = initial_hud_height_for_task(&task);
                 let payload = build_active_popup_payload(&guard, task, true);
-                guard.active_popup = Some(payload);
-                found = true;
+                guard.active_popup = Some(payload.clone());
+                fired = Some(payload);
             }
         }
-        if found {
-            if show_ov {
-                show_break_overlay(app);
-            } else {
-                show_hud_popup_with_height(app, hud_height);
-            }
+        if let Some(ref payload) = fired {
+            present_active_popup(app, payload);
         }
     }
 }
@@ -1604,12 +1614,8 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                 hide_hud_popup(&app);
             }
 
-            if let Some((ref payload, use_overlay)) = fired_payload {
-                if use_overlay {
-                    show_break_overlay(&app);
-                } else {
-                    show_hud_popup_with_height(&app, initial_hud_height_for_task(&payload.task));
-                }
+            if let Some((ref payload, _use_overlay)) = fired_payload {
+                present_active_popup(&app, payload);
             }
         }
     });
@@ -1695,6 +1701,7 @@ pub fn run() {
             delete_task,
             set_dnd_minutes,
             trigger_task_now,
+            play_synth_audio,
             get_active_popup,
             consume_pro_trial,
             complete_popup_action,
@@ -1801,6 +1808,8 @@ mod tests {
             language: "zh-CN".to_string(),
             privacy_mode: false,
             animation_style: "svg".to_string(),
+            sound_enabled: true,
+            sound_volume: 0.72,
             is_pro: false,
             free_pro_trials_remaining: 3,
             today_water_ml: 0,
@@ -1836,6 +1845,8 @@ mod tests {
             language: "zh-CN".to_string(),
             privacy_mode: false,
             animation_style: "svg".to_string(),
+            sound_enabled: true,
+            sound_volume: 0.72,
             is_pro: false,
             free_pro_trials_remaining: 3,
             today_water_ml: 0,
@@ -1862,6 +1873,8 @@ mod tests {
             language: "zh-CN".to_string(),
             privacy_mode: false,
             animation_style: "svg".to_string(),
+            sound_enabled: true,
+            sound_volume: 0.72,
             is_pro: false,
             free_pro_trials_remaining: 3,
             today_water_ml: 0,

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { listen } from "@tauri-apps/api/event";
 import { Check } from "lucide-react";
 import { ActivePopupPayload, AppLocale, GuidedPhaseSpec } from "../../types";
-import { api } from "../../lib/ipc";
+import { api, isTauriRuntime } from "../../lib/ipc";
 import {
   getDict,
   normalizeLocale,
@@ -32,6 +32,7 @@ export const BreakOverlayApp: React.FC = () => {
   const [holdProgress, setHoldProgress] = useState(0);
   const holdTimer = useRef<number | null>(null);
   const submittedSessionRef = useRef<string | null>(null);
+  const playedArrivalSessionRef = useRef<string | null>(null);
   const lastCueKeyRef = useRef<string>("0:0");
 
   const locale: AppLocale = normalizeLocale(payload?.language);
@@ -107,8 +108,15 @@ export const BreakOverlayApp: React.FC = () => {
     setElapsedMs(0);
     setHoldProgress(0);
     setPayload(p);
-    if (p.task.sound !== "mute") {
-      playNotificationSound((p.task.sound as SoundPreset) || "bowl", 0.65);
+    const sid = p.session_id ?? `${p.task.id}@${p.triggered_at}`;
+    if (!isTauriRuntime() && playedArrivalSessionRef.current !== sid) {
+      playedArrivalSessionRef.current = sid;
+      if ((p.sound_enabled ?? true) && p.task.sound !== "mute") {
+        playNotificationSound(
+          (p.task.sound as SoundPreset) || "bowl",
+          Math.max(0.05, p.sound_volume ?? 0.65)
+        );
+      }
     }
   }, []);
 
@@ -137,7 +145,10 @@ export const BreakOverlayApp: React.FC = () => {
       accMs += dt;
       if (accMs >= totalDurationMs) {
         setElapsedMs(totalDurationMs);
-        playPhaseCue("complete", 0.7);
+        const cur = latestRef.current.payload;
+        if (cur && (cur.sound_enabled ?? true)) {
+          playPhaseCue("complete", Math.max(0.05, cur.sound_volume ?? 0.7));
+        }
         submitOverlayAction({
           action: "complete",
           trainedSeconds: Math.max(1, Math.round(totalDurationMs / 1000)),
@@ -225,8 +236,8 @@ export const BreakOverlayApp: React.FC = () => {
     if (lastCueKeyRef.current !== key) {
       lastCueKeyRef.current = key;
       const cue = timing.currentPhase?.cue ?? "focus";
-      if (payload.task.sound !== "mute") {
-        playPhaseCue(cue, 0.7);
+      if (payload.sound_enabled ?? true) {
+        playPhaseCue(cue, Math.max(0.05, payload.sound_volume ?? 0.7));
       }
     }
   }, [
