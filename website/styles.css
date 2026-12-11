@@ -252,7 +252,7 @@ img {
 
 /* Hero Section */
 .hero {
-  padding: 64px 0 40px;
+  padding: 56px 0 28px;
   text-align: center;
 }
 
@@ -472,7 +472,7 @@ img {
 
 .section-header {
   max-width: 680px;
-  margin-bottom: 38px;
+  margin-bottom: 28px;
 }
 
 .section-title {
@@ -634,11 +634,11 @@ img {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 24px 26px;
+  padding: 22px 24px;
   box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .scenario-top {
@@ -1020,6 +1020,14 @@ img {
   margin-top: 2px;
 }
 
+.delivery-note {
+  margin: 18px 0 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ink-muted);
+  line-height: 1.6;
+}
+
 .delivery-box {
   margin-top: 22px;
   background: var(--surface);
@@ -1244,6 +1252,401 @@ img {
   gap: 12px;
   font-size: 12px;
   color: var(--ink-muted);
+}
+
+/* QR Scan-to-Pay Purchase Modal */
+body.dp-modal-open {
+  overflow: hidden;
+}
+
+.dp-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  background: rgba(22, 25, 23, 0.46);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.18s ease, visibility 0.18s ease;
+}
+
+.dp-modal-backdrop[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.dp-modal-dialog {
+  width: 100%;
+  max-width: 472px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 24px 64px rgba(20, 24, 21, 0.2);
+  transform: translateY(8px) scale(0.985);
+  transition: transform 0.18s ease;
+}
+
+.dp-modal-backdrop[data-open="true"] .dp-modal-dialog {
+  transform: translateY(0) scale(1);
+}
+
+.dp-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px 14px;
+}
+
+.dp-modal-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.dp-modal-title svg {
+  width: 19px;
+  height: 19px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.dp-modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.dp-modal-close:hover {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+
+.dp-modal-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.dp-modal-body {
+  padding: 0 22px 18px;
+  display: grid;
+  gap: 14px;
+}
+
+.dp-modal-plan {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--accent-tint);
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-md);
+}
+
+.dp-modal-plan-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.dp-modal-plan-sub {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.dp-modal-plan-price {
+  text-align: right;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-modal-plan-amount {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  color: var(--accent);
+}
+
+.dp-modal-plan-badge {
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.dp-modal-pay-card {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+}
+
+.dp-pay-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  padding: 4px;
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.dp-pay-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dp-pay-tab:hover {
+  color: var(--ink);
+}
+
+.dp-pay-tab[data-active="true"] {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: 0 1px 3px rgba(20, 24, 21, 0.08);
+}
+
+.dp-pay-tab svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.dp-pay-pane {
+  display: grid;
+  gap: 12px;
+}
+
+.dp-card-checkout-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+}
+
+.dp-card-checkout-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+
+.dp-card-checkout-desc strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.dp-card-pay-err {
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--warn-tint);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-ink);
+  font-size: 12.5px;
+}
+
+.dp-modal-email-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px 7px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  transition: border-color 0.15s ease;
+}
+
+.dp-modal-email-bar:focus-within {
+  border-color: var(--accent);
+}
+
+.dp-modal-email-bar[data-warn="true"] {
+  border-color: var(--warn-ink);
+  background: var(--warn-tint);
+}
+
+.dp-modal-email-label {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dp-modal-email-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.dp-modal-email-input::placeholder {
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+
+.dp-modal-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: 7px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.dp-modal-copy-btn:hover {
+  background: #dcebe4;
+  border-color: var(--accent);
+}
+
+.dp-modal-copy-btn svg {
+  width: 13.5px;
+  height: 13.5px;
+}
+
+.dp-modal-qr-frame {
+  width: 100%;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 2px 8px rgba(20, 24, 21, 0.04);
+}
+
+.dp-modal-qr-frame img {
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.dp-modal-caption {
+  margin: 0;
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.dp-modal-caption strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.dp-modal-activate-tip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-strong);
+  font-size: 12px;
+  color: var(--ink-secondary);
+  text-align: center;
+}
+
+.dp-modal-activate-tip svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.dp-modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 22px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.dp-modal-guarantee {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dp-modal-guarantee svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.dp-modal-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dp-modal-links a {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.dp-modal-links a:hover {
+  text-decoration: underline;
 }
 
 @media (max-width: 980px) {

@@ -90,7 +90,7 @@
         <p>桌面客户端仅在以下两项明确功能中发起 HTTPS 加密请求：</p>
         <ol>
           <li><strong>软件版本更新检查</strong>：向我们的静态分发节点（<code>r2.maxmeng.top</code> 及 GitHub Releases 备用源）请求只读的 <code>latest.json</code> 版本清单以检查是否存在新版本。您可以在客户端设置中随时关闭“启动时静默检查更新”。</li>
-          <li><strong>Pro 许可证激活、解绑与定期校验</strong>：当您主动激活或校验 Pro 许可证时，客户端会向授权结算服务商 <strong>Dodo Payments License API</strong> 发送：
+          <li><strong>Pro 许可证激活、解绑与定期校验</strong>：当您主动激活、解绑或校验 Pro 许可证时，客户端会向轻刻官方授权校验服务（<code>api.maxmeng.top</code>）发送：
             <ul>
               <li>您输入的许可证密钥（License Key）；</li>
               <li>用于区分设备的展示名称（例如您的计算机主机名）及基于本机硬件标识生成的<strong>单向加盐 SHA-256 哈希摘要</strong>（绝不传输明文硬件序列号），仅用于校验最多 3 台设备的绑定名额。</li>
@@ -98,12 +98,11 @@
           </li>
         </ol>
 
-        <h2>3. 购买与支付信息处理（Dodo Payments）</h2>
-        <p>当您通过结账链接购买 DeskPulse Pro 时，支付流程由我们的记录商户（Merchant of Record）<strong>Dodo Payments</strong> 直接承载并处理：</p>
+        <h2>3. 购买与支付信息处理</h2>
+        <p>当您通过官网购买 DeskPulse Pro 时，支付交易由具备 PCI-DSS 合规安全资质的第三方支付处理商或授权结算合作方（支持银行卡、支付宝、微信支付等）直接完成：</p>
         <ul>
-          <li>Dodo Payments 会收集完成订单及税务合规所必需的信息（如您的电子邮箱、账单所在国家/地区及支付方式信息）；</li>
-          <li>您的银行卡或支付凭证由符合 PCI-DSS 标准的支付网关安全加密处理，<strong>我们永远无法查看、接触或存储您的完整卡号或支付密码</strong>；</li>
-          <li>我们仅通过 Dodo Payments 后台知晓订单状态、购买邮箱及关联的许可证掩码记录，以便在您请求找回密钥或办理退款时核实身份。有关 Dodo Payments 的数据处理详情，请参阅 <a href="https://dodopayments.com/privacy-policy" target="_blank" rel="noopener">Dodo Payments Privacy Policy</a>。</li>
+          <li>您的银行卡号、安全码或支付密码均在第三方合规支付通道的安全体系内处理，<strong>我们永远无法查看、接触或存储您的支付账户敏感凭证</strong>；</li>
+          <li>我们仅保存您用于接收许可证密钥的电子邮箱地址、订单参考记录及关联的许可证状态，以便向您发送激活码、协助找回密钥或办理退款。</li>
         </ul>
 
         <h2>4. 官方网站访问统计与本地存储</h2>
@@ -138,7 +137,7 @@
         <p>The DeskPulse desktop client makes encrypted HTTPS requests strictly for two operational purposes:</p>
         <ol>
           <li><strong>Software Update Checks</strong>: Fetching a read-only static manifest (<code>latest.json</code>) from our Cloudflare R2 CDN (<code>r2.maxmeng.top</code>) or GitHub Releases fallback to check for new versions. You can disable automatic update checks in Settings at any time.</li>
-          <li><strong>Pro License Activation &amp; Verification</strong>: When you activate, validate, or deactivate a Pro License Key, the application sends to the <strong>Dodo Payments License API</strong>:
+          <li><strong>Pro License Activation &amp; Verification</strong>: When you activate, validate, or deactivate a Pro License Key, the application sends to the official DeskPulse License Service (<code>api.maxmeng.top</code>):
             <ul>
               <li>The License Key you entered;</li>
               <li>A human-readable device label (such as your computer's hostname) and a <strong>one-way salted SHA-256 cryptographic hash</strong> of your local machine identifier—solely to enforce the 3-device activation limit. Raw hardware serial numbers are never sent in cleartext.</li>
@@ -146,12 +145,11 @@
           </li>
         </ol>
 
-        <h2>3. Payment &amp; Billing Data (Processed by Dodo Payments)</h2>
-        <p>When you purchase a DeskPulse Pro license, checkout is operated directly by our authorized Merchant of Record, <strong>Dodo Payments</strong>:</p>
+        <h2>3. Payment &amp; Billing Data</h2>
+        <p>When you purchase a DeskPulse Pro license on our official website, payment is processed securely by PCI-DSS compliant third-party payment processors or authorized billing partners (supporting credit/debit cards, Alipay, WeChat Pay, and digital wallets):</p>
         <ul>
-          <li>Dodo Payments collects information necessary to process your payment, calculate regional taxes (VAT/GST), prevent fraud, and email your receipt and License Key (such as your email address, billing country, and payment instrument);</li>
-          <li>Payment credentials are processed directly by PCI-DSS compliant payment processors—<strong>we never view, receive, or store your full credit card numbers or banking credentials</strong>;</li>
-          <li>We only retain order reference metadata (order ID, customer email, and license status) required to provide customer support, key recovery, and refund assistance. Please also review the <a href="https://dodopayments.com/privacy-policy" target="_blank" rel="noopener">Dodo Payments Privacy Policy</a>.</li>
+          <li>Sensitive payment credentials remain strictly within the payment provider's secure environment—<strong>we never view, receive, or store your full card numbers or banking credentials</strong>;</li>
+          <li>We only retain the delivery email address you provide, order reference metadata, and license status required to deliver your License Key, assist with key recovery, and process refund requests.</li>
         </ul>
 
         <h2>4. Website Analytics, Cookies &amp; Local Storage</h2>
@@ -160,7 +158,7 @@
         <h2>5. Data Retention &amp; Your Privacy Rights (GDPR / CCPA)</h2>
         <ul>
           <li><strong>Local App Data</strong>: You retain complete control over your local files and may export or delete your local application data directory at any time.</li>
-          <li><strong>Data Subject Rights</strong>: Depending on your jurisdiction (including EEA/UK GDPR and California CCPA), you have the right to request access to, correction of, or deletion of any personal information associated with support emails or license records (subject to mandatory statutory tax record retention by our Merchant of Record).</li>
+          <li><strong>Data Subject Rights</strong>: Depending on your jurisdiction (including EEA/UK GDPR and California CCPA), you have the right to request access to, correction of, or deletion of any personal information associated with support emails or license records (subject to mandatory statutory tax and accounting record retention requirements).</li>
         </ul>
 
         <h2>6. Contact Us</h2>
