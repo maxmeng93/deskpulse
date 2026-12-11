@@ -12,7 +12,7 @@
   - **20-20-20 护眼远眺**：20 秒远景放松与 45 秒眼球环视温养，支持听觉泛音盲跟。
   - **起身站立 & 颈肩复位**、**科学饮水打卡**，以及**高自由度自定义提醒**（间隔循环 / 每日定点多时刻 / 单次倒计时）。
 - **智能免打扰感知**：零权限检测系统键鼠空闲自动重置久坐计时（避免离开工位回来刚坐下就弹窗）、全屏演示/游戏自动推迟。
-- **极简买断制商业闭环（Mole 同款 Dodo Payments）**：无需自建服务器与账号密码体系，客户端直接对接 Dodo Payments 公开许可证接口（`activate` / `validate` / `deactivate`），支持 **¥68 终身买断（最多 3 台设备）**、本机硬件指纹离线验签与自助解绑换机。
+- **无账号买断制许可证授权**：无需注册登录，客户端直接对接自建统一许可证服务（`https://api.maxmeng.top/api/licenses/{activate,validate,deactivate}`），支持 **¥68 终身买断（最多 3 台设备）**、本机硬件指纹离线验签与自助解绑换机。
 
 ## 本地开发与构建
 
@@ -31,8 +31,7 @@ cd src-tauri && cargo test --lib
 pnpm tauri build
 ```
 
-## 上线接入 Dodo Payments 步骤
+## 购买与许可证配置
 
-1. 注册并登录 `https://dodopayments.com`（选择 **Individual 个人开发者** 完成实名认证）。
-2. 创建一次性付费商品（如定价 `¥68`），开启 **License Key Entitlement**，设置 `Activation Limit = 3`、`Expires = Never`。
-3. 将生成的购买链接填入 `src-tauri/src/models.rs` 中 `AppSettings::default()` 的 `dodo_checkout_url`（也可直接在软件「偏好与授权」底部面板修改验证）。
+- **官网扫码购买地址**：`https://deskpulse.maxmeng.top/?buy=1#pricing`（默认写入 `src-tauri/src/models.rs` 的 `default_purchase_url()`，打开后自动弹出收款码购买弹窗）。
+- **许可证校验服务**：`https://api.maxmeng.top`（项目标识 `deskpulse`，每枚许可证默认支持最多 3 台设备激活与自助解绑，可在后台 `/max/billing` 直接签发并发给用户）。

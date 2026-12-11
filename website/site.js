@@ -261,6 +261,17 @@
       });
     }
 
+    function resetCardBusyState() {
+      cardBusy = false;
+      if (cardPayBtn) cardPayBtn.disabled = false;
+      if (cardBtnIdle) cardBtnIdle.style.display = "";
+      if (cardBtnBusy) cardBtnBusy.style.display = "none";
+    }
+
+    window.addEventListener("pageshow", function () {
+      resetCardBusyState();
+    });
+
     if (cardPayBtn && emailInput) {
       cardPayBtn.addEventListener("click", function () {
         if (cardBusy) return;
@@ -343,10 +354,7 @@
             );
           })
           .catch(function (err) {
-            cardBusy = false;
-            cardPayBtn.disabled = false;
-            if (cardBtnIdle) cardBtnIdle.style.display = "";
-            if (cardBtnBusy) cardBtnBusy.style.display = "none";
+            resetCardBusyState();
             if (cardPayErr) {
               cardPayErr.textContent = err && err.message ? err.message : String(err);
               cardPayErr.style.display = "";

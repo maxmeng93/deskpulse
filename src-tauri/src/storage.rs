@@ -1,6 +1,6 @@
 use crate::models::{
-    default_builtin_tasks, AppSettings, DailyGoalSpec, DailyStats, PersistedLicense, ReminderTask,
-    StatsHistory,
+    default_builtin_tasks, default_license_api_url, default_purchase_url, AppSettings,
+    DailyGoalSpec, DailyStats, PersistedLicense, ReminderTask, StatsHistory,
 };
 use crate::scheduler::PersistedSchedulerState;
 use serde::de::DeserializeOwned;
@@ -72,18 +72,12 @@ impl StoragePaths {
     pub fn load_settings(&self) -> AppSettings {
         let mut s: AppSettings = read_json_or(&self.settings_file(), AppSettings::default);
         let mut migrated = false;
-        if s.dodo_checkout_url.trim().is_empty()
-            || s.dodo_checkout_url == "https://checkout.dodopayments.com/buy/deskpulse-pro"
-        {
-            s.dodo_checkout_url =
-                "https://checkout.dodopayments.com/buy/pdt_0NtU65HRdAl3dm9MdlcK2?quantity=1"
-                    .to_string();
+        if s.purchase_url.trim().is_empty() || s.purchase_url.contains("dodopayments.com") {
+            s.purchase_url = default_purchase_url();
             migrated = true;
         }
-        if s.dodo_product_id.trim().is_empty()
-            && s.dodo_checkout_url.contains("pdt_0NtU65HRdAl3dm9MdlcK2")
-        {
-            s.dodo_product_id = "pdt_0NtU65HRdAl3dm9MdlcK2".to_string();
+        if s.license_api_url.trim().is_empty() || s.license_api_url.contains("dodopayments.com") {
+            s.license_api_url = default_license_api_url();
             migrated = true;
         }
         if !s.fullscreen_dnd_default_migrated {

@@ -171,9 +171,8 @@ export interface AppSettings {
   animation_style?: "svg" | "gif";
   auto_check_updates?: boolean;
   update_endpoint_override?: string;
-  dodo_checkout_url: string;
-  dodo_product_id: string;
-  dodo_env: "live" | "test";
+  purchase_url: string;
+  license_api_url: string;
 }
 
 export interface WorkoutLogItem {

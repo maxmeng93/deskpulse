@@ -270,6 +270,14 @@ fn default_sound_volume() -> f32 {
     0.72
 }
 
+pub fn default_purchase_url() -> String {
+    "https://deskpulse.maxmeng.top/?buy=1#pricing".to_string()
+}
+
+pub fn default_license_api_url() -> String {
+    "https://api.maxmeng.top".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
@@ -296,9 +304,10 @@ pub struct AppSettings {
     pub auto_check_updates: bool,
     #[serde(default)]
     pub update_endpoint_override: String,
-    pub dodo_checkout_url: String,
-    pub dodo_product_id: String,
-    pub dodo_env: String, // "live" | "test"
+    #[serde(default = "default_purchase_url")]
+    pub purchase_url: String,
+    #[serde(default = "default_license_api_url")]
+    pub license_api_url: String,
 }
 
 impl Default for AppSettings {
@@ -320,11 +329,8 @@ impl Default for AppSettings {
             animation_style: "svg".to_string(),
             auto_check_updates: true,
             update_endpoint_override: String::new(),
-            dodo_checkout_url:
-                "https://checkout.dodopayments.com/buy/pdt_0NtU65HRdAl3dm9MdlcK2?quantity=1"
-                    .to_string(),
-            dodo_product_id: "pdt_0NtU65HRdAl3dm9MdlcK2".to_string(),
-            dodo_env: "live".to_string(),
+            purchase_url: default_purchase_url(),
+            license_api_url: default_license_api_url(),
         }
     }
 }

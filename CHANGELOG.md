@@ -2,6 +2,17 @@
 
 All notable changes to DeskPulse (轻刻) are documented in this file.
 
+## [0.1.14] - 2026-12-12
+
+- 许可证授权迁移至自建统一授权服务：激活、校验与解绑改为对接 `api.maxmeng.top`，按项目标识隔离并上报加盐设备指纹摘要，每枚许可证最多 3 台设备；旧版 Dodo Payments 配置自动迁移。
+- 「购买 Pro」改为跳转官网扫码购买弹窗；偏好设置高级面板精简为「购买页面 URL」与「授权服务 API 地址」。
+- 官网修复卡支付返回页面后按钮停留在加载状态的问题。
+
+EN:
+- Migrated licensing to the self-hosted license service (`api.maxmeng.top`) with project-scoped activation, salted device fingerprint digests and a 3-device limit; legacy Dodo Payments settings migrate automatically.
+- "Buy Pro" now opens the website purchase modal; advanced settings simplified to Purchase Page URL and License API Base URL.
+- Fixed the website card payment button staying busy after navigating back.
+
 ## [0.1.13] - 2026-12-10
 
 - 修复提醒弹窗与跟练节拍无声问题：新增系统原生音频合成与播放引擎（macOS `NSSound` / Windows `PlaySoundW`），摆脱无焦点悬浮窗 WebView 自动播放拦截与跨 IPC 手势失效限制，后台菜单栏守护与全屏空间上方均可准时发声。

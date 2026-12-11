@@ -263,7 +263,12 @@ export const SettingsLicenseView: React.FC<Props> = ({
 
               <button
                 type="button"
-                onClick={() => open(settings.dodo_checkout_url)}
+                onClick={() =>
+                  open(
+                    settings.purchase_url ||
+                      "https://deskpulse.maxmeng.top/?buy=1#pricing"
+                  )
+                }
                 className="dp-btn-primary px-4 py-2 text-[12.5px] shrink-0"
               >
                 {t.settings.buyNow}
@@ -703,52 +708,34 @@ export const SettingsLicenseView: React.FC<Props> = ({
         </button>
 
         {showMerchantConfig && (
-          <div className="mt-3 pt-3 border-t border-[var(--dp-border)] grid grid-cols-1 sm:grid-cols-3 gap-3 text-[12px]">
-            <div className="sm:col-span-2">
+          <div className="mt-3 pt-3 border-t border-[var(--dp-border)] grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
+            <div>
               <label className="block text-[var(--dp-ink-muted)] mb-1">
-                {t.settings.checkoutUrlLabel}
+                {t.settings.purchaseUrlLabel}
               </label>
               <input
                 type="url"
-                value={settings.dodo_checkout_url}
+                value={settings.purchase_url}
                 onChange={(e) =>
-                  patchSettings({ dodo_checkout_url: e.target.value })
+                  patchSettings({ purchase_url: e.target.value })
                 }
                 className="w-full px-2.5 py-1.5 dp-input font-mono"
               />
             </div>
             <div>
               <label className="block text-[var(--dp-ink-muted)] mb-1">
-                {t.settings.apiEnvLabel}
-              </label>
-              <select
-                value={settings.dodo_env}
-                onChange={(e) =>
-                  patchSettings({
-                    dodo_env: e.target.value as "live" | "test",
-                  })
-                }
-                className="w-full px-2.5 py-1.5 dp-input"
-              >
-                <option value="live">{t.settings.envLive}</option>
-                <option value="test">{t.settings.envTest}</option>
-              </select>
-            </div>
-            <div className="sm:col-span-3">
-              <label className="block text-[var(--dp-ink-muted)] mb-1">
-                {t.settings.productIdLabel}
+                {t.settings.licenseApiUrlLabel}
               </label>
               <input
-                type="text"
-                placeholder="pdt_..."
-                value={settings.dodo_product_id}
+                type="url"
+                value={settings.license_api_url}
                 onChange={(e) =>
-                  patchSettings({ dodo_product_id: e.target.value })
+                  patchSettings({ license_api_url: e.target.value })
                 }
                 className="w-full px-2.5 py-1.5 dp-input font-mono"
               />
             </div>
-            <div className="sm:col-span-3">
+            <div className="sm:col-span-2">
               <label className="block text-[var(--dp-ink-muted)] mb-1">
                 {t.settings.mirrorUrlLabel}
               </label>

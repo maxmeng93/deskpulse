@@ -287,11 +287,8 @@ export interface UIDict {
     backupLabel: string;
     exportJson: string;
     advancedEndpoints: string;
-    checkoutUrlLabel: string;
-    apiEnvLabel: string;
-    envLive: string;
-    envTest: string;
-    productIdLabel: string;
+    purchaseUrlLabel: string;
+    licenseApiUrlLabel: string;
     mirrorUrlLabel: string;
   };
   hud: {
@@ -613,11 +610,8 @@ const ZH_DICT: UIDict = {
     backupLabel: "本地数据备份",
     exportJson: "导出 JSON",
     advancedEndpoints: "服务与更新源配置",
-    checkoutUrlLabel: "Checkout URL",
-    apiEnvLabel: "授权环境",
-    envLive: "正式环境 (Live)",
-    envTest: "测试环境 (Test)",
-    productIdLabel: "产品 ID",
+    purchaseUrlLabel: "购买页面 URL",
+    licenseApiUrlLabel: "授权服务 API 地址",
     mirrorUrlLabel: "自定义更新源 URL（留空使用默认 R2 源）",
   },
   hud: {
@@ -942,11 +936,8 @@ const EN_DICT: UIDict = {
     backupLabel: "Local backup",
     exportJson: "Export JSON",
     advancedEndpoints: "Service & Update Endpoints",
-    checkoutUrlLabel: "Checkout URL",
-    apiEnvLabel: "Environment",
-    envLive: "Live",
-    envTest: "Sandbox",
-    productIdLabel: "Product ID",
+    purchaseUrlLabel: "Purchase Page URL",
+    licenseApiUrlLabel: "License API Base URL",
     mirrorUrlLabel: "Custom Update Mirror URL (optional)",
   },
   hud: {

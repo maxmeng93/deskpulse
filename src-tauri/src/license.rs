@@ -1,13 +1,15 @@
-use crate::models::{AppSettings, LicenseView, PersistedLicense};
+use crate::models::{default_license_api_url, AppSettings, LicenseView, PersistedLicense};
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use std::process::Command;
 use std::sync::OnceLock;
 
 type HmacSha256 = Hmac<Sha256>;
 
 const APP_LICENSE_SALT: &str = "DeskPulse::ProLicense::v1::ed94a7c2";
+const DEVICE_FP_SALT: &str = "DeskPulse::DeviceFp::v1::8c41b9e0";
+pub const DESKPULSE_PROJECT_CODE: &str = "deskpulse";
 pub const FREE_PRO_TRIAL_LIMIT: u32 = 3;
 pub const MAX_LICENSE_DEVICES: u32 = 3;
 pub const ALLOW_DEV_SANDBOX: bool = cfg!(any(debug_assertions, test));
@@ -176,50 +178,56 @@ pub fn to_license_view(lic: &PersistedLicense) -> LicenseView {
     }
 }
 
+pub fn compute_device_fingerprint_digest(hw_fp: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(format!("{DEVICE_FP_SALT}:{hw_fp}").as_bytes());
+    hex::encode(hasher.finalize())
+}
+
+pub fn resolve_license_api_base(configured: &str) -> String {
+    let trimmed = configured.trim().trim_end_matches('/');
+    if trimmed.is_empty() || trimmed.contains("dodopayments.com") {
+        default_license_api_url()
+    } else {
+        trimmed.to_string()
+    }
+}
+
 #[derive(Debug, Serialize)]
-struct DodoActivateReq<'a> {
+struct LicenseActivateReq<'a> {
+    project_code: &'a str,
     license_key: &'a str,
     name: &'a str,
+    device_fingerprint: &'a str,
 }
 
 #[derive(Debug, Deserialize)]
-struct DodoCustomer {
+struct LicenseCustomer {
     email: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
-struct DodoProduct {
-    product_id: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct DodoActivateResp {
+struct LicenseActivateResp {
     id: String,
-    customer: Option<DodoCustomer>,
-    product: Option<DodoProduct>,
+    project_code: Option<String>,
+    customer: Option<LicenseCustomer>,
 }
 
 #[derive(Debug, Serialize)]
-struct DodoInstanceReq<'a> {
+struct LicenseInstanceReq<'a> {
+    project_code: &'a str,
     license_key: &'a str,
     license_key_instance_id: &'a str,
 }
 
 #[derive(Debug, Deserialize)]
-struct DodoValidateResp {
+struct LicenseValidateResp {
     valid: bool,
+    project_code: Option<String>,
 }
 
-fn dodo_base_url(env: &str) -> &'static str {
-    if env == "test" {
-        "https://test.dodopayments.com"
-    } else {
-        "https://live.dodopayments.com"
-    }
-}
-
-/// Activates a license key on this machine (supports sandbox `TEST-PRO-*` keys for local testing
-/// and real Dodo Payments public `/licenses/activate` endpoint for production).
+/// Activates a license key on this machine (supports sandbox `TEST-PRO-*` keys in debug/test builds
+/// and DeskPulse self-hosted `/api/licenses/activate` endpoint with 3-device enforcement in production).
 pub async fn activate_license_remote(
     raw_key: &str,
     email_hint: Option<String>,
@@ -265,7 +273,9 @@ pub async fn activate_license_remote(
         }
     }
 
-    let url = format!("{}/licenses/activate", dodo_base_url(&settings.dodo_env));
+    let base_url = resolve_license_api_base(&settings.license_api_url);
+    let url = format!("{base_url}/api/licenses/activate");
+    let fp_digest = compute_device_fingerprint_digest(&hw_fp);
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(12))
         .build()
@@ -279,9 +289,11 @@ pub async fn activate_license_remote(
 
     let resp = client
         .post(&url)
-        .json(&DodoActivateReq {
+        .json(&LicenseActivateReq {
+            project_code: DESKPULSE_PROJECT_CODE,
             license_key: key,
             name: &device_name,
+            device_fingerprint: &fp_digest,
         })
         .send()
         .await
@@ -310,24 +322,16 @@ pub async fn activate_license_remote(
         });
     }
 
-    let body: DodoActivateResp = resp
-        .json()
-        .await
-        .map_err(|e| {
-            if en {
-                format!("Invalid license response: {e}")
-            } else {
-                format!("授权响应异常：{e}")
-            }
-        })?;
+    let body: LicenseActivateResp = resp.json().await.map_err(|e| {
+        if en {
+            format!("Invalid license response: {e}")
+        } else {
+            format!("授权响应异常：{e}")
+        }
+    })?;
 
-    if !settings.dodo_product_id.trim().is_empty() {
-        let returned_pid = body
-            .product
-            .as_ref()
-            .and_then(|p| p.product_id.as_deref())
-            .unwrap_or("");
-        if returned_pid != settings.dodo_product_id.trim() {
+    if let Some(returned_proj) = body.project_code.as_deref() {
+        if !returned_proj.eq_ignore_ascii_case(DESKPULSE_PROJECT_CODE) {
             return Err(if en {
                 "License key does not match DeskPulse.".to_string()
             } else {
@@ -368,7 +372,8 @@ pub async fn deactivate_license_remote(
         current.instance_id.as_deref(),
     ) {
         if !(ALLOW_DEV_SANDBOX && is_sandbox_instance(inst_id)) {
-            let url = format!("{}/licenses/deactivate", dodo_base_url(&settings.dodo_env));
+            let base_url = resolve_license_api_base(&settings.license_api_url);
+            let url = format!("{base_url}/api/licenses/deactivate");
             let client = reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(10))
                 .build()
@@ -376,7 +381,8 @@ pub async fn deactivate_license_remote(
 
             let resp = client
                 .post(&url)
-                .json(&DodoInstanceReq {
+                .json(&LicenseInstanceReq {
+                    project_code: DESKPULSE_PROJECT_CODE,
                     license_key: key,
                     license_key_instance_id: inst_id,
                 })
@@ -441,14 +447,16 @@ pub async fn silent_validate_if_due(
         }
     }
 
-    let url = format!("{}/licenses/validate", dodo_base_url(&settings.dodo_env));
+    let base_url = resolve_license_api_base(&settings.license_api_url);
+    let url = format!("{base_url}/api/licenses/validate");
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(8))
         .build()
         .ok()?;
     let resp = client
         .post(&url)
-        .json(&DodoInstanceReq {
+        .json(&LicenseInstanceReq {
+            project_code: DESKPULSE_PROJECT_CODE,
             license_key: key,
             license_key_instance_id: inst_id,
         })
@@ -459,8 +467,13 @@ pub async fn silent_validate_if_due(
     if !resp.status().is_success() {
         return None;
     }
-    let parsed: DodoValidateResp = resp.json().await.ok()?;
-    if parsed.valid {
+    let parsed: LicenseValidateResp = resp.json().await.ok()?;
+    let project_ok = parsed
+        .project_code
+        .as_deref()
+        .map(|p| p.eq_ignore_ascii_case(DESKPULSE_PROJECT_CODE))
+        .unwrap_or(true);
+    if parsed.valid && project_ok {
         let mut updated = current.clone();
         updated.last_validated_at = Some(chrono::Local::now().to_rfc3339());
         Some(updated)
@@ -550,5 +563,26 @@ mod tests {
             free_pro_trials_used: 0,
         };
         assert!(verify_persisted_license_with_policy(&live_lic, "mac-uuid-aaa", false));
+    }
+
+    #[test]
+    fn device_fingerprint_digest_is_salted_and_license_api_base_normalizes_cleanly() {
+        let fp1 = compute_device_fingerprint_digest("IO-UUID-123456");
+        let fp2 = compute_device_fingerprint_digest("IO-UUID-123456");
+        let fp3 = compute_device_fingerprint_digest("IO-UUID-999999");
+        assert_eq!(fp1, fp2);
+        assert_ne!(fp1, fp3);
+        assert_eq!(fp1.len(), 64);
+        assert!(!fp1.contains("IO-UUID-123456"));
+
+        assert_eq!(resolve_license_api_base(""), "https://api.maxmeng.top");
+        assert_eq!(
+            resolve_license_api_base("https://live.dodopayments.com"),
+            "https://api.maxmeng.top"
+        );
+        assert_eq!(
+            resolve_license_api_base("http://localhost:3000/"),
+            "http://localhost:3000"
+        );
     }
 }
