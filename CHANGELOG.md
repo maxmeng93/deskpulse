@@ -2,6 +2,19 @@
 
 All notable changes to DeskPulse (轻刻) are documented in this file.
 
+## [0.1.16] - 2026-12-12
+
+- 修复 Windows 定时提醒弹窗触发后主窗口无法从系统托盘或桌面图标重新打开的问题：统一全部窗口的 WebView2 浏览器参数，通过独立工作队列串行化窗口创建，并完善最小化窗口还原与托盘左键唤醒。
+- 优化 Windows 冷启动速度与首屏体验：主窗口延后至应用状态就绪后构建并预设暖石底色（`#F5F5F2`），改用进程内注册表接口（`RegGetValueW`）读取设备标识、跳过本地 IPC 代理探测并将低优资源清理延后执行，前端同步增加并行预取与骨架屏过渡。
+- 修复 Windows NSIS 安装包与卸载程序显示默认图标的问题，规范化 `.ico` 多尺寸位图编码并支持中英双语安装向导。
+- 官网更新：新增 macOS Gatekeeper 与 Windows SmartScreen 首次安装放行指引，优化移动端顶部导航栏排版，并按访问者当前系统自动高亮对应下载按钮。
+
+EN:
+- Fixed the main window failing to reopen on Windows after a scheduled reminder popup fired: unified WebView2 browser arguments across all windows, serialized window creation on a dedicated worker queue, and improved minimized window restoration and tray click handling.
+- Improved Windows cold-start speed and first-paint polish: created the main window after registering application state with a native Warm Stone (`#F5F5F2`) background, replaced subprocess `reg.exe` fingerprint lookup with in-process `RegGetValueW`, bypassed local IPC proxy probing, and added parallel frontend prefetching with a skeleton state.
+- Fixed the Windows NSIS installer and uninstaller using the default NSIS icon, normalized multi-size Win32 DIB `.ico` frames, and enabled bilingual installer UI.
+- Website updates: added macOS Gatekeeper and Windows SmartScreen first-install guides, refined the mobile sticky header layout, and dynamically highlighted download buttons for the visitor's detected OS.
+
 ## [0.1.15] - 2026-12-12
 
 - 正式版移除「服务与更新源配置」面板，购买页面、授权服务（`api.maxmeng.top`）与更新源固定为官方地址，自定义地址仅在开发构建中生效。

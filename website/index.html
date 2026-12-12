@@ -20,6 +20,15 @@
         var lang = q === "en" || q === "zh" ? q : (saved === "en" || saved === "zh" ? saved : (nav.indexOf("zh") === 0 ? "zh" : "en"));
         document.documentElement.setAttribute("data-site-lang", lang);
         document.documentElement.setAttribute("lang", lang === "en" ? "en" : "zh-CN");
+        var ua = (navigator.userAgent || "").toLowerCase();
+        var plat = (navigator.platform || "").toLowerCase();
+        var isMobile = /iphone|ipad|ipod|android/.test(ua);
+        var os = !isMobile && (ua.indexOf("win") !== -1 || plat.indexOf("win") !== -1)
+          ? "windows"
+          : (!isMobile && (ua.indexOf("mac") !== -1 || plat.indexOf("mac") !== -1) ? "macos" : "");
+        if (os) {
+          document.documentElement.setAttribute("data-detected-os", os);
+        }
       } catch (_) {}
     })();
   </script>
@@ -41,7 +50,7 @@
         <img src="./assets/favicon.svg" alt="DeskPulse Logo" width="30" height="30" />
         <span data-lang="zh">轻刻 DeskPulse</span>
         <span data-lang="en">DeskPulse</span>
-        <span class="brand-version">v0.1.14</span>
+        <span class="brand-version">v0.1.16</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
@@ -101,7 +110,7 @@
         </p>
 
         <div class="hero-cta-row">
-          <a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-macOS.dmg" class="btn btn-primary btn-lg">
+          <a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-macOS.dmg" class="btn btn-primary btn-lg" data-hero-dl="macos" data-os-btn="macos">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/>
             </svg>
@@ -109,7 +118,7 @@
             <span data-lang="en">Download for macOS (.dmg)</span>
           </a>
 
-          <a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-Windows-Setup.exe" class="btn btn-secondary btn-lg">
+          <a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-Windows-Setup.exe" class="btn btn-secondary btn-lg" data-hero-dl="windows" data-os-btn="windows">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="4" width="8" height="7" rx="1"/>
               <rect x="13" y="4" width="8" height="7" rx="1"/>
@@ -126,9 +135,26 @@
           </a>
         </div>
 
+        <div id="dp-hero-dl-tip" class="hero-dl-tip" data-os="" hidden>
+          <div class="hero-dl-tip-inner">
+            <svg class="hero-dl-tip-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m12 2.5 7.5 2.8v5.7c0 4.8-3.8 7.6-7.5 10.5-3.7-2.9-7.5-5.7-7.5-10.5V5.3z"/>
+              <path d="m8.8 11.8 2.2 2.2 4.2-4.4"/>
+            </svg>
+            <div class="hero-dl-tip-text" data-hero-tip-os="macos">
+              <span data-lang="zh"><strong>下载已开始：</strong>拖入「应用程序」首次打开若提示无法验证开发者，前往<strong>「系统设置 → 隐私与安全性」</strong>点击<strong>「仍要打开」</strong>即可。<a href="#download">查看详情</a></span>
+              <span data-lang="en"><strong>Download started:</strong> If macOS blocks first launch, open <strong>System Settings → Privacy &amp; Security</strong> and click <strong>Open Anyway</strong>. <a href="#download">Details</a></span>
+            </div>
+            <div class="hero-dl-tip-text" data-hero-tip-os="windows">
+              <span data-lang="zh"><strong>下载已开始：</strong>首次运行安装器若提示「Windows 已保护你的电脑」，点击弹窗内<strong>「更多信息」→「仍要运行」</strong>（或右下角<strong>「仍要运行」</strong>）即可。</span>
+              <span data-lang="en"><strong>Download started:</strong> If SmartScreen shows "Windows protected your PC", click <strong>More info → Run anyway</strong> (or <strong>Run anyway</strong>) to install.</span>
+            </div>
+          </div>
+        </div>
+
         <div class="hero-meta">
-          <span data-lang="zh">无需注册登录 · 核心功能免费 · 数据仅存本机</span>
-          <span data-lang="en">No account required · Core features free · 100% local data</span>
+          <span data-lang="zh">无需注册登录 · 核心功能免费 · 数据仅存本机 · <a href="#download" class="hero-meta-link">首次安装安全提示放行指南</a></span>
+          <span data-lang="en">No account required · Core features free · 100% local data · <a href="#download" class="hero-meta-link">First-install security prompt guide</a></span>
         </div>
       </div>
     </section>
@@ -575,11 +601,44 @@
               </span>
             </div>
 
-            <a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-macOS.dmg" class="btn btn-primary btn-lg" style="width:100%;">
+            <a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-macOS.dmg" class="btn btn-primary btn-lg" data-os-btn="macos" style="width:100%;">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
               <span data-lang="zh">下载 macOS 版 (.dmg)</span>
               <span data-lang="en">Download for macOS (.dmg)</span>
             </a>
+
+            <div class="install-tip">
+              <div class="install-tip-head">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m12 2.5 7.5 2.8v5.7c0 4.8-3.8 7.6-7.5 10.5-3.7-2.9-7.5-5.7-7.5-10.5V5.3z"/>
+                  <path d="M12 8v4m0 3.5h.01"/>
+                </svg>
+                <span data-lang="zh">首次打开提示「无法验证开发者」或「未打开」？</span>
+                <span data-lang="en">macOS says "Apple could not verify DeskPulse"?</span>
+              </div>
+              <p class="install-tip-body" data-lang="zh">
+                将应用拖入「应用程序」并尝试打开一次后，前往 <strong>系统设置 → 隐私与安全性</strong>，滑至底部点击 <strong>仍要打开</strong>；或在终端执行以下命令一键放行：
+              </p>
+              <p class="install-tip-body" data-lang="en">
+                Drag DeskPulse to Applications and open it once, then go to <strong>System Settings → Privacy &amp; Security</strong> and click <strong>Open Anyway</strong>—or run in Terminal:
+              </p>
+              <div class="install-cmd-bar">
+                <code>xattr -cr /Applications/DeskPulse.app</code>
+                <button type="button" class="install-cmd-copy" data-copy-cmd="xattr -cr /Applications/DeskPulse.app" aria-label="Copy command">
+                  <svg class="copy-icon-idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="11" height="11" rx="2"/>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                  </svg>
+                  <svg class="copy-icon-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m5 12 5 5L20 7"/>
+                  </svg>
+                  <span class="copy-label-idle" data-lang="zh">复制</span>
+                  <span class="copy-label-idle" data-lang="en">Copy</span>
+                  <span class="copy-label-done" data-lang="zh">已复制</span>
+                  <span class="copy-label-done" data-lang="en">Copied</span>
+                </button>
+              </div>
+            </div>
           </div>
 
           <div class="download-card" data-os-card="windows">
@@ -600,11 +659,35 @@
               </span>
             </div>
 
-            <a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-Windows-Setup.exe" class="btn btn-secondary btn-lg" style="width:100%;">
+            <a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-Windows-Setup.exe" class="btn btn-secondary btn-lg" data-os-btn="windows" style="width:100%;">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
               <span data-lang="zh">下载 Windows 版 (.exe)</span>
               <span data-lang="en">Download for Windows (.exe)</span>
             </a>
+
+            <div class="install-tip">
+              <div class="install-tip-head">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m12 2.5 7.5 2.8v5.7c0 4.8-3.8 7.6-7.5 10.5-3.7-2.9-7.5-5.7-7.5-10.5V5.3z"/>
+                  <path d="M12 8v4m0 3.5h.01"/>
+                </svg>
+                <span data-lang="zh">首次安装弹出「Windows 已保护你的电脑」？</span>
+                <span data-lang="en">Windows shows "Windows protected your PC"?</span>
+              </div>
+              <p class="install-tip-body" data-lang="zh">
+                新发行的独立桌面安装包在积累微软证书信誉初期会触发 SmartScreen 提示。请在蓝色弹窗中点击 <strong>更多信息</strong> → <strong>仍要运行</strong>（或直接点击右下角 <strong>仍要运行</strong>）完成安装，此后日常启动与自启均不再弹出。
+              </p>
+              <p class="install-tip-body" data-lang="en">
+                SmartScreen may prompt on newly distributed desktop installers. Click <strong>More info</strong> → <strong>Run anyway</strong> (or <strong>Run anyway</strong> at the bottom-right) to finish setup. Daily launches open normally without prompts.
+              </p>
+              <div class="install-step-pills" aria-hidden="true">
+                <span class="install-step-pill" data-lang="zh">1. 点击「更多信息」</span>
+                <span class="install-step-pill" data-lang="en">1. Click "More info"</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+                <span class="install-step-pill accent" data-lang="zh">2. 点击「仍要运行」</span>
+                <span class="install-step-pill accent" data-lang="en">2. Click "Run anyway"</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -774,6 +857,17 @@
             <h4 data-lang="en">What is the refund policy?</h4>
             <p data-lang="zh">可先无限期使用免费标准版；购买 Pro 后 7 天内发邮件至客服提供订单邮箱或激活码即可全额原路退款。详见<a href="./refund.html" style="color:var(--accent);text-decoration:underline;">《退款说明》</a>。</p>
             <p data-lang="en">Try the free Standard Edition first; Pro purchases include a 7-day full refund guarantee via support email. See <a href="./refund.html" style="color:var(--accent);text-decoration:underline;">Refund Policy</a>.</p>
+          </div>
+
+          <div class="faq-item faq-item-wide">
+            <h4 data-lang="zh">首次安装或打开时提示「未知发布者 / Windows 已保护你的电脑」或 macOS「无法验证开发者」怎么办？</h4>
+            <h4 data-lang="en">How do I open DeskPulse if Windows SmartScreen or macOS Gatekeeper blocks first launch?</h4>
+            <p data-lang="zh">
+              这是独立桌面软件尚未接入平台商店签名通道时的常规系统安全提示，仅在首次安装时出现一次：<strong>Windows</strong> 请在蓝色弹窗中点击「更多信息」→「仍要运行」（或直接点击右下角「仍要运行」）；<strong>macOS</strong> 请在尝试打开一次后，前往「系统设置 → 隐私与安全性」底部点击「仍要打开」，或在终端运行 <code>xattr -cr /Applications/DeskPulse.app</code>。
+            </p>
+            <p data-lang="en">
+              This is a one-time OS prompt for independent desktop apps distributed outside OS app stores: on <strong>Windows</strong>, click "More info" → "Run anyway" (or "Run anyway" at the bottom-right) in the SmartScreen dialog; on <strong>macOS</strong>, go to System Settings → Privacy &amp; Security and click "Open Anyway", or run <code>xattr -cr /Applications/DeskPulse.app</code> in Terminal.
+            </p>
           </div>
         </div>
       </div>

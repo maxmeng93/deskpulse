@@ -1435,21 +1435,32 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
     // Non-intrusive background update check 10s after launch
     maybe_trigger_silent_update_check(&app, 10_000);
 
+    // Defer low-priority orphan media GC and 7-day silent license revalidation by 5s so
+    // cold-start disk & network I/O never competes with initial Dashboard rendering.
+    let shared_for_maint = shared.clone();
     tauri::async_runtime::spawn(async move {
-        // Low-frequency silent license validation check on startup
-        {
-            let (lic, settings) = {
-                let guard = shared.lock().unwrap();
-                (guard.license.clone(), guard.settings.clone())
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        let (storage_dir, tasks_snapshot, lic, settings) = {
+            let Ok(guard) = shared_for_maint.lock() else {
+                return;
             };
-            if let Some(updated) = silent_validate_if_due(&lic, &settings).await {
-                if let Ok(mut guard) = shared.lock() {
-                    let _ = guard.storage.save_license(&updated);
-                    guard.license = updated;
-                }
+            (
+                guard.storage.base_dir.clone(),
+                guard.tasks.clone(),
+                guard.license.clone(),
+                guard.settings.clone(),
+            )
+        };
+        gc_orphan_user_media(&StoragePaths::new(storage_dir), &tasks_snapshot, 1800);
+        if let Some(updated) = silent_validate_if_due(&lic, &settings).await {
+            if let Ok(mut guard) = shared_for_maint.lock() {
+                let _ = guard.storage.save_license(&updated);
+                guard.license = updated;
             }
         }
+    });
 
+    tauri::async_runtime::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(1));
         let mut checkpoint_ticks: u32 = 0;
         let mut last_tray_title: Option<String> = None;
@@ -1653,8 +1664,10 @@ pub fn run() {
             let mut settings = storage.load_settings();
             let mut tasks = storage.load_tasks();
             storage.migrate_hydration_goal_once(&mut settings, &mut tasks);
-            gc_orphan_user_media(&storage, &tasks, 1800);
             let stats = storage.load_stats();
+            // Warm in-process hardware fingerprint cache (~5µs via RegGetValueW on Windows)
+            // before registering state or opening any WebView.
+            let _ = get_hardware_fingerprint();
             let license = storage.load_license(&get_device_name());
             let now_ts = Local::now().timestamp();
             let persisted_sched = storage.load_scheduler_state();
@@ -1676,16 +1689,39 @@ pub fn run() {
                 pending_workout_kind: None,
             }));
 
+            // Register SharedState BEFORE creating the initial main window so WebView2's very first
+            // `get_bootstrap_data` IPC call on Windows never races ahead of `app.manage(...)`.
             app.manage(shared.clone());
 
             setup_tray(app.handle(), &initial_lang, initial_fullscreen_dnd)?;
 
-            if let Some(main_win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
-                attach_main_close_destroy_hook(app.handle().clone(), &main_win);
-                // If launched with --minimized (autostart), close initial dashboard to save RAM
-                if std::env::args().any(|a| a == "--minimized") {
-                    let _ = main_win.close();
+            let launched_minimized = std::env::args().any(|a| a == "--minimized");
+            if launched_minimized {
+                #[cfg(target_os = "macos")]
+                {
+                    let _ = app
+                        .handle()
+                        .set_activation_policy(tauri::ActivationPolicy::Accessory);
                 }
+            } else if let Some(main_cfg) = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|w| w.label == MAIN_WINDOW_LABEL)
+            {
+                match tauri::WebviewWindowBuilder::from_config(app.handle(), main_cfg)
+                    .and_then(|b| b.build())
+                {
+                    Ok(main_win) => {
+                        attach_main_close_destroy_hook(app.handle().clone(), &main_win);
+                    }
+                    Err(err) => {
+                        eprintln!("[DeskPulse] failed to create initial main window: {err}");
+                    }
+                }
+            } else {
+                open_or_focus_dashboard(app.handle());
             }
 
             spawn_background_scheduler(app.handle().clone(), shared);

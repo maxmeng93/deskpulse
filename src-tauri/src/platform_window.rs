@@ -9,33 +9,101 @@ pub const MAIN_WINDOW_LABEL: &str = "main";
 pub const HUD_WINDOW_LABEL: &str = "reminder-hud";
 pub const OVERLAY_WINDOW_LABEL: &str = "break-overlay";
 
-/// Guarantees all window creation, resizing, visibility, and macOS AppKit (`NSWindow` / `NSPanel` / `NSApplication`)
-/// mutations execute strictly on `com.apple.main-thread`.
-fn dispatch_to_main_thread(app: &AppHandle, f: impl FnOnce(AppHandle) + Send + 'static) {
-    let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        f(handle);
-    });
+/// Canonical Chromium/WebView2 arguments shared across ALL DeskPulse windows on Windows.
+///
+/// WebView2 (`CreateCoreWebView2EnvironmentWithOptions`) requires every WebView sharing the
+/// default `userDataFolder` in a running process to specify identical `AdditionalBrowserArguments`;
+/// any mismatch fails window creation with `HRESULT 0x8007139F` (`ERROR_INVALID_STATE`).
+/// Must stay identical to `app.windows[0].additionalBrowserArgs` in `src-tauri/tauri.conf.json`.
+pub const WINDOWS_WEBVIEW_BROWSER_ARGS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --no-proxy-server";
+
+/// Schedules a window-lifecycle operation:
+/// - On macOS/Linux: executes directly on the AppKit/GTK main thread (`run_on_main_thread`), as required
+///   for synchronous `NSWindow` / `NSPanel` / `WKWebView` operations.
+/// - On Windows: executes sequentially on a dedicated FIFO worker thread so `WebviewWindowBuilder::build()`
+///   never blocks or deadlocks the Win32 UI thread inside synchronous IPC commands (`wry#583`),
+///   `WM_COPYDATA` single-instance callbacks, or tray `WndProc` handlers.
+fn dispatch_window_op(app: &AppHandle, f: impl FnOnce(AppHandle) + Send + 'static) {
+    #[cfg(not(target_os = "windows"))]
+    {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            f(handle);
+        });
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::sync::{mpsc, OnceLock};
+
+        type BoxedWindowJob = Box<dyn FnOnce() + Send + 'static>;
+        static WINDOWS_WM_QUEUE: OnceLock<mpsc::Sender<BoxedWindowJob>> = OnceLock::new();
+
+        let sender = WINDOWS_WM_QUEUE.get_or_init(|| {
+            let (tx, rx) = mpsc::channel::<BoxedWindowJob>();
+            let _ = std::thread::Builder::new()
+                .name("deskpulse-win-wm".to_string())
+                .spawn(move || {
+                    while let Ok(job) = rx.recv() {
+                        job();
+                    }
+                });
+            tx
+        });
+
+        let handle = app.clone();
+        let _ = sender.send(Box::new(move || {
+            f(handle);
+        }));
+    }
+}
+
+/// Runs post-build UI / `HWND` / AppKit mutations on the main UI thread and waits for completion
+/// when called from the Windows FIFO worker thread.
+fn run_on_ui_thread_sync(app: &AppHandle, f: impl FnOnce() + Send + 'static) {
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+        f();
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        if app
+            .run_on_main_thread(move || {
+                f();
+                let _ = tx.send(());
+            })
+            .is_ok()
+        {
+            let _ = rx.recv();
+        }
+    }
 }
 
 /// Opens or focuses the main Dashboard window (re-creating its WebView on demand if closed to save RAM).
 pub fn open_or_focus_dashboard(app: &AppHandle) {
-    dispatch_to_main_thread(app, |app_handle| {
+    dispatch_window_op(app, |app_handle| {
         #[cfg(target_os = "macos")]
         {
             let _ = app_handle.set_activation_policy(tauri::ActivationPolicy::Regular);
         }
 
         if let Some(win) = app_handle.get_webview_window(MAIN_WINDOW_LABEL) {
-            let _ = win.unminimize();
-            let _ = win.show();
-            let _ = win.set_focus();
-            activate_macos_app_and_window(&win);
+            run_on_ui_thread_sync(&app_handle, move || {
+                let _ = win.unminimize();
+                let _ = win.show();
+                activate_platform_app_and_window(&win);
+                let _ = win.set_focus();
+            });
             crate::maybe_trigger_silent_update_check(&app_handle, 350);
             return;
         }
 
-        if let Ok(win) = WebviewWindowBuilder::new(
+        #[allow(unused_mut)]
+        let mut builder = WebviewWindowBuilder::new(
             &app_handle,
             MAIN_WINDOW_LABEL,
             WebviewUrl::App("index.html#/dashboard".into()),
@@ -45,15 +113,63 @@ pub fn open_or_focus_dashboard(app: &AppHandle) {
         .min_inner_size(880.0, 620.0)
         .resizable(true)
         .center()
-        .build()
+        .background_color(tauri::window::Color(0xF5, 0xF5, 0xF2, 0xFF));
+
+        #[cfg(target_os = "windows")]
         {
-            attach_main_close_destroy_hook(app_handle.clone(), &win);
-            let _ = win.show();
-            let _ = win.set_focus();
-            activate_macos_app_and_window(&win);
-            crate::maybe_trigger_silent_update_check(&app_handle, 350);
+            builder = builder.additional_browser_args(WINDOWS_WEBVIEW_BROWSER_ARGS);
+        }
+
+        match builder.build() {
+            Ok(win) => {
+                attach_main_close_destroy_hook(app_handle.clone(), &win);
+                run_on_ui_thread_sync(&app_handle, move || {
+                    let _ = win.show();
+                    activate_platform_app_and_window(&win);
+                    let _ = win.set_focus();
+                });
+                crate::maybe_trigger_silent_update_check(&app_handle, 350);
+            }
+            Err(err) => {
+                eprintln!("[DeskPulse] failed to build main dashboard window: {err}");
+            }
         }
     });
+}
+
+fn activate_platform_app_and_window(win: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    {
+        activate_macos_app_and_window(win);
+    }
+    #[cfg(target_os = "windows")]
+    {
+        activate_windows_window(win);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = win;
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn activate_windows_window(win: &WebviewWindow) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        BringWindowToTop, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+    };
+
+    if let Ok(hwnd) = win.hwnd() {
+        let raw = hwnd.0 as windows_sys::Win32::Foundation::HWND;
+        unsafe {
+            if IsIconic(raw) != 0 {
+                ShowWindow(raw, SW_RESTORE);
+            } else {
+                ShowWindow(raw, SW_SHOW);
+            }
+            BringWindowToTop(raw);
+            SetForegroundWindow(raw);
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -81,9 +197,6 @@ fn activate_macos_app_and_window(win: &WebviewWindow) {
         }
     }
 }
-
-#[cfg(not(target_os = "macos"))]
-fn activate_macos_app_and_window(_win: &WebviewWindow) {}
 
 /// Attaches destroy-on-close behavior and background-to-foreground update checks to the main window.
 pub fn attach_main_close_destroy_hook(app: AppHandle, win: &WebviewWindow) {
@@ -122,7 +235,7 @@ pub fn show_hud_popup(app: &AppHandle, expanded: bool) {
 }
 
 pub fn show_hud_popup_with_height(app: &AppHandle, height_logical: f64) {
-    dispatch_to_main_thread(app, move |app_handle| {
+    dispatch_window_op(app, move |app_handle| {
         if let Some(ov) = app_handle.get_webview_window(OVERLAY_WINDOW_LABEL) {
             let _ = ov.close();
         }
@@ -131,7 +244,8 @@ pub fn show_hud_popup_with_height(app: &AppHandle, height_logical: f64) {
         let win = if let Some(existing) = app_handle.get_webview_window(HUD_WINDOW_LABEL) {
             existing
         } else {
-            let mut builder = WebviewWindowBuilder::new(
+            #[allow(unused_mut)]
+        let mut builder = WebviewWindowBuilder::new(
                 &app_handle,
                 HUD_WINDOW_LABEL,
                 WebviewUrl::App("index.html#/hud".into()),
@@ -155,78 +269,92 @@ pub fn show_hud_popup_with_height(app: &AppHandle, height_logical: f64) {
             }
             #[cfg(target_os = "windows")]
             {
-                builder = builder
-                    .additional_browser_args("--autoplay-policy=no-user-gesture-required");
+                builder = builder.additional_browser_args(WINDOWS_WEBVIEW_BROWSER_ARGS);
             }
 
             match builder.build() {
-                Ok(w) => {
-                    configure_non_activating_topmost(&w);
-                    w
+                Ok(w) => w,
+                Err(err) => {
+                    eprintln!("[DeskPulse] failed to build reminder HUD window: {err}");
+                    return;
                 }
-                Err(_) => return,
             }
         };
 
-        configure_non_activating_topmost(&win);
-        position_hud_on_active_monitor(&app_handle, &win, width_logical, height_logical);
-        show_window_without_stealing_focus(&win);
-        let _ = app_handle.emit_to(HUD_WINDOW_LABEL, "hud-payload-updated", ());
+        let app_for_ui = app_handle.clone();
+        run_on_ui_thread_sync(&app_handle, move || {
+            configure_non_activating_topmost(&win);
+            position_hud_on_active_monitor(&app_for_ui, &win, width_logical, height_logical);
+            show_window_without_stealing_focus(&win);
+            let _ = app_for_ui.emit_to(HUD_WINDOW_LABEL, "hud-payload-updated", ());
+        });
     });
 }
 
 pub fn resize_hud_popup(app: &AppHandle, width_logical: f64, height_logical: f64) {
-    dispatch_to_main_thread(app, move |app_handle| {
+    dispatch_window_op(app, move |app_handle| {
         if let Some(win) = app_handle.get_webview_window(HUD_WINDOW_LABEL) {
-            configure_non_activating_topmost(&win);
-            position_hud_on_active_monitor(&app_handle, &win, width_logical, height_logical);
-            show_window_without_stealing_focus(&win);
+            let app_for_ui = app_handle.clone();
+            run_on_ui_thread_sync(&app_handle, move || {
+                configure_non_activating_topmost(&win);
+                position_hud_on_active_monitor(&app_for_ui, &win, width_logical, height_logical);
+                show_window_without_stealing_focus(&win);
+            });
         }
     });
 }
 
 pub fn hide_hud_popup(app: &AppHandle) {
-    dispatch_to_main_thread(app, |app_handle| {
-        if let Some(win) = app_handle.get_webview_window(HUD_WINDOW_LABEL) {
-            let _ = app_handle.emit_to(HUD_WINDOW_LABEL, "hud-dismissed", ());
-            #[cfg(target_os = "macos")]
-            {
-                macos_panel::order_out_window(&win);
+    dispatch_window_op(app, |app_handle| {
+        let app_for_ui = app_handle.clone();
+        run_on_ui_thread_sync(&app_handle, move || {
+            if let Some(win) = app_for_ui.get_webview_window(HUD_WINDOW_LABEL) {
+                let _ = app_for_ui.emit_to(HUD_WINDOW_LABEL, "hud-dismissed", ());
+                #[cfg(target_os = "macos")]
+                {
+                    macos_panel::order_out_window(&win);
+                }
+                #[cfg(not(target_os = "macos"))]
+                {
+                    let _ = win.hide();
+                }
             }
-            #[cfg(not(target_os = "macos"))]
-            {
-                let _ = win.hide();
+            if let Some(ov) = app_for_ui.get_webview_window(OVERLAY_WINDOW_LABEL) {
+                let _ = ov.close();
             }
-        }
-        if let Some(ov) = app_handle.get_webview_window(OVERLAY_WINDOW_LABEL) {
-            let _ = ov.close();
-        }
+        });
     });
 }
 
 /// Shows the immersive screen blur break overlay (Pro optional mode).
 pub fn show_break_overlay(app: &AppHandle) {
-    dispatch_to_main_thread(app, |app_handle| {
+    dispatch_window_op(app, |app_handle| {
         if let Some(hud) = app_handle.get_webview_window(HUD_WINDOW_LABEL) {
-            let _ = app_handle.emit_to(HUD_WINDOW_LABEL, "hud-dismissed", ());
-            #[cfg(target_os = "macos")]
-            {
-                macos_panel::order_out_window(&hud);
-            }
-            #[cfg(not(target_os = "macos"))]
-            {
-                let _ = hud.hide();
-            }
+            let app_for_hud = app_handle.clone();
+            run_on_ui_thread_sync(&app_handle, move || {
+                let _ = app_for_hud.emit_to(HUD_WINDOW_LABEL, "hud-dismissed", ());
+                #[cfg(target_os = "macos")]
+                {
+                    macos_panel::order_out_window(&hud);
+                }
+                #[cfg(not(target_os = "macos"))]
+                {
+                    let _ = hud.hide();
+                }
+            });
         }
 
         if let Some(existing) = app_handle.get_webview_window(OVERLAY_WINDOW_LABEL) {
-            configure_non_activating_topmost(&existing);
-            #[cfg(target_os = "macos")]
-            {
-                macos_panel::position_fullscreen_on_active_screen(&existing);
-            }
-            show_window_without_stealing_focus(&existing);
-            let _ = app_handle.emit_to(OVERLAY_WINDOW_LABEL, "hud-payload-updated", ());
+            let app_for_existing = app_handle.clone();
+            run_on_ui_thread_sync(&app_handle, move || {
+                configure_non_activating_topmost(&existing);
+                #[cfg(target_os = "macos")]
+                {
+                    macos_panel::position_fullscreen_on_active_screen(&existing);
+                }
+                show_window_without_stealing_focus(&existing);
+                let _ = app_for_existing.emit_to(OVERLAY_WINDOW_LABEL, "hud-payload-updated", ());
+            });
             return;
         }
 
@@ -239,6 +367,7 @@ pub fn show_break_overlay(app: &AppHandle) {
             (0, 0, 1440, 900, 1.0)
         };
 
+        #[allow(unused_mut)]
         let mut builder = WebviewWindowBuilder::new(
             &app_handle,
             OVERLAY_WINDOW_LABEL,
@@ -262,22 +391,28 @@ pub fn show_break_overlay(app: &AppHandle) {
         }
         #[cfg(target_os = "windows")]
         {
-            builder =
-                builder.additional_browser_args("--autoplay-policy=no-user-gesture-required");
+            builder = builder.additional_browser_args(WINDOWS_WEBVIEW_BROWSER_ARGS);
         }
 
-        if let Ok(win) = builder.build() {
-            configure_non_activating_topmost(&win);
-            #[cfg(target_os = "macos")]
-            {
-                macos_panel::position_fullscreen_on_active_screen(&win);
+        match builder.build() {
+            Ok(win) => {
+                run_on_ui_thread_sync(&app_handle, move || {
+                    configure_non_activating_topmost(&win);
+                    #[cfg(target_os = "macos")]
+                    {
+                        macos_panel::position_fullscreen_on_active_screen(&win);
+                    }
+                    #[cfg(not(target_os = "macos"))]
+                    {
+                        let _ = win.set_position(PhysicalPosition::new(_pos_x, _pos_y));
+                        let _ = win.set_size(PhysicalSize::new(w_phys, h_phys));
+                    }
+                    show_window_without_stealing_focus(&win);
+                });
             }
-            #[cfg(not(target_os = "macos"))]
-            {
-                let _ = win.set_position(PhysicalPosition::new(_pos_x, _pos_y));
-                let _ = win.set_size(PhysicalSize::new(w_phys, h_phys));
+            Err(err) => {
+                eprintln!("[DeskPulse] failed to build break overlay window: {err}");
             }
-            show_window_without_stealing_focus(&win);
         }
     });
 }
@@ -715,6 +850,111 @@ mod macos_panel {
         unsafe {
             let sender: Option<&AnyObject> = None;
             let _: () = msg_send![ns_win, orderOut: sender];
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tauri_conf_main_window_matches_canonical_windows_webview_browser_args() {
+        let raw = include_str!("../tauri.conf.json");
+        let parsed: serde_json::Value =
+            serde_json::from_str(raw).expect("tauri.conf.json must be valid JSON");
+        let windows = parsed
+            .get("app")
+            .and_then(|a| a.get("windows"))
+            .and_then(|w| w.as_array())
+            .expect("tauri.conf.json must define app.windows");
+        assert!(
+            !windows.is_empty(),
+            "app.windows must include main dashboard"
+        );
+
+        for win_cfg in windows {
+            let label = win_cfg
+                .get("label")
+                .and_then(|v| v.as_str())
+                .unwrap_or("<unnamed>");
+            if label == MAIN_WINDOW_LABEL {
+                assert_eq!(
+                    win_cfg.get("create").and_then(|v| v.as_bool()),
+                    Some(false),
+                    "main window must set create=false so SharedState is registered before WebView2 boots"
+                );
+                assert_eq!(
+                    win_cfg.get("backgroundColor").and_then(|v| v.as_str()),
+                    Some("#F5F5F2"),
+                    "main window must set Warm Stone #F5F5F2 native backgroundColor to prevent white flash"
+                );
+            }
+            let args = win_cfg
+                .get("additionalBrowserArgs")
+                .and_then(|v| v.as_str());
+            assert_eq!(
+                args,
+                Some(WINDOWS_WEBVIEW_BROWSER_ARGS),
+                "window `{label}` in tauri.conf.json must declare identical additionalBrowserArgs \
+                 as dynamic HUD/Overlay/Main builders to prevent WebView2 0x8007139F ERROR_INVALID_STATE"
+            );
+        }
+
+        assert!(
+            WINDOWS_WEBVIEW_BROWSER_ARGS
+                .contains("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"),
+            "must preserve wry default WebView2 disable-features flags"
+        );
+        assert!(
+            WINDOWS_WEBVIEW_BROWSER_ARGS.contains("--autoplay-policy=no-user-gesture-required"),
+            "must include autoplay policy for custom training media & guided cues"
+        );
+        assert!(
+            WINDOWS_WEBVIEW_BROWSER_ARGS.contains("--no-proxy-server"),
+            "must bypass WinHTTP WPAD / system proxy stalls for local tauri.localhost & ipc.localhost"
+        );
+
+        let nsis = parsed
+            .get("bundle")
+            .and_then(|b| b.get("windows"))
+            .and_then(|w| w.get("nsis"))
+            .expect("tauri.conf.json must configure bundle.windows.nsis");
+        assert_eq!(
+            nsis.get("installerIcon").and_then(|v| v.as_str()),
+            Some("icons/icon.ico"),
+            "NSIS setup.exe must use DeskPulse icon.ico instead of default NSIS globe icon"
+        );
+        assert_eq!(
+            nsis.get("uninstallerIcon").and_then(|v| v.as_str()),
+            Some("icons/icon.ico"),
+            "NSIS uninstaller must match installerIcon"
+        );
+
+        let ico_bytes = include_bytes!("../icons/icon.ico");
+        assert!(ico_bytes.len() > 22, "icon.ico header must be valid");
+        let count = u16::from_le_bytes([ico_bytes[4], ico_bytes[5]]) as usize;
+        assert!(count >= 6, "icon.ico must include multi-size frames");
+        for i in 0..count {
+            let entry = &ico_bytes[6 + i * 16..6 + (i + 1) * 16];
+            let w = if entry[0] == 0 { 256usize } else { entry[0] as usize };
+            let planes = u16::from_le_bytes([entry[4], entry[5]]);
+            let bpp = u16::from_le_bytes([entry[6], entry[7]]);
+            let offset = u32::from_le_bytes([entry[12], entry[13], entry[14], entry[15]]) as usize;
+            assert_eq!(planes, 1, "icon.ico frame {w}px must set planes=1 for NSIS/Win32");
+            assert_eq!(bpp, 32, "icon.ico frame {w}px must be 32-bit RGBA/BGRA");
+            if w < 256 {
+                let bih_size = u32::from_le_bytes([
+                    ico_bytes[offset],
+                    ico_bytes[offset + 1],
+                    ico_bytes[offset + 2],
+                    ico_bytes[offset + 3],
+                ]);
+                assert_eq!(
+                    bih_size, 40,
+                    "icon.ico sub-256px frame ({w}px) must be a Win32 BITMAPINFOHEADER DIB"
+                );
+            }
         }
     }
 }

@@ -256,13 +256,19 @@ pub fn setup_tray(
         })
         .on_tray_icon_event(|tray, event| {
             if !cfg!(target_os = "macos") {
-                if let TrayIconEvent::Click {
-                    button: MouseButton::Left,
-                    button_state: MouseButtonState::Up,
-                    ..
-                } = event
-                {
-                    open_or_focus_dashboard(tray.app_handle());
+                match event {
+                    TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    }
+                    | TrayIconEvent::DoubleClick {
+                        button: MouseButton::Left,
+                        ..
+                    } => {
+                        open_or_focus_dashboard(tray.app_handle());
+                    }
+                    _ => {}
                 }
             }
         })

@@ -6,7 +6,7 @@ import {
   SchedulerSnapshot,
   TaskKind,
 } from "../../types";
-import { api } from "../../lib/ipc";
+import { api, isTauriRuntime } from "../../lib/ipc";
 import { getDict, normalizeLocale } from "../../i18n";
 import { useResolvedTheme } from "../../lib/useTheme";
 import { BrandMark, NavIcon } from "../../components/icons/DeskPulseIcons";
@@ -17,6 +17,27 @@ import { StatsView } from "./StatsView";
 import { SettingsLicenseView } from "./SettingsLicenseView";
 
 type TabKey = "today" | "reminders" | "workouts" | "stats" | "settings";
+
+function isDashboardHashRoute(): boolean {
+  if (typeof window === "undefined") return false;
+  const h = window.location.hash.replace(/^#\/?/, "");
+  return !h.startsWith("hud") && !h.startsWith("overlay");
+}
+
+// Kick off initial bootstrap IPC immediately in parallel with React's initial mount on the Dashboard route
+let initialBootstrapInflight: Promise<BootstrapData> | null =
+  isTauriRuntime() && isDashboardHashRoute()
+    ? api.getBootstrapData().finally(() => {
+        initialBootstrapInflight = null;
+      })
+    : null;
+
+function consumeOrFetchBootstrap(): Promise<BootstrapData> {
+  if (initialBootstrapInflight) {
+    return initialBootstrapInflight;
+  }
+  return api.getBootstrapData();
+}
 
 export const DashboardApp: React.FC = () => {
   const [tab, setTab] = useState<TabKey>("today");
@@ -49,16 +70,28 @@ export const DashboardApp: React.FC = () => {
   }, []);
 
   const refreshAll = useCallback(async () => {
-    try {
-      const boot = await api.getBootstrapData();
-      setData(boot);
-      if (boot.initial_workout_kind) {
-        setTab("workouts");
-        setFocusWorkoutKind(boot.initial_workout_kind);
-        setFocusWorkoutSeq((s) => s + 1);
+    const retryDelaysMs = [0, 100, 240, 500];
+    for (let attempt = 0; attempt < retryDelaysMs.length; attempt++) {
+      if (retryDelaysMs[attempt] > 0) {
+        await new Promise((r) => setTimeout(r, retryDelaysMs[attempt]));
       }
-    } catch (err) {
-      console.error("Failed to load bootstrap data:", err);
+      try {
+        const boot =
+          attempt === 0
+            ? await consumeOrFetchBootstrap()
+            : await api.getBootstrapData();
+        setData(boot);
+        if (boot.initial_workout_kind) {
+          setTab("workouts");
+          setFocusWorkoutKind(boot.initial_workout_kind);
+          setFocusWorkoutSeq((s) => s + 1);
+        }
+        return;
+      } catch (err) {
+        if (attempt === retryDelaysMs.length - 1) {
+          console.error("Failed to load bootstrap data:", err);
+        }
+      }
     }
   }, []);
 
@@ -105,8 +138,44 @@ export const DashboardApp: React.FC = () => {
 
   if (!data) {
     return (
-      <div className="dp-shell w-screen h-screen flex items-center justify-center text-xs text-[var(--dp-ink-muted)]">
-        DeskPulse
+      <div className="dp-shell w-screen h-screen flex overflow-hidden select-none">
+        <aside className="dp-sidebar w-[212px] shrink-0 flex flex-col justify-between px-3.5 py-4">
+          <div className="space-y-6">
+            <div className="flex items-center gap-2.5 px-2 pt-0.5">
+              <BrandMark size={28} />
+              <div className="min-w-0">
+                <div className="text-[13.5px] font-semibold tracking-[-0.015em] leading-tight truncate">
+                  {t.brand.name}
+                </div>
+              </div>
+            </div>
+            <div className="space-y-1.5 px-1">
+              {[0, 1, 2, 3, 4].map((idx) => (
+                <div
+                  key={idx}
+                  className="h-[34px] rounded-[8px]"
+                  style={{
+                    backgroundColor:
+                      idx === 0
+                        ? "var(--dp-surface)"
+                        : "rgba(21, 23, 22, 0.035)",
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+        </aside>
+        <main className="flex-1 overflow-hidden px-7 py-6">
+          <div className="max-w-[860px] mx-auto space-y-4">
+            <div className="dp-card h-[108px]" />
+            <div className="grid grid-cols-3 gap-3.5">
+              <div className="dp-card h-[92px]" />
+              <div className="dp-card h-[92px]" />
+              <div className="dp-card h-[92px]" />
+            </div>
+            <div className="dp-card h-[220px]" />
+          </div>
+        </main>
       </div>
     );
   }

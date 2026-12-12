@@ -2,6 +2,7 @@ use crate::models::{default_license_api_url, AppSettings, LicenseView, Persisted
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+#[cfg(target_os = "macos")]
 use std::process::Command;
 use std::sync::OnceLock;
 
@@ -60,29 +61,50 @@ pub fn get_hardware_fingerprint() -> String {
 
             #[cfg(target_os = "windows")]
             {
-                if let Ok(out) = Command::new("reg")
-                    .args([
-                        "query",
-                        r"HKLM\SOFTWARE\Microsoft\Cryptography",
-                        "/v",
-                        "MachineGuid",
-                    ])
-                    .output()
-                {
-                    let text = String::from_utf8_lossy(&out.stdout);
-                    for line in text.lines() {
-                        if line.contains("MachineGuid") {
-                            if let Some(guid) = line.split_whitespace().last() {
-                                return guid.trim().to_string();
-                            }
-                        }
-                    }
+                if let Some(guid) = read_windows_machine_guid() {
+                    return guid;
                 }
             }
 
             format!("fallback-host-{}", get_device_name())
         })
         .clone()
+}
+
+#[cfg(target_os = "windows")]
+fn read_windows_machine_guid() -> Option<String> {
+    use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+    use windows_sys::Win32::System::Registry::{
+        RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY,
+    };
+
+    let subkey: Vec<u16> = "SOFTWARE\\Microsoft\\Cryptography\0".encode_utf16().collect();
+    let value: Vec<u16> = "MachineGuid\0".encode_utf16().collect();
+    let mut buf = [0u16; 128];
+    let mut byte_len = (buf.len() * std::mem::size_of::<u16>()) as u32;
+
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            subkey.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr() as *mut core::ffi::c_void,
+            &mut byte_len,
+        )
+    };
+    if status != ERROR_SUCCESS || byte_len < 2 {
+        return None;
+    }
+    let u16_len = (byte_len as usize / 2).min(buf.len());
+    let raw = String::from_utf16_lossy(&buf[..u16_len]);
+    let cleaned = raw.trim_end_matches('\0').trim().to_string();
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(cleaned)
+    }
 }
 
 pub fn compute_signature_mac(

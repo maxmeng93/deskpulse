@@ -109,6 +109,8 @@ img {
   font-weight: 600;
   font-size: 15.5px;
   letter-spacing: -0.015em;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .brand-link img,
@@ -145,6 +147,7 @@ img {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .lang-switch {
@@ -154,6 +157,7 @@ img {
   border: 1px solid var(--border);
   padding: 2px;
   border-radius: 8px;
+  flex-shrink: 0;
 }
 
 .lang-btn {
@@ -162,9 +166,11 @@ img {
   color: var(--ink-secondary);
   font-size: 12px;
   font-weight: 500;
+  line-height: 1.2;
   padding: 4px 9px;
   border-radius: 6px;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.15s ease;
 }
 
@@ -292,6 +298,69 @@ img {
   font-size: 12.5px;
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.hero-meta-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.hero-meta-link:hover {
+  color: var(--accent-hover);
+}
+
+.hero-dl-tip {
+  max-width: 680px;
+  margin: 14px auto 0;
+}
+
+.hero-dl-tip[hidden] {
+  display: none !important;
+}
+
+.hero-dl-tip-inner {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 9px;
+  text-align: left;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--accent-border);
+  box-shadow: var(--shadow-card);
+  font-size: 12.8px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.hero-dl-tip-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.hero-dl-tip-text {
+  display: none;
+}
+
+.hero-dl-tip[data-os="macos"] [data-hero-tip-os="macos"],
+.hero-dl-tip[data-os="windows"] [data-hero-tip-os="windows"] {
+  display: block;
+}
+
+.hero-dl-tip-text strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.hero-dl-tip-text a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  margin-left: 4px;
 }
 
 /* Identity Definition Strip ("What is DeskPulse?") */
@@ -891,12 +960,13 @@ img {
   padding: 26px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 20px;
+  gap: 18px;
   box-shadow: var(--shadow-card);
 }
 
-.download-card[data-recommended="true"] {
+.download-card[data-recommended="true"],
+html[data-detected-os="macos"] .download-card[data-os-card="macos"],
+html[data-detected-os="windows"] .download-card[data-os-card="windows"] {
   border-color: var(--accent-border);
 }
 
@@ -924,8 +994,39 @@ img {
   border: 1px solid var(--accent-border);
 }
 
-.download-card[data-recommended="true"] .os-badge {
+.download-card[data-recommended="true"] .os-badge,
+html[data-detected-os="macos"] .download-card[data-os-card="macos"] .os-badge,
+html[data-detected-os="windows"] .download-card[data-os-card="windows"] .os-badge {
   display: inline-flex;
+}
+
+/* Zero-flash OS-matched primary/secondary download button colors before JS runs */
+html[data-detected-os="windows"] .hero-cta-row [data-os-btn="windows"] {
+  order: -1;
+}
+
+html[data-detected-os="windows"] [data-os-btn="windows"],
+html[data-detected-os="macos"] [data-os-btn="macos"] {
+  background-color: var(--accent);
+  color: var(--accent-fg);
+  border-color: transparent;
+}
+
+html[data-detected-os="windows"] [data-os-btn="windows"]:hover,
+html[data-detected-os="macos"] [data-os-btn="macos"]:hover {
+  background-color: var(--accent-hover);
+}
+
+html[data-detected-os="windows"] [data-os-btn="macos"],
+html[data-detected-os="macos"] [data-os-btn="windows"] {
+  background-color: var(--surface);
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+
+html[data-detected-os="windows"] [data-os-btn="macos"]:hover,
+html[data-detected-os="macos"] [data-os-btn="windows"]:hover {
+  background-color: var(--surface-subtle);
 }
 
 .spec-list {
@@ -950,6 +1051,151 @@ img {
   border-radius: 50%;
   background: var(--ink-muted);
   flex-shrink: 0;
+}
+
+.install-tip {
+  margin-top: auto;
+  padding: 14px 15px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.install-tip-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.install-tip-head svg {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.install-tip-body {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.58;
+  color: var(--ink-secondary);
+}
+
+.install-tip-body strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.install-cmd-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 11px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+}
+
+.install-cmd-bar code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink);
+  user-select: all;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.install-cmd-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.install-cmd-copy:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.install-cmd-copy svg {
+  width: 13px;
+  height: 13px;
+}
+
+.install-cmd-copy .copy-icon-done,
+.install-cmd-copy .copy-label-done {
+  display: none;
+}
+
+.install-cmd-copy[data-copied="true"] {
+  background: var(--accent-tint);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.install-cmd-copy[data-copied="true"] .copy-icon-idle,
+.install-cmd-copy[data-copied="true"] .copy-label-idle {
+  display: none !important;
+}
+
+.install-cmd-copy[data-copied="true"] .copy-icon-done {
+  display: inline-block;
+}
+
+.install-cmd-copy[data-copied="true"] .copy-label-done {
+  display: inline;
+}
+
+.install-step-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.install-step-pills svg {
+  width: 13px;
+  height: 13px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.install-step-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.install-step-pill.accent {
+  background: var(--accent-tint);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
 }
 
 /* Pricing & License Delivery */
@@ -1094,6 +1340,20 @@ img {
   margin: 0;
   font-size: 13.5px;
   color: var(--ink-secondary);
+}
+
+.faq-item code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--ink);
+}
+
+.faq-item-wide {
+  grid-column: 1 / -1;
 }
 
 /* Legal Document Pages */
@@ -1652,6 +1912,70 @@ body.dp-modal-open {
   }
 }
 
+@media (max-width: 640px) {
+  .container,
+  .container-narrow {
+    padding: 0 16px;
+  }
+
+  .header-inner {
+    height: 56px;
+    gap: 10px;
+  }
+
+  .brand-link {
+    gap: 8px;
+    font-size: 14.5px;
+  }
+
+  .brand-link img,
+  .brand-link svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .brand-version,
+  .site-header .header-actions a[href="#download"] {
+    display: none;
+  }
+
+  .header-actions {
+    gap: 8px;
+  }
+
+  .lang-btn {
+    font-size: 11.5px;
+    padding: 4px 7px;
+  }
+
+  .site-header .btn-sm {
+    font-size: 12px;
+    padding: 6px 11px;
+  }
+
+  .hero {
+    padding: 36px 0 22px;
+  }
+
+  .hero .eyebrow {
+    font-size: 11.5px;
+    padding: 4px 10px;
+    line-height: 1.4;
+    text-wrap: balance;
+  }
+
+  .hero-title {
+    margin: 14px auto 12px;
+    text-wrap: balance;
+  }
+
+  .hero-sub {
+    font-size: 14.5px;
+    margin-bottom: 22px;
+    text-wrap: pretty;
+  }
+}
+
 @media (max-width: 600px) {
   .toll-grid,
   .toolkit-strip {
@@ -1660,7 +1984,20 @@ body.dp-modal-open {
 
   .contrast-box,
   .scenario-card,
-  .symptom-group {
+  .symptom-group,
+  .download-card,
+  .pricing-card {
     padding: 18px;
+  }
+
+  .hero-cta-row {
+    flex-direction: column;
+    max-width: 280px;
+    margin: 0 auto;
+    gap: 10px;
+  }
+
+  .hero-cta-row .btn {
+    width: 100%;
   }
 }

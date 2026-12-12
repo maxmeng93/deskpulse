@@ -77,14 +77,36 @@
   function initOsHighlight() {
     var ua = (navigator.userAgent || "").toLowerCase();
     var platform = (navigator.platform || "").toLowerCase();
-    var isWin = ua.indexOf("win") !== -1 || platform.indexOf("win") !== -1;
-    var isMac = ua.indexOf("mac") !== -1 || platform.indexOf("mac") !== -1;
+    var isMobile = /iphone|ipad|ipod|android/.test(ua);
+    var isWin = !isMobile && (ua.indexOf("win") !== -1 || platform.indexOf("win") !== -1);
+    var isMac = !isMobile && !isWin && (ua.indexOf("mac") !== -1 || platform.indexOf("mac") !== -1);
+    var detectedOs = isWin ? "windows" : (isMac ? "macos" : "");
+
+    if (detectedOs) {
+      document.documentElement.setAttribute("data-detected-os", detectedOs);
+    } else {
+      document.documentElement.removeAttribute("data-detected-os");
+    }
+
     var macCard = document.querySelector("[data-os-card='macos']");
     var winCard = document.querySelector("[data-os-card='windows']");
-    if (isWin && winCard) {
-      winCard.setAttribute("data-recommended", "true");
-    } else if (isMac && macCard) {
-      macCard.setAttribute("data-recommended", "true");
+    if (macCard) {
+      if (detectedOs === "macos") macCard.setAttribute("data-recommended", "true");
+      else macCard.removeAttribute("data-recommended");
+    }
+    if (winCard) {
+      if (detectedOs === "windows") winCard.setAttribute("data-recommended", "true");
+      else winCard.removeAttribute("data-recommended");
+    }
+
+    if (detectedOs) {
+      var osBtns = document.querySelectorAll("[data-os-btn]");
+      for (var i = 0; i < osBtns.length; i++) {
+        var btn = osBtns[i];
+        var isTarget = btn.getAttribute("data-os-btn") === detectedOs;
+        btn.classList.toggle("btn-primary", isTarget);
+        btn.classList.toggle("btn-secondary", !isTarget);
+      }
     }
   }
 
@@ -351,17 +373,75 @@
     } catch (_) {}
   }
 
+  function initInstallGuides() {
+    var heroTip = document.getElementById("dp-hero-dl-tip");
+    var heroLinks = document.querySelectorAll("[data-hero-dl]");
+    for (var i = 0; i < heroLinks.length; i++) {
+      heroLinks[i].addEventListener("click", function (ev) {
+        var os = ev.currentTarget.getAttribute("data-hero-dl");
+        if (heroTip && os) {
+          heroTip.setAttribute("data-os", os);
+          heroTip.removeAttribute("hidden");
+        }
+      });
+    }
+
+    var copyBtns = document.querySelectorAll("[data-copy-cmd]");
+    for (var j = 0; j < copyBtns.length; j++) {
+      copyBtns[j].addEventListener("click", function (ev) {
+        var btn = ev.currentTarget;
+        var cmd = btn.getAttribute("data-copy-cmd") || "";
+        if (!cmd) return;
+
+        function markCopied() {
+          btn.setAttribute("data-copied", "true");
+          if (btn._dpCopyTimer) {
+            clearTimeout(btn._dpCopyTimer);
+          }
+          btn._dpCopyTimer = setTimeout(function () {
+            btn.removeAttribute("data-copied");
+          }, 2000);
+        }
+
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          navigator.clipboard.writeText(cmd).then(markCopied).catch(function () {
+            fallbackCopyText(cmd, markCopied);
+          });
+        } else {
+          fallbackCopyText(cmd, markCopied);
+        }
+      });
+    }
+  }
+
+  function fallbackCopyText(text, onDone) {
+    try {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      if (onDone) onDone();
+    } catch (_) {}
+  }
+
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", function () {
       initLanguageControls();
       initShowcaseTabs();
       initOsHighlight();
+      initInstallGuides();
       initPurchaseModal();
     });
   } else {
     initLanguageControls();
     initShowcaseTabs();
     initOsHighlight();
+    initInstallGuides();
     initPurchaseModal();
   }
 })();
