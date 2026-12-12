@@ -96,23 +96,15 @@
     var closers = modal.querySelectorAll("[data-close-purchase]");
     var emailInput = document.getElementById("dp-purchase-email");
     var emailBar = document.getElementById("dp-purchase-email-bar");
-    var copyBtn = document.getElementById("dp-copy-email-btn");
-    var copyIdleIcon = modal.querySelector("[data-copy-icon='idle']");
-    var copyDoneIcon = modal.querySelector("[data-copy-icon='done']");
-    var copyIdleTexts = modal.querySelectorAll("[data-copy-state='idle']");
-    var copyDoneTexts = modal.querySelectorAll("[data-copy-state='done']");
     var payTabsWrap = document.getElementById("dp-pay-tabs");
     var payTabs = modal.querySelectorAll("[data-dp-pay-tab]");
     var paneQr = document.getElementById("dp-pay-pane-qr");
     var paneCard = document.getElementById("dp-pay-pane-card");
-    var emailLabelQr = modal.querySelector("[data-email-label='qr']");
-    var emailLabelCard = modal.querySelector("[data-email-label='card']");
     var cardPriceNodes = modal.querySelectorAll("[data-dp-card-price]");
     var cardPayBtn = document.getElementById("dp-card-pay-btn");
     var cardPayErr = document.getElementById("dp-card-pay-err");
     var cardBtnIdle = modal.querySelector("[data-card-btn-state='idle']");
     var cardBtnBusy = modal.querySelector("[data-card-btn-state='busy']");
-    var copyTimer = null;
     var summaryLoaded = false;
     var cardCheckoutAvailable = false;
     var cardPriceDisplay = "US$9.90";
@@ -141,9 +133,7 @@
       }
       if (paneQr) paneQr.style.display = target === "qr" ? "" : "none";
       if (paneCard) paneCard.style.display = target === "card" ? "" : "none";
-      if (copyBtn) copyBtn.style.display = target === "qr" ? "" : "none";
-      if (emailLabelQr) emailLabelQr.style.display = target === "qr" ? "" : "none";
-      if (emailLabelCard) emailLabelCard.style.display = target === "card" ? "" : "none";
+      if (emailBar) emailBar.style.display = target === "card" ? "" : "none";
       if (cardPayErr) cardPayErr.style.display = "none";
     }
 
@@ -200,17 +190,6 @@
         var key = ev.currentTarget.getAttribute("data-dp-pay-tab");
         selectPayTab(key);
       });
-    }
-
-    function setCopiedVisual(copied) {
-      if (copyIdleIcon) copyIdleIcon.style.display = copied ? "none" : "";
-      if (copyDoneIcon) copyDoneIcon.style.display = copied ? "" : "none";
-      for (var i = 0; i < copyIdleTexts.length; i++) {
-        copyIdleTexts[i].style.display = copied ? "none" : "";
-      }
-      for (var j = 0; j < copyDoneTexts.length; j++) {
-        copyDoneTexts[j].style.display = copied ? "" : "none";
-      }
     }
 
     function openModal() {
@@ -363,34 +342,6 @@
       });
     }
 
-    if (copyBtn && emailInput) {
-      copyBtn.addEventListener("click", function () {
-        var value = (emailInput.value || "").trim();
-        if (!value) {
-          if (emailBar) emailBar.setAttribute("data-warn", "true");
-          emailInput.focus();
-          return;
-        }
-        var markCopied = function () {
-          setCopiedVisual(true);
-          if (copyTimer) clearTimeout(copyTimer);
-          copyTimer = setTimeout(function () {
-            setCopiedVisual(false);
-          }, 2000);
-        };
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(value).then(markCopied, function () {
-            emailInput.select();
-            document.execCommand("copy");
-            markCopied();
-          });
-        } else {
-          emailInput.select();
-          document.execCommand("copy");
-          markCopied();
-        }
-      });
-    }
 
     try {
       var params = new URLSearchParams(window.location.search);

@@ -265,7 +265,7 @@ export const SettingsLicenseView: React.FC<Props> = ({
                 type="button"
                 onClick={() =>
                   open(
-                    settings.purchase_url ||
+                    (import.meta.env.DEV && settings.purchase_url) ||
                       "https://deskpulse.maxmeng.top/?buy=1#pricing"
                   )
                 }
@@ -692,7 +692,8 @@ export const SettingsLicenseView: React.FC<Props> = ({
         </div>
       </section>
 
-      {/* Collapsible Advanced Endpoints */}
+      {/* Collapsible Advanced Endpoints (debug builds only) */}
+      {import.meta.env.DEV && (
       <section className="dp-card px-5 py-3.5">
         <button
           type="button"
@@ -751,6 +752,7 @@ export const SettingsLicenseView: React.FC<Props> = ({
           </div>
         )}
       </section>
+      )}
     </div>
   );
 };

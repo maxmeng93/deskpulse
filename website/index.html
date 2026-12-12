@@ -905,16 +905,10 @@
             </button>
           </div>
 
-          <div id="dp-purchase-email-bar" class="dp-modal-email-bar">
+          <div id="dp-purchase-email-bar" class="dp-modal-email-bar" style="display:none;">
             <label for="dp-purchase-email" class="dp-modal-email-label">
-              <span data-email-label="qr">
-                <span data-lang="zh">扫码备注邮箱：</span>
-                <span data-lang="en">Note email:</span>
-              </span>
-              <span data-email-label="card" style="display:none;">
-                <span data-lang="zh">接收激活码邮箱：</span>
-                <span data-lang="en">Delivery email:</span>
-              </span>
+              <span data-lang="zh">接收激活码邮箱：</span>
+              <span data-lang="en">Delivery email:</span>
             </label>
             <input
               id="dp-purchase-email"
@@ -925,33 +919,16 @@
               data-placeholder-zh="输入接收激活码的邮箱"
               data-placeholder-en="Enter email for License Key"
             />
-            <button id="dp-copy-email-btn" type="button" class="dp-modal-copy-btn">
-              <svg data-copy-icon="idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="9" y="9" width="13" height="13" rx="2"/>
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-              </svg>
-              <svg data-copy-icon="done" style="display:none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m5 12 5 5L20 7"/>
-              </svg>
-              <span data-copy-state="idle">
-                <span data-lang="zh">复制</span>
-                <span data-lang="en">Copy</span>
-              </span>
-              <span data-copy-state="done" style="display:none;">
-                <span data-lang="zh">已复制</span>
-                <span data-lang="en">Copied</span>
-              </span>
-            </button>
           </div>
 
           <div id="dp-pay-pane-qr" class="dp-pay-pane">
             <div class="dp-modal-qr-frame">
-              <img src="https://r2.maxmeng.top/images/tashuo-pro.jpg" alt="WeChat Pay &amp; Alipay QR Code" loading="lazy" />
+              <img src="https://r2.maxmeng.top/images/deskpulse-pro.jpg" alt="WeChat Pay &amp; Alipay QR Code" loading="lazy" />
             </div>
 
             <p class="dp-modal-caption">
-              <span data-lang="zh">微信 / 支付宝扫码支付 <strong>¥68</strong>，付款备注请务必填写上方接收邮箱，<strong>Pro 激活码将发送至该邮箱</strong></span>
-              <span data-lang="en">Scan with WeChat Pay or Alipay to pay <strong>CN¥68</strong> and include your email in the payment note to receive your <strong>Pro License Key</strong></span>
+              <span data-lang="zh">微信 / 支付宝扫码支付 <strong>¥68</strong>，付款时在备注中填写你的邮箱，<strong>Pro 激活码将发送至该邮箱</strong></span>
+              <span data-lang="en">Scan with WeChat Pay or Alipay to pay <strong>CN¥68</strong>. Add your email in the payment note, and your <strong>Pro License Key</strong> will be sent there.</span>
             </p>
           </div>
 

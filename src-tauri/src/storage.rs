@@ -80,6 +80,9 @@ impl StoragePaths {
             s.license_api_url = default_license_api_url();
             migrated = true;
         }
+        if s.enforce_release_endpoints() {
+            migrated = true;
+        }
         if !s.fullscreen_dnd_default_migrated {
             s.smart_fullscreen_dnd = true;
             s.fullscreen_dnd_default_migrated = true;

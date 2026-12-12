@@ -1533,33 +1533,8 @@ body.dp-modal-open {
   font-weight: 400;
 }
 
-.dp-modal-copy-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border: 1px solid var(--accent-border);
-  border-radius: 7px;
-  background: var(--accent-tint);
-  color: var(--accent);
-  font-family: var(--font-sans);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
 
-.dp-modal-copy-btn:hover {
-  background: #dcebe4;
-  border-color: var(--accent);
-}
 
-.dp-modal-copy-btn svg {
-  width: 13.5px;
-  height: 13.5px;
-}
 
 .dp-modal-qr-frame {
   width: 100%;

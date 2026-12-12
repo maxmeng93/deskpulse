@@ -782,7 +782,7 @@ dependencies = [
 
 [[package]]
 name = "deskpulse"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "chrono",
  "hex",

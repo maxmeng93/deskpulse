@@ -185,11 +185,19 @@ pub fn compute_device_fingerprint_digest(hw_fp: &str) -> String {
 }
 
 pub fn resolve_license_api_base(configured: &str) -> String {
-    let trimmed = configured.trim().trim_end_matches('/');
-    if trimmed.is_empty() || trimmed.contains("dodopayments.com") {
+    #[cfg(not(any(debug_assertions, test)))]
+    {
+        let _ = configured;
         default_license_api_url()
-    } else {
-        trimmed.to_string()
+    }
+    #[cfg(any(debug_assertions, test))]
+    {
+        let trimmed = configured.trim().trim_end_matches('/');
+        if trimmed.is_empty() || trimmed.contains("dodopayments.com") {
+            default_license_api_url()
+        } else {
+            trimmed.to_string()
+        }
     }
 }
 

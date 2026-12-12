@@ -2,6 +2,15 @@
 
 All notable changes to DeskPulse (轻刻) are documented in this file.
 
+## [0.1.15] - 2026-12-12
+
+- 正式版移除「服务与更新源配置」面板，购买页面、授权服务（`api.maxmeng.top`）与更新源固定为官方地址，自定义地址仅在开发构建中生效。
+- 官网购买弹窗：扫码支付改为在付款备注中填写邮箱接收激活码，邮箱输入框仅在银行卡支付时显示，并更新收款二维码。
+
+EN:
+- Removed the Service & Update Source panel from release builds; purchase page, license API (`api.maxmeng.top`) and update source are pinned to official endpoints, with custom endpoints honored only in development builds.
+- Website purchase modal: QR payments now ask for your email in the payment note, the email field appears only for card checkout, and the payment QR code is updated.
+
 ## [0.1.14] - 2026-12-12
 
 - 许可证授权迁移至自建统一授权服务：激活、校验与解绑改为对接 `api.maxmeng.top`，按项目标识隔离并上报加盐设备指纹摘要，每枚许可证最多 3 台设备；旧版 Dodo Payments 配置自动迁移。

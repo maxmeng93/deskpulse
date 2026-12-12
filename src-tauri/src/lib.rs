@@ -172,6 +172,7 @@ fn update_settings(
         new_settings.smart_idle_reset = false;
     }
     new_settings.fullscreen_dnd_default_migrated = true;
+    new_settings.enforce_release_endpoints();
     let water_goal_changed =
         guard.settings.daily_water_goal_ml != new_settings.daily_water_goal_ml;
     let tray_changed = guard.settings.language != new_settings.language
@@ -1214,8 +1215,7 @@ async fn check_app_update(
 ) -> Result<UpdateCheckInfo, String> {
     let (mirror, lang) = {
         let guard = state.lock().map_err(|e| e.to_string())?;
-        let m = guard.settings.update_endpoint_override.clone();
-        let mirror = if m.trim().is_empty() { None } else { Some(m) };
+        let mirror = guard.settings.update_mirror_override();
         (mirror, guard.settings.language.clone())
     };
     let info = check_remote_update(&app, mirror, &lang).await;
@@ -1237,8 +1237,7 @@ async fn install_app_update(
 ) -> Result<String, String> {
     let (mirror, lang) = {
         let guard = state.lock().map_err(|e| e.to_string())?;
-        let m = guard.settings.update_endpoint_override.clone();
-        let mirror = if m.trim().is_empty() { None } else { Some(m) };
+        let mirror = guard.settings.update_mirror_override();
         (mirror, guard.settings.language.clone())
     };
     download_and_install_remote_update(&app, mirror, &lang).await
@@ -1268,8 +1267,7 @@ pub fn trigger_update_check_from_tray(app: &AppHandle) {
                 .lock()
                 .ok()
                 .map(|g| {
-                    let m = g.settings.update_endpoint_override.clone();
-                    let mirror = if m.trim().is_empty() { None } else { Some(m) };
+                    let mirror = g.settings.update_mirror_override();
                     (mirror, g.settings.language.clone())
                 })
                 .unwrap_or_else(|| (None, "zh-CN".to_string()));
@@ -1305,8 +1303,7 @@ pub fn maybe_trigger_silent_update_check(app: &AppHandle, delay_ms: u64) {
             if !g.auto_update_gate.try_acquire(now_ts, auto_enabled) {
                 return;
             }
-            let m = g.settings.update_endpoint_override.clone();
-            let mirror = if m.trim().is_empty() { None } else { Some(m) };
+            let mirror = g.settings.update_mirror_override();
             (mirror, g.settings.language.clone())
         };
 

@@ -335,6 +335,51 @@ impl Default for AppSettings {
     }
 }
 
+impl AppSettings {
+    /// Release builds pin purchase page, license API and update source to production values;
+    /// custom endpoints are only honored in debug/test builds. Returns true if anything changed.
+    pub fn enforce_release_endpoints(&mut self) -> bool {
+        #[cfg(not(any(debug_assertions, test)))]
+        {
+            let mut changed = false;
+            if self.purchase_url != default_purchase_url() {
+                self.purchase_url = default_purchase_url();
+                changed = true;
+            }
+            if self.license_api_url != default_license_api_url() {
+                self.license_api_url = default_license_api_url();
+                changed = true;
+            }
+            if !self.update_endpoint_override.is_empty() {
+                self.update_endpoint_override.clear();
+                changed = true;
+            }
+            changed
+        }
+        #[cfg(any(debug_assertions, test))]
+        {
+            false
+        }
+    }
+
+    /// Effective custom update mirror; always `None` in release builds.
+    pub fn update_mirror_override(&self) -> Option<String> {
+        #[cfg(not(any(debug_assertions, test)))]
+        {
+            None
+        }
+        #[cfg(any(debug_assertions, test))]
+        {
+            let m = self.update_endpoint_override.trim();
+            if m.is_empty() {
+                None
+            } else {
+                Some(m.to_string())
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkoutLogItem {
     pub time: String,              // "HH:MM"
