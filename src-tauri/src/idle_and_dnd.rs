@@ -49,6 +49,12 @@ extern "C" {
     fn CFRelease(cf: *const std::ffi::c_void);
 }
 
+#[cfg(target_os = "macos")]
+#[link(name = "IOKit", kind = "framework")]
+extern "C" {
+    fn IOPMCopyAssertionsStatus(assertions_status: *mut *const std::ffi::c_void) -> i32;
+}
+
 /// Returns how many seconds have elapsed since the user last touched mouse/keyboard/trackpad.
 /// Does NOT require Accessibility or Input Monitoring permissions on macOS or Windows.
 pub fn get_system_idle_secs() -> u64 {
@@ -146,8 +152,179 @@ pub fn window_bounds_covers_notch_fullscreen_space(
 pub fn is_windows_desktop_shell_class(class_name: &str) -> bool {
     matches!(
         class_name,
-        "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+        "Progman"
+            | "WorkerW"
+            | "Shell_TrayWnd"
+            | "Shell_SecondaryTrayWnd"
+            | "Windows.UI.Core.CoreWindow"
+            | "XamlExplorerHostIslandWindow"
+            | "TopLevelWindowForOverflowXamlIsland"
+            | "Xaml_WindowedPopupClass"
+            | "Shell_InputSwitchTopLevelWindow"
+            | "MultitaskingViewFrame"
+            | "ForegroundStaging"
     )
+}
+
+/// Pure Win32 geometry & style helper distinguishing true fullscreen windows (HTML5 video fullscreen,
+/// F11 browser, media players, PowerPoint slideshows, borderless/exclusive fullscreen games) from
+/// ordinary maximized desktop windows (including when Windows Taskbar is set to auto-hide or on a
+/// secondary monitor without a taskbar, where `WS_MAXIMIZE` outer bounds `(-8, -8, W+8, H+8)` cover `rcMonitor`).
+#[allow(clippy::too_many_arguments)]
+pub fn is_windows_window_truly_fullscreen(
+    win_left: i32,
+    win_top: i32,
+    win_right: i32,
+    win_bottom: i32,
+    client_left: i32,
+    client_top: i32,
+    client_right: i32,
+    client_bottom: i32,
+    mon_left: i32,
+    mon_top: i32,
+    mon_right: i32,
+    mon_bottom: i32,
+    has_caption: bool,
+    is_maximized: bool,
+) -> bool {
+    if mon_right <= mon_left || mon_bottom <= mon_top {
+        return false;
+    }
+    // Ordinary maximized desktop windows keep WS_CAPTION + WS_MAXIMIZE (`IsZoomed != 0`);
+    // never classify them as fullscreen DND even when the taskbar is auto-hidden or on a secondary display.
+    if is_maximized && has_caption {
+        return false;
+    }
+    let outer_covers = win_left <= mon_left + 2
+        && win_top <= mon_top + 2
+        && win_right >= mon_right - 2
+        && win_bottom >= mon_bottom - 2;
+    let client_covers = client_left <= mon_left + 2
+        && client_top <= mon_top + 2
+        && client_right >= mon_right - 2
+        && client_bottom >= mon_bottom - 2;
+    if !outer_covers || !client_covers {
+        return false;
+    }
+    if has_caption {
+        // A captioned, non-maximized window only counts as fullscreen if its titlebar frame is
+        // intentionally shifted off-screen above the monitor top edge (legacy borderless trick).
+        win_top <= mon_top - 16
+    } else {
+        true
+    }
+}
+
+/// Returns monotonic seconds the OS has been actively awake (excluding sleep/hibernation) when supported.
+/// Used to distinguish genuine system sleep/wake from background thread or timer stalls on Windows.
+pub fn get_unbiased_awake_secs() -> Option<u64> {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::System::WindowsProgramming::QueryUnbiasedInterruptTime;
+        let mut ticks_100ns: u64 = 0;
+        let ok = unsafe { QueryUnbiasedInterruptTime(&mut ticks_100ns) };
+        if ok != 0 {
+            return Some(ticks_100ns / 10_000_000);
+        }
+        None
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        None
+    }
+}
+
+/// Checks whether active media playback or a video call (e.g. watching a windowed TV show in Chrome/Edge/VLC
+/// or attending a Zoom/Teams meeting without touching mouse/keyboard) is holding an OS display wake request
+/// (`ES_DISPLAY_REQUIRED` on Windows, `PreventUserIdleDisplaySleep` on macOS).
+///
+/// Prevents Pro `smart_idle_reset` from mistakenly assuming the user walked away after 5 minutes of
+/// hands-free video viewing and resetting sedentary/eye-rest reminders back to full duration.
+pub fn is_media_keeping_display_awake() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::System::Power::{
+            CallNtPowerInformation, SystemExecutionState, ES_DISPLAY_REQUIRED,
+        };
+        let mut exec_state: u32 = 0;
+        let status = unsafe {
+            CallNtPowerInformation(
+                SystemExecutionState,
+                std::ptr::null(),
+                0,
+                &mut exec_state as *mut u32 as *mut core::ffi::c_void,
+                std::mem::size_of::<u32>() as u32,
+            )
+        };
+        status == 0 && (exec_state & ES_DISPLAY_REQUIRED) != 0
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::msg_send;
+        use objc2::rc::autoreleasepool;
+        use objc2::runtime::{AnyClass, AnyObject};
+
+        autoreleasepool(|_| unsafe {
+            let mut status_cf: *const std::ffi::c_void = std::ptr::null();
+            if IOPMCopyAssertionsStatus(&mut status_cf) != 0 || status_cf.is_null() {
+                return false;
+            }
+            let Some(ns_str_cls) = AnyClass::get(c"NSString") else {
+                CFRelease(status_cf);
+                return false;
+            };
+            let key: *mut AnyObject = msg_send![
+                ns_str_cls,
+                stringWithUTF8String: c"PreventUserIdleDisplaySleep".as_ptr()
+            ];
+            let dict = status_cf as *const AnyObject;
+            let val: *const AnyObject = msg_send![dict, objectForKey: key];
+            let active = if !val.is_null() {
+                let n: i32 = msg_send![val, intValue];
+                n != 0
+            } else {
+                false
+            };
+            CFRelease(status_cf);
+            active
+        })
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        false
+    }
+}
+
+/// Opts the background tray daemon out of Windows 11 EcoQoS execution-speed & timer-resolution
+/// power throttling when all WebView windows are closed to the system tray.
+pub fn disable_windows_background_power_throttling() {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentProcess, ProcessPowerThrottling, SetProcessInformation,
+            PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+            PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE,
+        };
+
+        let mask =
+            PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
+        let state = PROCESS_POWER_THROTTLING_STATE {
+            Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+            ControlMask: mask,
+            StateMask: 0,
+        };
+        unsafe {
+            let _ = SetProcessInformation(
+                GetCurrentProcess(),
+                ProcessPowerThrottling,
+                &state as *const PROCESS_POWER_THROTTLING_STATE as *const core::ffi::c_void,
+                std::mem::size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32,
+            );
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -414,12 +591,15 @@ pub fn is_fullscreen_busy() -> bool {
 
     #[cfg(target_os = "windows")]
     {
-        use windows_sys::Win32::Foundation::RECT;
+        use windows_sys::Win32::Foundation::{POINT, RECT};
         use windows_sys::Win32::Graphics::Gdi::{
-            GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+            ClientToScreen, GetMonitorInfoW, MonitorFromWindow, MONITORINFO,
+            MONITOR_DEFAULTTONEAREST,
         };
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            GetClassNameW, GetDesktopWindow, GetForegroundWindow, GetShellWindow, GetWindowRect,
+            GetClassNameW, GetClientRect, GetDesktopWindow, GetForegroundWindow, GetShellWindow,
+            GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+            IsZoomed, GWL_STYLE, WS_CAPTION,
         };
 
         unsafe {
@@ -427,9 +607,19 @@ pub fn is_fullscreen_busy() -> bool {
             if fg.is_null() || fg == GetDesktopWindow() || fg == GetShellWindow() {
                 return false;
             }
+            if IsWindowVisible(fg) == 0 || IsIconic(fg) != 0 {
+                return false;
+            }
 
-            // Exclude Windows Explorer desktop wallpaper / taskbar host windows (Progman / WorkerW)
-            let mut class_buf = [0u16; 64];
+            // Never treat DeskPulse's own windows as another fullscreen app
+            let mut owner_pid: u32 = 0;
+            GetWindowThreadProcessId(fg, &mut owner_pid);
+            if owner_pid == std::process::id() {
+                return false;
+            }
+
+            // Exclude Windows Explorer desktop wallpaper, taskbar, overflow flyout & XAML shell islands
+            let mut class_buf = [0u16; 96];
             let class_len = GetClassNameW(fg, class_buf.as_mut_ptr(), class_buf.len() as i32);
             if class_len > 0 {
                 let class_name = String::from_utf16_lossy(&class_buf[..(class_len as usize)]);
@@ -445,6 +635,27 @@ pub fn is_fullscreen_busy() -> bool {
                 bottom: 0,
             };
             if GetWindowRect(fg, &mut rect) == 0 {
+                return false;
+            }
+
+            let mut client_local = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            if GetClientRect(fg, &mut client_local) == 0 {
+                return false;
+            }
+            let mut tl = POINT {
+                x: client_local.left,
+                y: client_local.top,
+            };
+            let mut br = POINT {
+                x: client_local.right,
+                y: client_local.bottom,
+            };
+            if ClientToScreen(fg, &mut tl) == 0 || ClientToScreen(fg, &mut br) == 0 {
                 return false;
             }
 
@@ -472,10 +683,26 @@ pub fn is_fullscreen_busy() -> bool {
                 return false;
             }
 
-            rect.left <= mi.rcMonitor.left
-                && rect.top <= mi.rcMonitor.top
-                && rect.right >= mi.rcMonitor.right
-                && rect.bottom >= mi.rcMonitor.bottom
+            let style = GetWindowLongW(fg, GWL_STYLE) as u32;
+            let has_caption = (style & WS_CAPTION) == WS_CAPTION;
+            let is_maximized = IsZoomed(fg) != 0;
+
+            is_windows_window_truly_fullscreen(
+                rect.left,
+                rect.top,
+                rect.right,
+                rect.bottom,
+                tl.x,
+                tl.y,
+                br.x,
+                br.y,
+                mi.rcMonitor.left,
+                mi.rcMonitor.top,
+                mi.rcMonitor.right,
+                mi.rcMonitor.bottom,
+                has_caption,
+                is_maximized,
+            )
         }
     }
 
@@ -641,15 +868,54 @@ mod tests {
             0.0, 38.0, 756.0, 944.0, 0.0, 0.0, 1512.0, 982.0, true, true
         ));
 
-        // Windows desktop shell classes must never count as fullscreen apps
+        // Windows desktop & Win11 XAML shell classes must never count as fullscreen apps
         assert!(is_windows_desktop_shell_class("Progman"));
         assert!(is_windows_desktop_shell_class("WorkerW"));
+        assert!(is_windows_desktop_shell_class("Windows.UI.Core.CoreWindow"));
+        assert!(is_windows_desktop_shell_class("TopLevelWindowForOverflowXamlIsland"));
+        assert!(is_windows_desktop_shell_class("XamlExplorerHostIslandWindow"));
         assert!(!is_windows_desktop_shell_class("Chrome_WidgetWin_1"));
+    }
+
+    #[test]
+    fn windows_fullscreen_excludes_maximized_apps_with_autohide_taskbar_or_secondary_monitor() {
+        // 1. Maximized Chrome / VS Code on 1920x1080 with auto-hide taskbar or secondary monitor:
+        //    outer = (-8, -8, 1928, 1088), client = (0, 0, 1920, 1080), WS_CAPTION=true, IsZoomed=true -> MUST BE FALSE!
+        assert!(!is_windows_window_truly_fullscreen(
+            -8, -8, 1928, 1088, 0, 0, 1920, 1080, 0, 0, 1920, 1080, true, true
+        ));
+
+        // 2. Maximized File Explorer / Notepad with auto-hide taskbar:
+        //    outer = (-8, -8, 1928, 1088), client = (0, 23, 1920, 1078), WS_CAPTION=true, IsZoomed=true -> FALSE
+        assert!(!is_windows_window_truly_fullscreen(
+            -8, -8, 1928, 1088, 0, 23, 1920, 1078, 0, 0, 1920, 1080, true, true
+        ));
+
+        // 3. Non-maximized captioned window manually stretched across 1920x1080:
+        //    outer = (-8, 0, 1928, 1088), client = (0, 0, 1920, 1080), WS_CAPTION=true, IsZoomed=false -> FALSE
+        assert!(!is_windows_window_truly_fullscreen(
+            -8, 0, 1928, 1088, 0, 0, 1920, 1080, 0, 0, 1920, 1080, true, false
+        ));
+
+        // 4. Chrome HTML5 fullscreen video / F11 / PowerPoint slideshow / borderless game:
+        //    outer = (0, 0, 1920, 1080), client = (0, 0, 1920, 1080), WS_CAPTION=false, IsZoomed=false -> TRUE
+        assert!(is_windows_window_truly_fullscreen(
+            0, 0, 1920, 1080, 0, 0, 1920, 1080, 0, 0, 1920, 1080, false, false
+        ));
+
+        // 5. Legacy fullscreen app keeping WS_CAPTION by shifting titlebar off-screen above monitor:
+        //    outer = (-8, -32, 1928, 1088), client = (0, 0, 1920, 1080), WS_CAPTION=true, IsZoomed=false -> TRUE
+        assert!(is_windows_window_truly_fullscreen(
+            -8, -32, 1928, 1088, 0, 0, 1920, 1080, 0, 0, 1920, 1080, true, false
+        ));
     }
 
     #[test]
     fn session_lock_probe_executes_safely() {
         let _ = is_session_locked();
         let _ = is_fullscreen_busy();
+        let _ = get_unbiased_awake_secs();
+        let _ = is_media_keeping_display_awake();
+        disable_windows_background_power_throttling();
     }
 }

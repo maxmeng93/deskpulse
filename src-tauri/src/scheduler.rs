@@ -24,6 +24,7 @@ pub struct SchedulerEngine {
     entries: HashMap<String, TaskTimerEntry>,
     pub dnd_until_ts: Option<i64>,
     last_tick_ts: i64,
+    last_awake_secs: Option<u64>,
     was_user_idle: bool,
     locked_since_ts: Option<i64>,
 }
@@ -42,6 +43,7 @@ impl SchedulerEngine {
             entries: HashMap::new(),
             dnd_until_ts: None,
             last_tick_ts: now_ts,
+            last_awake_secs: None,
             was_user_idle: false,
             locked_since_ts: None,
         };
@@ -451,6 +453,7 @@ impl SchedulerEngine {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn tick_with_lock_and_stats(
         &mut self,
         now_ts: i64,
@@ -463,12 +466,60 @@ impl SchedulerEngine {
         allow_dequeue: bool,
         today_stats: Option<&DailyStats>,
     ) -> Option<ReminderTask> {
+        self.tick_with_lock_stats_and_awake(
+            now_ts,
+            tasks,
+            system_idle_secs,
+            idle_threshold_secs,
+            smart_idle_enabled,
+            fullscreen_busy,
+            screen_locked,
+            allow_dequeue,
+            today_stats,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn tick_with_lock_stats_and_awake(
+        &mut self,
+        now_ts: i64,
+        tasks: &[ReminderTask],
+        system_idle_secs: u64,
+        idle_threshold_secs: u32,
+        smart_idle_enabled: bool,
+        fullscreen_busy: bool,
+        screen_locked: bool,
+        allow_dequeue: bool,
+        today_stats: Option<&DailyStats>,
+        unbiased_awake_secs: Option<u64>,
+    ) -> Option<ReminderTask> {
         let prev_tick_ts = self.last_tick_ts;
         let jump = (now_ts - prev_tick_ts).max(0);
         self.last_tick_ts = now_ts;
 
-        // 1. Detect laptop sleep / wake wall-clock jump (> 45s between 1s ticks)
-        if jump > 45 {
+        let prev_awake = self.last_awake_secs;
+        self.last_awake_secs = unbiased_awake_secs;
+
+        // 1. Detect genuine laptop sleep / hibernation (> 45s wall-clock jump not accounted for by
+        // active awake uptime). If the OS remained awake (`awake_elapsed ~= jump`) during a transient
+        // thread/EcoQoS stall, preserve running interval deadlines instead of resetting them.
+        let system_slept = if jump > 45 {
+            if let (Some(prev_a), Some(cur_a)) = (prev_awake, unbiased_awake_secs) {
+                if cur_a >= prev_a {
+                    let awake_elapsed = (cur_a - prev_a) as i64;
+                    (jump - awake_elapsed) > 45
+                } else {
+                    true
+                }
+            } else {
+                true
+            }
+        } else {
+            false
+        };
+
+        if system_slept {
             self.recalibrate_after_wake(now_ts, tasks);
             if !screen_locked {
                 self.locked_since_ts = None;
@@ -1583,5 +1634,85 @@ mod tests {
 
         assert_eq!(hyd_rem, Some(2700));
         assert_eq!(no_reset_rem, Some(1500));
+    }
+
+    #[test]
+    fn awake_thread_stall_preserves_interval_deadline_while_real_sleep_recalibrates() {
+        let t0 = 1_765_000_000;
+        let tasks = vec![sample_interval_task(20)]; // 1200s
+        let mut sched = SchedulerEngine::new(t0, &tasks);
+
+        // Initial tick at t0 with awake uptime = 10_000s
+        assert!(sched
+            .tick_with_lock_stats_and_awake(
+                t0,
+                &tasks,
+                0,
+                300,
+                false,
+                false,
+                false,
+                true,
+                None,
+                Some(10_000),
+            )
+            .is_none());
+
+        // Advance to t0 + 1150s normally
+        assert!(sched
+            .tick_with_lock_stats_and_awake(
+                t0 + 1150,
+                &tasks,
+                0,
+                300,
+                false,
+                false,
+                false,
+                true,
+                None,
+                Some(11_150),
+            )
+            .is_none());
+
+        // Simulate a 60s background thread/EcoQoS stall while PC stayed awake (`t0 + 1210`, awake = `11_210`):
+        // MUST NOT reset to 20m — task expired 10s ago and MUST fire immediately!
+        let fired = sched.tick_with_lock_stats_and_awake(
+            t0 + 1210,
+            &tasks,
+            0,
+            300,
+            false,
+            false,
+            false,
+            true,
+            None,
+            Some(11_210),
+        );
+        assert!(
+            fired.is_some(),
+            "awake background stall must not trigger sleep/wake reset or drop due reminder"
+        );
+
+        // Next cycle is due at t0 + 2410. Now simulate genuine 15-minute system sleep
+        // (`now_ts` jumps +1500s to `t0 + 2710`, while unbiased awake time only advanced +3s):
+        // MUST recalibrate to a fresh 20m interval without firing a stale popup on wake!
+        let after_sleep = sched.tick_with_lock_stats_and_awake(
+            t0 + 2710,
+            &tasks,
+            0,
+            300,
+            false,
+            false,
+            false,
+            true,
+            None,
+            Some(11_213),
+        );
+        assert!(
+            after_sleep.is_none(),
+            "genuine OS sleep must recalibrate interval without immediate wake popup storm"
+        );
+        let snap = sched.snapshot(t0 + 2710, &tasks, 0);
+        assert_eq!(snap.statuses[0].seconds_remaining, Some(1200));
     }
 }

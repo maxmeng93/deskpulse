@@ -113,7 +113,26 @@ export const HudApp: React.FC = () => {
   useResolvedTheme(themeSetting);
 
   const loadCurrentPopup = async () => {
-    const data = await api.getActivePopup();
+    const retryDelaysMs = [0, 120, 300];
+    let data: ActivePopupPayload | null = null;
+    let succeeded = false;
+    for (let i = 0; i < retryDelaysMs.length; i++) {
+      if (retryDelaysMs[i] > 0) {
+        await new Promise((r) => setTimeout(r, retryDelaysMs[i]));
+      }
+      try {
+        data = await api.getActivePopup();
+        succeeded = true;
+        break;
+      } catch (err) {
+        if (i === retryDelaysMs.length - 1) {
+          console.error("Failed to fetch active popup:", err);
+        }
+      }
+    }
+    if (!succeeded) {
+      return;
+    }
     if (!data) {
       clearHudSession();
       return;
@@ -165,11 +184,31 @@ export const HudApp: React.FC = () => {
     const unlistenDismissed = listen("hud-dismissed", () => {
       clearHudSession();
     });
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        loadCurrentPopup();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       unlistenHud.then((fn) => fn());
       unlistenDismissed.then((fn) => fn());
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
+
+  useEffect(() => {
+    if (payload) return;
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      loadCurrentPopup();
+      if (attempts >= 10) {
+        window.clearInterval(timer);
+      }
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [payload]);
 
   const locale: AppLocale = normalizeLocale(payload?.language);
   const t = getDict(locale);

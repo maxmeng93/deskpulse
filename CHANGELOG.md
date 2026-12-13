@@ -2,6 +2,17 @@
 
 All notable changes to DeskPulse (轻刻) are documented in this file.
 
+## [0.1.17] - 2026-12-13
+
+- 修复非全屏观看视频或在线会议时超过 5 分钟未操作键鼠误触发「离开电脑自动重置计时」的问题：新增系统媒体常亮锁检测（Windows `ES_DISPLAY_REQUIRED` / macOS `PreventUserIdleDisplaySleep`），非全屏看剧与开会期间准点弹出护眼与久坐提醒，暂停播放离开工位后依然正常自动重置。
+- 修复 Windows「全屏免打扰」在任务栏自动隐藏、无任务栏副屏或 Windows 11 系统壳层焦点下误判常规最大化窗口的问题，仅在真正的无标题栏全屏视频、演示放映或全屏游戏时免打扰顺延。
+- 提升 Windows 托盘后台定时可靠性并降低常驻内存：悬浮提醒关闭后及时回收 WebView2 实例并接入异常销毁与超时未响应自愈机制，豁免 Windows 11 `EcoQoS` 后台定时器节流，托盘提示改为异步分钟级刷新并引入 `QueryUnbiasedInterruptTime` 精确区分真实睡眠与线程抖动。
+
+EN:
+- Fixed hands-free windowed video playback and online meetings (>= 5 min without keyboard/mouse input) falsely triggering Smart Idle Reset: detected OS media display wake assertions (Windows `ES_DISPLAY_REQUIRED` / macOS `PreventUserIdleDisplaySleep`) so reminders fire on time during non-fullscreen viewing while still resetting when away from the desk.
+- Fixed Windows Fullscreen DND misclassifying maximized desktop windows (on auto-hidden taskbars or secondary monitors) and Windows 11 XAML shell surfaces, restricting deferral strictly to true fullscreen video, slideshows, and games.
+- Improved Windows background tray timer reliability and lowered idle RAM: closed dismissed HUD WebView2 instances with session-bound crash/timeout self-healing, opted out of Windows 11 `EcoQoS` timer throttling, decoupled non-blocking minute-level tray tooltip updates, and used `QueryUnbiasedInterruptTime` to distinguish real OS sleep from transient thread stalls.
+
 ## [0.1.16] - 2026-12-12
 
 - 修复 Windows 定时提醒弹窗触发后主窗口无法从系统托盘或桌面图标重新打开的问题：统一全部窗口的 WebView2 浏览器参数，通过独立工作队列串行化窗口创建，并完善最小化窗口还原与托盘左键唤醒。

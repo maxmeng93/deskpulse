@@ -98,7 +98,26 @@ export const BreakOverlayApp: React.FC = () => {
   );
 
   const loadOverlayPopup = useCallback(async () => {
-    const p = await api.getActivePopup();
+    const retryDelaysMs = [0, 120, 300];
+    let p: ActivePopupPayload | null = null;
+    let succeeded = false;
+    for (let i = 0; i < retryDelaysMs.length; i++) {
+      if (retryDelaysMs[i] > 0) {
+        await new Promise((r) => setTimeout(r, retryDelaysMs[i]));
+      }
+      try {
+        p = await api.getActivePopup();
+        succeeded = true;
+        break;
+      } catch (err) {
+        if (i === retryDelaysMs.length - 1) {
+          console.error("Failed to fetch overlay popup:", err);
+        }
+      }
+    }
+    if (!succeeded) {
+      return;
+    }
     if (!p) {
       setPayload(null);
       return;
@@ -129,6 +148,19 @@ export const BreakOverlayApp: React.FC = () => {
       unlisten.then((fn) => fn());
     };
   }, [loadOverlayPopup]);
+
+  useEffect(() => {
+    if (payload) return;
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      loadOverlayPopup();
+      if (attempts >= 10) {
+        window.clearInterval(timer);
+      }
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [payload, loadOverlayPopup]);
 
   useEffect(() => {
     if (!payload) return;

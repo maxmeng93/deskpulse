@@ -1,4 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use tauri::{
     AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
@@ -227,25 +228,94 @@ pub fn attach_main_close_destroy_hook(app: AppHandle, win: &WebviewWindow) {
     });
 }
 
+/// Tracks the active popup `session_id` currently bound to each popup window so an external close
+/// (`Alt+F4`, OS close, or WebView crash) immediately retires that exact session in `SharedState`
+/// without ever racing against a newly queued popup session.
+fn bind_popup_window_session(app: &AppHandle, label: &str, session_id: &str) -> Arc<Mutex<String>> {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+
+    static BOUND_SESSIONS: OnceLock<Mutex<HashMap<String, Arc<Mutex<String>>>>> = OnceLock::new();
+    let map = BOUND_SESSIONS.get_or_init(|| Mutex::new(HashMap::new()));
+    let cell = {
+        let mut guard = map.lock().unwrap();
+        let entry = guard
+            .entry(label.to_string())
+            .or_insert_with(|| Arc::new(Mutex::new(String::new())))
+            .clone();
+        if let Ok(mut s) = entry.lock() {
+            *s = session_id.to_string();
+        }
+        entry
+    };
+    let _ = app;
+    cell
+}
+
+fn attach_popup_destroy_recovery_hook(
+    app: AppHandle,
+    win: &WebviewWindow,
+    session_cell: Arc<Mutex<String>>,
+) {
+    win.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed) {
+            let sid = session_cell
+                .lock()
+                .ok()
+                .map(|s| s.clone())
+                .unwrap_or_default();
+            if !sid.is_empty() {
+                crate::on_popup_window_destroyed(&app, &sid);
+            }
+        }
+    });
+}
+
+/// Returns `true` if either `reminder-hud` or `break-overlay` currently exists and is visible on screen.
+pub fn is_any_popup_window_visible(app: &AppHandle) -> bool {
+    for label in [HUD_WINDOW_LABEL, OVERLAY_WINDOW_LABEL] {
+        if let Some(win) = app.get_webview_window(label) {
+            #[cfg(target_os = "windows")]
+            {
+                use windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+                if let Ok(hwnd) = win.hwnd() {
+                    let raw = hwnd.0 as windows_sys::Win32::Foundation::HWND;
+                    if unsafe { IsWindowVisible(raw) != 0 } {
+                        return true;
+                    }
+                }
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                if win.is_visible().unwrap_or(false) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 /// Shows the non-activating corner HUD popup on the user's currently active screen and Space
 /// (including over native macOS Full Screen app Spaces), accepting clicks on the very first tap.
 pub fn show_hud_popup(app: &AppHandle, expanded: bool) {
     let height_logical = if expanded { 508.0 } else { 276.0 };
-    show_hud_popup_with_height(app, height_logical);
+    show_hud_popup_with_height(app, height_logical, String::new());
 }
 
-pub fn show_hud_popup_with_height(app: &AppHandle, height_logical: f64) {
+pub fn show_hud_popup_with_height(app: &AppHandle, height_logical: f64, session_id: String) {
     dispatch_window_op(app, move |app_handle| {
         if let Some(ov) = app_handle.get_webview_window(OVERLAY_WINDOW_LABEL) {
             let _ = ov.close();
         }
         let width_logical = 392.0;
+        let session_cell = bind_popup_window_session(&app_handle, HUD_WINDOW_LABEL, &session_id);
 
         let win = if let Some(existing) = app_handle.get_webview_window(HUD_WINDOW_LABEL) {
             existing
         } else {
             #[allow(unused_mut)]
-        let mut builder = WebviewWindowBuilder::new(
+            let mut builder = WebviewWindowBuilder::new(
                 &app_handle,
                 HUD_WINDOW_LABEL,
                 WebviewUrl::App("index.html#/hud".into()),
@@ -273,9 +343,13 @@ pub fn show_hud_popup_with_height(app: &AppHandle, height_logical: f64) {
             }
 
             match builder.build() {
-                Ok(w) => w,
+                Ok(w) => {
+                    attach_popup_destroy_recovery_hook(app_handle.clone(), &w, session_cell);
+                    w
+                }
                 Err(err) => {
                     eprintln!("[DeskPulse] failed to build reminder HUD window: {err}");
+                    crate::recover_failed_popup_presentation(&app_handle, &session_id);
                     return;
                 }
             }
@@ -316,7 +390,9 @@ pub fn hide_hud_popup(app: &AppHandle) {
                 }
                 #[cfg(not(target_os = "macos"))]
                 {
-                    let _ = win.hide();
+                    // Close the HUD WebView2 on Windows when dismissed so an occluded hidden renderer
+                    // never suspends/stalls future popups and idle tray RAM drops to ~8 MB.
+                    let _ = win.close();
                 }
             }
             if let Some(ov) = app_for_ui.get_webview_window(OVERLAY_WINDOW_LABEL) {
@@ -327,8 +403,8 @@ pub fn hide_hud_popup(app: &AppHandle) {
 }
 
 /// Shows the immersive screen blur break overlay (Pro optional mode).
-pub fn show_break_overlay(app: &AppHandle) {
-    dispatch_window_op(app, |app_handle| {
+pub fn show_break_overlay(app: &AppHandle, session_id: String) {
+    dispatch_window_op(app, move |app_handle| {
         if let Some(hud) = app_handle.get_webview_window(HUD_WINDOW_LABEL) {
             let app_for_hud = app_handle.clone();
             run_on_ui_thread_sync(&app_handle, move || {
@@ -339,10 +415,13 @@ pub fn show_break_overlay(app: &AppHandle) {
                 }
                 #[cfg(not(target_os = "macos"))]
                 {
-                    let _ = hud.hide();
+                    let _ = hud.close();
                 }
             });
         }
+
+        let session_cell =
+            bind_popup_window_session(&app_handle, OVERLAY_WINDOW_LABEL, &session_id);
 
         if let Some(existing) = app_handle.get_webview_window(OVERLAY_WINDOW_LABEL) {
             let app_for_existing = app_handle.clone();
@@ -396,6 +475,7 @@ pub fn show_break_overlay(app: &AppHandle) {
 
         match builder.build() {
             Ok(win) => {
+                attach_popup_destroy_recovery_hook(app_handle.clone(), &win, session_cell);
                 run_on_ui_thread_sync(&app_handle, move || {
                     configure_non_activating_topmost(&win);
                     #[cfg(target_os = "macos")]
@@ -412,6 +492,7 @@ pub fn show_break_overlay(app: &AppHandle) {
             }
             Err(err) => {
                 eprintln!("[DeskPulse] failed to build break overlay window: {err}");
+                crate::recover_failed_popup_presentation(&app_handle, &session_id);
             }
         }
     });

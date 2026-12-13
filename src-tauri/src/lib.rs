@@ -10,7 +10,10 @@ pub mod tray;
 pub mod updater;
 
 use chrono::{Local, Timelike};
-use idle_and_dnd::{get_system_idle_secs, is_fullscreen_busy, is_session_locked};
+use idle_and_dnd::{
+    disable_windows_background_power_throttling, get_system_idle_secs, get_unbiased_awake_secs,
+    is_fullscreen_busy, is_media_keeping_display_awake, is_session_locked,
+};
 use license::{
     activate_license_remote, deactivate_license_remote, get_device_name, get_hardware_fingerprint,
     silent_validate_if_due, to_license_view, verify_persisted_license, FREE_PRO_TRIAL_LIMIT,
@@ -26,8 +29,9 @@ use models::{
     ReminderTask, SchedulerSnapshot, StatsHistory, TaskKind, TriggerConfig, WorkoutLogItem,
 };
 use platform_window::{
-    attach_main_close_destroy_hook, hide_hud_popup, open_or_focus_dashboard, resize_hud_popup,
-    show_break_overlay, show_hud_popup_with_height, MAIN_WINDOW_LABEL,
+    attach_main_close_destroy_hook, hide_hud_popup, is_any_popup_window_visible,
+    open_or_focus_dashboard, resize_hud_popup, show_break_overlay, show_hud_popup_with_height,
+    MAIN_WINDOW_LABEL,
 };
 use scheduler::{format_menubar_short, format_remaining_localized, SchedulerEngine};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -93,6 +97,7 @@ pub struct AppSharedState {
     pub license: PersistedLicense,
     pub scheduler: SchedulerEngine,
     pub active_popup: Option<ActivePopupPayload>,
+    pub active_popup_since_ts: Option<i64>,
     pub latest_update_info: Option<UpdateCheckInfo>,
     pub auto_update_gate: AutoUpdateGate,
     pub pending_workout_kind: Option<TaskKind>,
@@ -473,6 +478,7 @@ fn initial_hud_height_for_task(task: &ReminderTask) -> f64 {
 /// preview/workout launch, re-queue it (`+60s`, `snoozed = true`) so one-shot Countdowns or due
 /// reminders never become orphaned with `next_fire_ts == None` ("Pending").
 fn retire_replaced_active_popup(guard: &mut AppSharedState, now_ts: i64) {
+    guard.active_popup_since_ts = None;
     if let Some(prev) = guard.active_popup.take() {
         if !prev.preview_only {
             guard.scheduler.requeue_interrupted_due_task(now_ts, &prev.task);
@@ -483,9 +489,10 @@ fn retire_replaced_active_popup(guard: &mut AppSharedState, now_ts: i64) {
     }
 }
 
-/// When the user explicitly jumps from an active scheduled popup to the Dashboard Studio,
-/// finalize that scheduled reminder's lifecycle (auto-disabling one-shot Countdowns).
+/// When the user explicitly jumps from an active scheduled popup to the Dashboard Studio
+/// (or closes a popup window externally via `Alt+F4`), finalize that reminder's lifecycle.
 fn acknowledge_popup_on_dashboard_jump(guard: &mut AppSharedState, now_ts: i64) {
+    guard.active_popup_since_ts = None;
     if let Some(prev) = guard.active_popup.take() {
         if !prev.preview_only {
             let task_id = prev.task.id.clone();
@@ -510,14 +517,84 @@ fn acknowledge_popup_on_dashboard_jump(guard: &mut AppSharedState, now_ts: i64) 
     }
 }
 
+/// Called if building a popup WebView window fails so `active_popup` is immediately cleared and
+/// re-queued (`+60s`) rather than permanently blocking future reminders.
+pub fn recover_failed_popup_presentation(app: &AppHandle, failed_session_id: &str) {
+    if let Some(state) = app.try_state::<SharedState>() {
+        if let Ok(mut guard) = state.lock() {
+            let matches = guard
+                .active_popup
+                .as_ref()
+                .map(|p| failed_session_id.is_empty() || p.session_id == failed_session_id)
+                .unwrap_or(false);
+            if matches {
+                let now_ts = Local::now().timestamp();
+                retire_replaced_active_popup(&mut guard, now_ts);
+            }
+        }
+    }
+}
+
+/// Called when `reminder-hud` or `break-overlay` is destroyed (e.g. `Alt+F4` or WebView crash).
+/// Normal button actions already consume `active_popup` beforehand, so this is a no-op except when
+/// a popup window was closed externally without calling `complete_popup_action`.
+pub fn on_popup_window_destroyed(app: &AppHandle, destroyed_session_id: &str) {
+    if destroyed_session_id.is_empty() {
+        return;
+    }
+    if let Some(state) = app.try_state::<SharedState>() {
+        if let Ok(mut guard) = state.lock() {
+            let matches = guard
+                .active_popup
+                .as_ref()
+                .map(|p| p.session_id == destroyed_session_id)
+                .unwrap_or(false);
+            if matches {
+                let now_ts = Local::now().timestamp();
+                acknowledge_popup_on_dashboard_jump(&mut guard, now_ts);
+            }
+        }
+    }
+}
+
 fn present_active_popup(app: &AppHandle, payload: &ActivePopupPayload) {
+    let sid = payload.session_id.clone();
     if payload.is_pro && payload.task.popup_intensity == "overlay" {
-        show_break_overlay(app);
+        show_break_overlay(app, sid);
     } else {
-        show_hud_popup_with_height(app, initial_hud_height_for_task(&payload.task));
+        show_hud_popup_with_height(app, initial_hud_height_for_task(&payload.task), sid);
     }
     if payload.sound_enabled && payload.task.sound != "mute" {
         audio::play_notification_sound(app, &payload.task.sound, payload.sound_volume);
+    }
+}
+
+fn format_tray_tooltip_remaining(secs: i64, lang: &str) -> String {
+    if cfg!(target_os = "macos") {
+        return format_remaining_localized(secs, lang);
+    }
+    let en = lang == "en";
+    if secs <= 0 {
+        if en {
+            "due now".to_string()
+        } else {
+            "即将提醒".to_string()
+        }
+    } else if secs < 60 {
+        if en {
+            "< 1 min".to_string()
+        } else {
+            "< 1 分钟".to_string()
+        }
+    } else if secs < 3600 {
+        let mins = (secs + 59) / 60;
+        if en {
+            format!("{mins} min")
+        } else {
+            format!("{mins} 分钟")
+        }
+    } else {
+        format_remaining_localized(secs, lang)
     }
 }
 
@@ -554,6 +631,7 @@ fn trigger_task_now(
         }
         let p = build_active_popup_payload(&guard, task, true);
         guard.active_popup = Some(p.clone());
+        guard.active_popup_since_ts = Some(now_ts);
         p
     };
 
@@ -676,6 +754,7 @@ fn complete_popup_action(
         else {
             return Ok(());
         };
+        guard.active_popup_since_ts = None;
 
         let now_ts = Local::now().timestamp();
         let today = today_key();
@@ -1422,6 +1501,7 @@ pub fn trigger_instant_workout_from_tray(app: &AppHandle, task_id: &str) {
 
                 let payload = build_active_popup_payload(&guard, task, true);
                 guard.active_popup = Some(payload.clone());
+                guard.active_popup_since_ts = Some(now_ts);
                 fired = Some(payload);
             }
         }
@@ -1471,21 +1551,58 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
 
             let now_ts = Local::now().timestamp();
             let idle_secs = get_system_idle_secs();
+            let awake_secs = get_unbiased_awake_secs();
             let screen_locked = is_session_locked();
 
             let mut fired_payload: Option<(ActivePopupPayload, bool)> = None;
-            let mut dismiss_stale_popup_on_lock = false;
+            let mut dismiss_stale_popup = false;
             let mut tray_title = String::new();
             let mut tray_tooltip = "轻刻 DeskPulse".to_string();
             let mut snap_for_main: Option<SchedulerSnapshot> = None;
 
             if let Ok(mut guard) = shared.lock() {
+                // Self-heal orphaned or long-unattended popups so `active_popup` can never
+                // permanently block future reminders if a window failed to show, was hidden,
+                // or sat untouched/buried (e.g. Win+D) for >= 15 minutes.
+                if guard.active_popup.is_some() {
+                    let popup_age = guard
+                        .active_popup_since_ts
+                        .map(|ts| (now_ts - ts).max(0))
+                        .unwrap_or(0);
+                    if popup_age >= 15 && !is_any_popup_window_visible(&app) {
+                        retire_replaced_active_popup(&mut guard, now_ts);
+                    } else if popup_age >= 900 {
+                        let is_recurring_scheduled = guard
+                            .active_popup
+                            .as_ref()
+                            .map(|p| {
+                                !p.preview_only
+                                    && !matches!(p.task.trigger, TriggerConfig::Countdown { .. })
+                            })
+                            .unwrap_or(false);
+                        if is_recurring_scheduled {
+                            guard.active_popup = None;
+                            guard.active_popup_since_ts = None;
+                            dismiss_stale_popup = true;
+                        }
+                    }
+                }
+
                 let pro = is_pro_unlocked(&guard.license);
-                let smart_idle = pro && guard.settings.smart_idle_reset;
+                let idle_thresh = guard.settings.idle_threshold_secs;
+                // When the user is watching a windowed (non-fullscreen) video/TV show or attending a
+                // video meeting without touching mouse/keyboard for >= 5m (up to 45m cap), the player
+                // holds `ES_DISPLAY_REQUIRED` / `PreventUserIdleDisplaySleep`. Do not treat hands-free
+                // viewing as "walked away from computer" so sedentary & eye-rest reminders still fire.
+                let hands_free_media_active = !screen_locked
+                    && idle_secs >= (idle_thresh as u64)
+                    && idle_secs < 2700
+                    && is_media_keeping_display_awake();
+                let smart_idle =
+                    pro && guard.settings.smart_idle_reset && !hands_free_media_active;
                 let fullscreen_dnd = !screen_locked
                     && guard.settings.smart_fullscreen_dnd
                     && is_fullscreen_busy();
-                let idle_thresh = guard.settings.idle_threshold_secs;
                 let tasks_clone = guard.tasks.clone();
                 let popup_already_open = guard.active_popup.is_some();
                 let today = today_key();
@@ -1493,7 +1610,7 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
 
                 // Always advance scheduler clock & maintenance even while a popup is open or
                 // screen is locked so `last_tick_ts` never drifts into a false wake reset.
-                if let Some(due_task) = guard.scheduler.tick_with_lock_and_stats(
+                if let Some(due_task) = guard.scheduler.tick_with_lock_stats_and_awake(
                     now_ts,
                     &tasks_clone,
                     idle_secs,
@@ -1503,10 +1620,12 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                     screen_locked,
                     !popup_already_open,
                     today_stat_clone.as_ref(),
+                    awake_secs,
                 ) {
                     let use_overlay = pro && due_task.popup_intensity == "overlay";
                     let payload = build_active_popup_payload(&guard, due_task, false);
                     guard.active_popup = Some(payload.clone());
+                    guard.active_popup_since_ts = Some(now_ts);
                     fired_payload = Some((payload, use_overlay));
                     let _ = guard
                         .storage
@@ -1530,11 +1649,12 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                         .unwrap_or(false);
                     if should_retire {
                         if let Some(stale) = guard.active_popup.take() {
+                            guard.active_popup_since_ts = None;
                             let _ = guard.scheduler.mark_completed_or_skipped(now_ts, &stale.task);
                             let _ = guard
                                 .storage
                                 .save_scheduler_state(&guard.scheduler.export_state(now_ts));
-                            dismiss_stale_popup_on_lock = true;
+                            dismiss_stale_popup = true;
                         }
                     }
                 }
@@ -1562,12 +1682,12 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                     tray_tooltip = if en {
                         format!(
                             "DeskPulse · Paused ({})",
-                            format_remaining_localized(dnd_rem, &lang)
+                            format_tray_tooltip_remaining(dnd_rem, &lang)
                         )
                     } else {
                         format!(
                             "轻刻 DeskPulse · 已暂停（{}）",
-                            format_remaining_localized(dnd_rem, &lang)
+                            format_tray_tooltip_remaining(dnd_rem, &lang)
                         )
                     };
                 } else if let (Some(title), Some(rem)) =
@@ -1584,13 +1704,13 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                         format!(
                             "DeskPulse · Next: {} ({})",
                             title,
-                            format_remaining_localized(rem, &lang)
+                            format_tray_tooltip_remaining(rem, &lang)
                         )
                     } else {
                         format!(
                             "轻刻 DeskPulse · 下次：{}（{}）",
                             title,
-                            format_remaining_localized(rem, &lang)
+                            format_tray_tooltip_remaining(rem, &lang)
                         )
                     };
                 } else if en {
@@ -1602,28 +1722,49 @@ fn spawn_background_scheduler(app: AppHandle, shared: SharedState) {
                 }
             }
 
-            if let Some(tray) = app.tray_by_id(TRAY_ID) {
-                #[cfg(target_os = "macos")]
-                if last_tray_title.as_deref() != Some(tray_title.as_str()) {
-                    let _ = tray.set_title(Some(&tray_title));
-                    last_tray_title = Some(tray_title);
-                }
-                if last_tray_tooltip.as_deref() != Some(tray_tooltip.as_str()) {
-                    let _ = tray.set_tooltip(Some(&tray_tooltip));
-                    last_tray_tooltip = Some(tray_tooltip);
-                }
+            if dismiss_stale_popup {
+                hide_hud_popup(&app);
+            }
+
+            if let Some((ref payload, _use_overlay)) = fired_payload {
+                present_active_popup(&app, payload);
             }
 
             if let Some(snap) = snap_for_main {
                 let _ = app.emit_to(MAIN_WINDOW_LABEL, "scheduler-tick", snap);
             }
 
-            if dismiss_stale_popup_on_lock {
-                hide_hud_popup(&app);
-            }
-
-            if let Some((ref payload, _use_overlay)) = fired_payload {
-                present_active_popup(&app, payload);
+            // Update tray title/tooltip asynchronously on the main thread without blocking the
+            // Tokio scheduler loop (prevents Windows Shell_NotifyIconW stalls from causing >45s jumps).
+            let update_title = if cfg!(target_os = "macos")
+                && last_tray_title.as_deref() != Some(tray_title.as_str())
+            {
+                last_tray_title = Some(tray_title.clone());
+                Some(tray_title)
+            } else {
+                None
+            };
+            let update_tooltip = if last_tray_tooltip.as_deref() != Some(tray_tooltip.as_str()) {
+                last_tray_tooltip = Some(tray_tooltip.clone());
+                Some(tray_tooltip)
+            } else {
+                None
+            };
+            if update_title.is_some() || update_tooltip.is_some() {
+                let app_for_tray = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    if let Some(tray) = app_for_tray.tray_by_id(TRAY_ID) {
+                        #[cfg(target_os = "macos")]
+                        if let Some(ref t) = update_title {
+                            let _ = tray.set_title(Some(t));
+                        }
+                        #[cfg(not(target_os = "macos"))]
+                        let _ = &update_title;
+                        if let Some(ref tip) = update_tooltip {
+                            let _ = tray.set_tooltip(Some(tip));
+                        }
+                    }
+                });
             }
         }
     });
@@ -1656,6 +1797,7 @@ pub fn run() {
             serve_dpmedia_http_request(&media_root, &request)
         })
         .setup(|app| {
+            disable_windows_background_power_throttling();
             let data_dir = app
                 .path()
                 .app_data_dir()
@@ -1684,6 +1826,7 @@ pub fn run() {
                 license,
                 scheduler,
                 active_popup: None,
+                active_popup_since_ts: None,
                 latest_update_info: None,
                 auto_update_gate: AutoUpdateGate::default(),
                 pending_workout_kind: None,
@@ -1817,6 +1960,7 @@ mod tests {
             },
             scheduler,
             active_popup: None,
+            active_popup_since_ts: None,
             latest_update_info: None,
             auto_update_gate: AutoUpdateGate::default(),
             pending_workout_kind: None,
