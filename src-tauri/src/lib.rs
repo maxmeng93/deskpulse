@@ -12,7 +12,8 @@ pub mod updater;
 use chrono::{Local, Timelike};
 use idle_and_dnd::{
     disable_windows_background_power_throttling, get_system_idle_secs, get_unbiased_awake_secs,
-    is_fullscreen_busy, is_media_keeping_display_awake, is_session_locked,
+    init_windows_session_observer, is_fullscreen_busy, is_media_keeping_display_awake,
+    is_session_locked,
 };
 use license::{
     activate_license_remote, deactivate_license_remote, get_device_name, get_hardware_fingerprint,
@@ -558,6 +559,10 @@ pub fn on_popup_window_destroyed(app: &AppHandle, destroyed_session_id: &str) {
 }
 
 fn present_active_popup(app: &AppHandle, payload: &ActivePopupPayload) {
+    if !payload.preview_only && is_session_locked() {
+        recover_failed_popup_presentation(app, &payload.session_id);
+        return;
+    }
     let sid = payload.session_id.clone();
     if payload.is_pro && payload.task.popup_intensity == "overlay" {
         show_break_overlay(app, sid);
@@ -600,6 +605,9 @@ fn format_tray_tooltip_remaining(secs: i64, lang: &str) -> String {
 
 #[tauri::command]
 fn play_synth_audio(app: AppHandle, kind: String, id: String, volume: f32) {
+    if is_session_locked() {
+        return;
+    }
     if kind == "cue" {
         audio::play_phase_cue(&app, &id, volume);
     } else {
@@ -1798,6 +1806,7 @@ pub fn run() {
         })
         .setup(|app| {
             disable_windows_background_power_throttling();
+            init_windows_session_observer();
             let data_dir = app
                 .path()
                 .app_data_dir()
@@ -1909,7 +1918,9 @@ pub fn run() {
         RunEvent::Reopen { .. } => {
             open_or_focus_dashboard(app_handle);
         }
-        _ => {}
+        _ => {
+            let _ = app_handle;
+        }
     });
 }
 

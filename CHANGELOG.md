@@ -2,6 +2,15 @@
 
 All notable changes to DeskPulse (轻刻) are documented in this file.
 
+## [0.1.18] - 2026-12-14
+
+- 修复 Windows 10/11 点击「电源 → 锁定」（及 `Win + L`）后锁屏期间仍会触发定时提醒弹窗与提示音的问题：新增会话锁屏与显示器电源状态监听（`WTSRegisterSessionNotification` / `GUID_CONSOLE_DISPLAY_STATE`）、`WTSSessionInfoEx` 会话状态同步查询、`LockApp.exe` / `LogonUI.exe` / `.scr` 前台锁屏进程识别及输入桌面名称校验。
+- 加固锁屏临界竞态与计时冻结机制：在提醒窗口展示与提示音播放入口增加二次锁屏拦截并自动回退重排，锁屏期间冻结循环倒计时并在离开满阈值后自动重置完整周期。
+
+EN:
+- Fixed scheduled reminder popups and notification sounds still firing while locked on Windows 10/11 (via Start -> Power -> Lock or `Win + L`): combined WTS session & console display power event notifications (`WTSRegisterSessionNotification` / `GUID_CONSOLE_DISPLAY_STATE`), synchronous `WTSSessionInfoEx` queries, foreground `LockApp.exe` / `LogonUI.exe` / `.scr` detection, and active input desktop verification.
+- Hardened lock-boundary race protection and timer freezing: added secondary lock guards right before window presentation and audio playback with automatic re-queue recovery, keeping interval timers frozen during brief locks and resetting them cleanly after long locks.
+
 ## [0.1.17] - 2026-12-13
 
 - 修复非全屏观看视频或在线会议时超过 5 分钟未操作键鼠误触发「离开电脑自动重置计时」的问题：新增系统媒体常亮锁检测（Windows `ES_DISPLAY_REQUIRED` / macOS `PreventUserIdleDisplaySleep`），非全屏看剧与开会期间准点弹出护眼与久坐提醒，暂停播放离开工位后依然正常自动重置。

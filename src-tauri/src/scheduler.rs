@@ -371,7 +371,7 @@ impl SchedulerEngine {
                         // reset sitting intervals to a fresh full cycle so unlocking starts clean.
                         entry.next_fire_ts = Some(now_ts + full_secs);
                         entry.snoozed = false;
-                    } else if dt > 0 && dt <= 45 {
+                    } else if dt > 0 {
                         // Brief screen lock: freeze remaining seconds in place instead of draining to 00:00.
                         if let Some(f_ts) = entry.next_fire_ts.as_mut() {
                             *f_ts += dt;
@@ -533,14 +533,15 @@ impl SchedulerEngine {
             }
         }
 
-        // 3. OS Screen Lock / Display Sleep (applies to ALL tiers, even when Mac does not sleep)
+        // 3. OS Screen Lock / Display Sleep (applies to ALL tiers, even when PC does not sleep)
         let reset_threshold = (idle_threshold_secs.max(60)) as i64;
         if screen_locked {
             let lock_start = *self.locked_since_ts.get_or_insert(prev_tick_ts.min(now_ts));
             let locked_duration = (now_ts - lock_start).max(0);
+            let freeze_dt = if system_slept { 0 } else { jump };
             self.maintain_locked_timers(
                 now_ts,
-                jump,
+                freeze_dt,
                 locked_duration,
                 reset_threshold,
                 tasks,
@@ -1714,5 +1715,66 @@ mod tests {
         );
         let snap = sched.snapshot(t0 + 2710, &tasks, 0);
         assert_eq!(snap.statuses[0].seconds_remaining, Some(1200));
+    }
+
+    #[test]
+    fn locked_screen_with_over_45s_awake_tick_freezes_without_draining_or_firing() {
+        let t0 = 1_765_000_000;
+        let mut task = sample_interval_task(20); // 1200s
+        task.trigger = TriggerConfig::Interval {
+            every_minutes: 20,
+            reset_on_idle: false,
+        };
+        let tasks = vec![task];
+        let mut sched = SchedulerEngine::new(t0, &tasks);
+
+        // Run unlocked up to 1160s (40s remaining)
+        assert!(sched
+            .tick_with_lock_stats_and_awake(
+                t0,
+                &tasks,
+                0,
+                300,
+                false,
+                false,
+                false,
+                true,
+                None,
+                Some(5_000),
+            )
+            .is_none());
+        assert!(sched
+            .tick_with_lock_stats_and_awake(
+                t0 + 1160,
+                &tasks,
+                0,
+                300,
+                false,
+                false,
+                false,
+                true,
+                None,
+                Some(6_160),
+            )
+            .is_none());
+        assert_eq!(sched.snapshot(t0 + 1160, &tasks, 0).nearest_seconds, Some(40));
+
+        // User locks screen and an awake background tick takes 60s (`t0 + 1220`, awake = `6_220`, past 1200s):
+        // must NOT fire while locked and must preserve all 40 remaining seconds!
+        assert!(sched
+            .tick_with_lock_stats_and_awake(
+                t0 + 1220,
+                &tasks,
+                60,
+                300,
+                false,
+                false,
+                true,
+                true,
+                None,
+                Some(6_220),
+            )
+            .is_none());
+        assert_eq!(sched.snapshot(t0 + 1220, &tasks, 60).nearest_seconds, Some(40));
     }
 }

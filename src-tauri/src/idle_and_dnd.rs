@@ -794,6 +794,416 @@ fn is_macos_session_locked() -> bool {
     })
 }
 
+/// Checks whether a Win32 process executable path belongs to the Windows 10/11 Lock Screen
+/// (`LockApp.exe` / `LockAppHost.exe` running on the `Default` desktop), credential prompt
+/// (`LogonUI.exe`), or an active `.scr` screensaver executable.
+pub fn is_windows_lock_or_screensaver_process_path(image_path: &str) -> bool {
+    let trimmed = image_path.trim().trim_matches('\0');
+    if trimmed.is_empty() {
+        return false;
+    }
+    let basename = trimmed
+        .rsplit(['\\', '/'])
+        .next()
+        .unwrap_or(trimmed)
+        .trim();
+    if basename.is_empty() {
+        return false;
+    }
+    let lower = basename.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "lockapp.exe" | "lockapphost.exe" | "logonui.exe"
+    ) || lower.ends_with(".scr")
+}
+
+/// Returns `true` when the active Win32 input desktop name is non-empty and differs from the
+/// standard interactive user desktop `"Default"` (e.g. `"Winlogon"` or `"Screen-saver"`).
+pub fn is_non_default_windows_input_desktop_name(desktop_name: &str) -> bool {
+    let trimmed = desktop_name.trim_matches('\0').trim();
+    !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("Default")
+}
+
+/// Pure multi-signal decision helper for Windows 10/11 session lock, Fast User Switching,
+/// screensaver, and display-off detection.
+///
+/// On Windows 10/11, clicking Start -> Power/Account -> Lock (`Win+L`) displays `LockApp.exe`
+/// directly on the `"Default"` desktop before switching to `LogonUI.exe` (`"Winlogon"`), so
+/// `OpenInputDesktop` alone returns a valid `"Default"` handle and misses the lock state.
+/// Combining WTS session events/flags, foreground `LockApp.exe`/`LogonUI.exe` inspection,
+/// input desktop verification, screensaver state, and console display power state eliminates
+/// both false negatives and false positives.
+pub fn evaluate_windows_session_locked(
+    event_session_locked: bool,
+    event_display_off: bool,
+    wts_connect_active: Option<bool>,
+    wts_lock_flag: Option<bool>,
+    input_desktop_inaccessible_or_non_default: bool,
+    foreground_is_lock_or_screensaver: bool,
+    screensaver_running: bool,
+) -> bool {
+    if input_desktop_inaccessible_or_non_default
+        || foreground_is_lock_or_screensaver
+        || screensaver_running
+    {
+        return true;
+    }
+    if wts_connect_active == Some(false) {
+        return true;
+    }
+    if wts_lock_flag == Some(true) {
+        return true;
+    }
+    if event_session_locked || event_display_off {
+        return true;
+    }
+    false
+}
+
+/// Starts a lightweight background observer on Windows that subscribes to kernel/LSM session
+/// lock/unlock notifications (`WTSRegisterSessionNotification` -> `WM_WTSSESSION_CHANGE`) and
+/// monitor power notifications (`RegisterPowerSettingNotification` -> `GUID_CONSOLE_DISPLAY_STATE`).
+/// Safe and idempotent to call multiple times; no-op on non-Windows platforms.
+pub fn init_windows_session_observer() {
+    #[cfg(target_os = "windows")]
+    windows_session::ensure_observer_started();
+}
+
+#[cfg(target_os = "windows")]
+mod windows_session {
+    use super::{
+        evaluate_windows_session_locked, get_system_idle_secs,
+        is_non_default_windows_input_desktop_name, is_windows_lock_or_screensaver_process_path,
+    };
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Once;
+    use windows_sys::core::GUID;
+    use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::System::Power::{
+        RegisterPowerSettingNotification, POWERBROADCAST_SETTING,
+    };
+    use windows_sys::Win32::System::RemoteDesktop::{
+        ProcessIdToSessionId, WTSFreeMemory, WTSGetActiveConsoleSessionId,
+        WTSQuerySessionInformationW, WTSRegisterSessionNotification, WTSActive, WTSConnected,
+        WTSSessionInfoEx, NOTIFY_FOR_THIS_SESSION, WTSINFOEXW, WTS_CURRENT_SERVER_HANDLE,
+        WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK, WTS_SESSIONSTATE_UNLOCK,
+    };
+    use windows_sys::Win32::System::StationsAndDesktops::{
+        CloseDesktop, GetUserObjectInformationW, OpenInputDesktop, DESKTOP_READOBJECTS,
+        DESKTOP_SWITCHDESKTOP, UOI_NAME,
+    };
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowExW, GetForegroundWindow,
+        GetMessageW, GetWindowThreadProcessId, IsWindowVisible, KillTimer, RegisterClassW,
+        SetTimer, SystemParametersInfoW, TranslateMessage, DEVICE_NOTIFY_WINDOW_HANDLE, MSG,
+        PBT_POWERSETTINGCHANGE, SPI_GETSCREENSAVERRUNNING, WM_POWERBROADCAST, WM_TIMER,
+        WM_WTSSESSION_CHANGE, WNDCLASSW, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+    };
+
+    static OBSERVER_INIT: Once = Once::new();
+    static WIN_SESSION_LOCKED_BY_EVENT: AtomicBool = AtomicBool::new(false);
+    static WIN_DISPLAY_OFF_BY_EVENT: AtomicBool = AtomicBool::new(false);
+
+    const WTS_RETRY_TIMER_ID: usize = 1;
+    // GUID_CONSOLE_DISPLAY_STATE = {6FE69556-704A-47A0-8F24-C28D936FDA47}
+    const CONSOLE_DISPLAY_STATE_GUID: GUID =
+        GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
+
+    unsafe extern "system" fn session_observer_wndproc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        match msg {
+            WM_WTSSESSION_CHANGE => {
+                match wparam as u32 {
+                    WTS_SESSION_LOCK => {
+                        WIN_SESSION_LOCKED_BY_EVENT.store(true, Ordering::SeqCst);
+                    }
+                    WTS_SESSION_UNLOCK => {
+                        WIN_SESSION_LOCKED_BY_EVENT.store(false, Ordering::SeqCst);
+                    }
+                    _ => {}
+                }
+                0
+            }
+            WM_POWERBROADCAST => {
+                if (wparam as u32) == PBT_POWERSETTINGCHANGE && lparam != 0 {
+                    let setting = &*(lparam as *const POWERBROADCAST_SETTING);
+                    let g = setting.PowerSetting;
+                    let c = CONSOLE_DISPLAY_STATE_GUID;
+                    if (g.data1, g.data2, g.data3, g.data4)
+                        == (c.data1, c.data2, c.data3, c.data4)
+                        && setting.DataLength >= 4
+                    {
+                        let state = std::ptr::read_unaligned(setting.Data.as_ptr() as *const u32);
+                        // 0 = PowerMonitorOff, 1 = PowerMonitorOn, 2 = PowerMonitorDim
+                        WIN_DISPLAY_OFF_BY_EVENT.store(state == 0, Ordering::SeqCst);
+                    }
+                }
+                0
+            }
+            WM_TIMER => {
+                if wparam == WTS_RETRY_TIMER_ID
+                    && WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) != 0
+                {
+                    let _ = KillTimer(hwnd, WTS_RETRY_TIMER_ID);
+                }
+                0
+            }
+            _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+        }
+    }
+
+    pub fn ensure_observer_started() {
+        OBSERVER_INIT.call_once(|| {
+            let _ = std::thread::Builder::new()
+                .name("deskpulse-win-session".to_string())
+                .spawn(|| unsafe {
+                    let class_name = windows_sys::core::w!("DeskPulseSessionObserverWnd");
+                    let wc = WNDCLASSW {
+                        style: 0,
+                        lpfnWndProc: Some(session_observer_wndproc),
+                        cbClsExtra: 0,
+                        cbWndExtra: 0,
+                        hInstance: std::ptr::null_mut(),
+                        hIcon: std::ptr::null_mut(),
+                        hCursor: std::ptr::null_mut(),
+                        hbrBackground: std::ptr::null_mut(),
+                        lpszMenuName: std::ptr::null(),
+                        lpszClassName: class_name,
+                    };
+                    let _ = RegisterClassW(&wc);
+
+                    // Hidden top-level window (never shown -> IsWindowVisible == FALSE, zero taskbar/Alt-Tab presence)
+                    // receives both targeted WTS session notifications and display power notifications.
+                    let hwnd = CreateWindowExW(
+                        0,
+                        class_name,
+                        class_name,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        std::ptr::null_mut(),
+                        std::ptr::null_mut(),
+                        std::ptr::null_mut(),
+                        std::ptr::null(),
+                    );
+                    if hwnd.is_null() {
+                        return;
+                    }
+
+                    if WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) == 0 {
+                        // Retry every 5s if TermService has not finished initializing right after boot
+                        let _ = SetTimer(hwnd, WTS_RETRY_TIMER_ID, 5000, None);
+                    }
+                    let _ = RegisterPowerSettingNotification(
+                        hwnd,
+                        &CONSOLE_DISPLAY_STATE_GUID,
+                        DEVICE_NOTIFY_WINDOW_HANDLE,
+                    );
+
+                    let mut msg: MSG = std::mem::zeroed();
+                    while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+                        TranslateMessage(&msg);
+                        DispatchMessageW(&msg);
+                    }
+                });
+        });
+    }
+
+    unsafe fn probe_input_desktop_inaccessible_or_non_default() -> bool {
+        let hdesk = OpenInputDesktop(0, 0, DESKTOP_READOBJECTS | DESKTOP_SWITCHDESKTOP);
+        if hdesk.is_null() {
+            return true;
+        }
+        let mut name_buf = [0u16; 128];
+        let mut needed: u32 = 0;
+        let ok = GetUserObjectInformationW(
+            hdesk,
+            UOI_NAME,
+            name_buf.as_mut_ptr() as *mut core::ffi::c_void,
+            (name_buf.len() * std::mem::size_of::<u16>()) as u32,
+            &mut needed,
+        );
+        let _ = CloseDesktop(hdesk);
+        if ok == 0 {
+            return false;
+        }
+        let end = name_buf
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(name_buf.len());
+        let name = String::from_utf16_lossy(&name_buf[..end]);
+        is_non_default_windows_input_desktop_name(&name)
+    }
+
+    unsafe fn query_process_image_path(pid: u32) -> Option<String> {
+        if pid == 0 {
+            return None;
+        }
+        let hproc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if hproc.is_null() {
+            return None;
+        }
+        let mut buf = [0u16; 320];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(hproc, 0, buf.as_mut_ptr(), &mut len);
+        let _ = CloseHandle(hproc);
+        if ok != 0 && len > 0 {
+            Some(String::from_utf16_lossy(&buf[..(len as usize)]))
+        } else {
+            None
+        }
+    }
+
+    unsafe fn probe_foreground_lock_or_screensaver() -> (bool, bool) {
+        let fg = GetForegroundWindow();
+        if fg.is_null() {
+            return (false, false);
+        }
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(fg, &mut pid);
+        if let Some(path) = query_process_image_path(pid) {
+            if is_windows_lock_or_screensaver_process_path(&path) {
+                return (true, false);
+            }
+            let basename = path.rsplit(['\\', '/']).next().unwrap_or(&path);
+            if basename.eq_ignore_ascii_case("applicationframehost.exe") {
+                // Unwrap UWP ApplicationFrameWindow -> child Windows.UI.Core.CoreWindow to catch
+                // LockApp.exe when hosted inside ApplicationFrameHost.
+                let core_child = FindWindowExW(
+                    fg,
+                    std::ptr::null_mut(),
+                    windows_sys::core::w!("Windows.UI.Core.CoreWindow"),
+                    std::ptr::null(),
+                );
+                if !core_child.is_null() {
+                    let mut child_pid: u32 = 0;
+                    GetWindowThreadProcessId(core_child, &mut child_pid);
+                    if child_pid != 0 && child_pid != pid {
+                        if let Some(child_path) = query_process_image_path(child_pid) {
+                            if is_windows_lock_or_screensaver_process_path(&child_path) {
+                                return (true, false);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        (false, IsWindowVisible(fg) != 0)
+    }
+
+    unsafe fn probe_wts_session_state() -> (Option<bool>, Option<bool>, bool) {
+        let mut buf: windows_sys::core::PWSTR = std::ptr::null_mut();
+        let mut bytes: u32 = 0;
+        let mut connect_active: Option<bool> = None;
+        let mut lock_flag: Option<bool> = None;
+        let mut session_id_opt: Option<u32> = None;
+
+        let ok = WTSQuerySessionInformationW(
+            WTS_CURRENT_SERVER_HANDLE,
+            WTS_CURRENT_SESSION,
+            WTSSessionInfoEx,
+            &mut buf,
+            &mut bytes,
+        );
+        if ok != 0 && !buf.is_null() && (bytes as usize) >= std::mem::size_of::<WTSINFOEXW>() {
+            let info = &*(buf as *const WTSINFOEXW);
+            if info.Level == 1 {
+                let lvl1 = &info.Data.WTSInfoExLevel1;
+                session_id_opt = Some(lvl1.SessionId);
+                connect_active =
+                    Some(lvl1.SessionState == WTSActive || lvl1.SessionState == WTSConnected);
+                let flags = lvl1.SessionFlags as u32;
+                if flags == WTS_SESSIONSTATE_LOCK {
+                    lock_flag = Some(true);
+                } else if flags == WTS_SESSIONSTATE_UNLOCK {
+                    lock_flag = Some(false);
+                }
+            }
+        }
+        if !buf.is_null() {
+            WTSFreeMemory(buf as *mut core::ffi::c_void);
+        }
+
+        let console_sid = WTSGetActiveConsoleSessionId();
+        let current_sid = session_id_opt.unwrap_or_else(|| {
+            let mut sid: u32 = 0;
+            if ProcessIdToSessionId(std::process::id(), &mut sid) != 0 {
+                sid
+            } else {
+                console_sid
+            }
+        });
+        let is_local_console = console_sid != 0xFFFF_FFFF && current_sid == console_sid;
+
+        (connect_active, lock_flag, is_local_console)
+    }
+
+    unsafe fn probe_screensaver_running() -> bool {
+        let mut running: i32 = 0;
+        let ok = SystemParametersInfoW(
+            SPI_GETSCREENSAVERRUNNING,
+            0,
+            &mut running as *mut i32 as *mut core::ffi::c_void,
+            0,
+        );
+        ok != 0 && running != 0
+    }
+
+    pub fn is_windows_session_locked() -> bool {
+        ensure_observer_started();
+
+        unsafe {
+            let input_non_default = probe_input_desktop_inaccessible_or_non_default();
+            let (fg_is_lock, has_visible_fg) = probe_foreground_lock_or_screensaver();
+            let screensaver = probe_screensaver_running();
+            let (wts_connect_active, wts_lock_flag, is_local_console) = probe_wts_session_state();
+
+            let mut event_locked = WIN_SESSION_LOCKED_BY_EVENT.load(Ordering::SeqCst);
+            let mut display_off =
+                is_local_console && WIN_DISPLAY_OFF_BY_EVENT.load(Ordering::SeqCst);
+
+            // Self-heal event latches if an unlock or monitor-wake message was ever coalesced across
+            // sleep/hibernation while the user is demonstrably interacting with an unlocked desktop.
+            if (event_locked || display_off)
+                && !input_non_default
+                && !fg_is_lock
+                && !screensaver
+                && has_visible_fg
+                && wts_connect_active != Some(false)
+                && get_system_idle_secs() < 2
+            {
+                if event_locked && wts_lock_flag == Some(false) {
+                    WIN_SESSION_LOCKED_BY_EVENT.store(false, Ordering::SeqCst);
+                    event_locked = false;
+                }
+                if display_off && !event_locked && wts_lock_flag != Some(true) {
+                    WIN_DISPLAY_OFF_BY_EVENT.store(false, Ordering::SeqCst);
+                    display_off = false;
+                }
+            }
+
+            evaluate_windows_session_locked(
+                event_locked,
+                display_off,
+                wts_connect_active,
+                wts_lock_flag,
+                input_non_default,
+                fg_is_lock,
+                screensaver,
+            )
+        }
+    }
+}
+
 /// Checks whether the user's OS session is currently locked, switched out, in screensaver,
 /// or has all displays powered off (even when the computer itself has not entered system sleep).
 pub fn is_session_locked() -> bool {
@@ -804,19 +1214,7 @@ pub fn is_session_locked() -> bool {
 
     #[cfg(target_os = "windows")]
     {
-        use windows_sys::Win32::System::StationsAndDesktops::{
-            CloseDesktop, OpenInputDesktop, DESKTOP_SWITCHDESKTOP,
-        };
-
-        unsafe {
-            // When Windows is locked (Win+L -> Winlogon secure desktop), OpenInputDesktop returns null.
-            let hdesk = OpenInputDesktop(0, 0, DESKTOP_SWITCHDESKTOP);
-            if hdesk.is_null() {
-                return true;
-            }
-            let _ = CloseDesktop(hdesk);
-            false
-        }
+        windows_session::is_windows_session_locked()
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -911,7 +1309,99 @@ mod tests {
     }
 
     #[test]
+    fn windows_session_lock_detects_lockapp_on_default_desktop_wts_and_winlogon() {
+        // Process path classification: LockApp.exe (Windows 10/11 Lock Screen curtain on Default desktop),
+        // LogonUI.exe (credential screen), and .scr screensavers must match; regular apps must not.
+        assert!(is_windows_lock_or_screensaver_process_path(
+            r"C:\Windows\SystemApps\Microsoft.LockApp_cw5n1h2txyewy\LockApp.exe"
+        ));
+        assert!(is_windows_lock_or_screensaver_process_path(
+            r"C:\Windows\System32\LogonUI.exe"
+        ));
+        assert!(is_windows_lock_or_screensaver_process_path(
+            r"C:\Windows\System32\Mystify.scr"
+        ));
+        assert!(!is_windows_lock_or_screensaver_process_path(
+            r"C:\Windows\explorer.exe"
+        ));
+        assert!(!is_windows_lock_or_screensaver_process_path(
+            r"C:\Windows\System32\ApplicationFrameHost.exe"
+        ));
+
+        // Desktop name classification: "Default" is unlocked interactive desktop; "Winlogon" / "Screen-saver" are locked.
+        assert!(!is_non_default_windows_input_desktop_name("Default"));
+        assert!(!is_non_default_windows_input_desktop_name("default\0"));
+        assert!(is_non_default_windows_input_desktop_name("Winlogon"));
+        assert!(is_non_default_windows_input_desktop_name("Screen-saver"));
+
+        // Normal unlocked active workstation -> FALSE
+        assert!(!evaluate_windows_session_locked(
+            false,
+            false,
+            Some(true),
+            Some(false),
+            false,
+            false,
+            false,
+        ));
+
+        // Clicking Start -> Power -> Lock on Win10/11: OpenInputDesktop STILL points to "Default"
+        // (`input_desktop_inaccessible_or_non_default == false`), while WTS event, WTS SessionFlags,
+        // or foreground LockApp.exe each independently detect the lock state -> MUST BE TRUE!
+        assert!(evaluate_windows_session_locked(
+            true,
+            false,
+            Some(true),
+            None,
+            false,
+            false,
+            false,
+        ));
+        assert!(evaluate_windows_session_locked(
+            false,
+            false,
+            Some(true),
+            Some(true),
+            false,
+            false,
+            false,
+        ));
+        assert!(evaluate_windows_session_locked(
+            false,
+            false,
+            Some(true),
+            None,
+            false,
+            true,
+            false,
+        ));
+
+        // Fast User Switching / disconnected session (`wts_connect_active == Some(false)`) -> TRUE
+        assert!(evaluate_windows_session_locked(
+            false,
+            false,
+            Some(false),
+            Some(false),
+            false,
+            false,
+            false,
+        ));
+
+        // Monitor sleep without lock (`GUID_CONSOLE_DISPLAY_STATE == 0`) -> TRUE
+        assert!(evaluate_windows_session_locked(
+            false,
+            true,
+            Some(true),
+            Some(false),
+            false,
+            false,
+            false,
+        ));
+    }
+
+    #[test]
     fn session_lock_probe_executes_safely() {
+        init_windows_session_observer();
         let _ = is_session_locked();
         let _ = is_fullscreen_busy();
         let _ = get_unbiased_awake_secs();

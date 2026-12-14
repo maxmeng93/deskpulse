@@ -305,6 +305,10 @@ pub fn show_hud_popup(app: &AppHandle, expanded: bool) {
 
 pub fn show_hud_popup_with_height(app: &AppHandle, height_logical: f64, session_id: String) {
     dispatch_window_op(app, move |app_handle| {
+        if crate::idle_and_dnd::is_session_locked() {
+            crate::recover_failed_popup_presentation(&app_handle, &session_id);
+            return;
+        }
         if let Some(ov) = app_handle.get_webview_window(OVERLAY_WINDOW_LABEL) {
             let _ = ov.close();
         }
@@ -405,6 +409,10 @@ pub fn hide_hud_popup(app: &AppHandle) {
 /// Shows the immersive screen blur break overlay (Pro optional mode).
 pub fn show_break_overlay(app: &AppHandle, session_id: String) {
     dispatch_window_op(app, move |app_handle| {
+        if crate::idle_and_dnd::is_session_locked() {
+            crate::recover_failed_popup_presentation(&app_handle, &session_id);
+            return;
+        }
         if let Some(hud) = app_handle.get_webview_window(HUD_WINDOW_LABEL) {
             let app_for_hud = app_handle.clone();
             run_on_ui_thread_sync(&app_handle, move || {
