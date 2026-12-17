@@ -2,6 +2,15 @@
 
 All notable changes to DeskPulse (轻刻) are documented in this file.
 
+## [0.1.19] - 2026-12-17
+
+- 修复提醒弹窗开始跟练后切换桌面空间（macOS 触控板横滑切换 Space / 全屏视图 / 调度中心，以及 Windows 虚拟桌面切换 / 窗口遮挡恢复）时运动进度被重置回未开始状态的问题：新增弹窗会话身份守卫，同一 `session_id` 触发 `visibilitychange` 时完整保留进行中的训练进度、动作要领抽屉、模式选择与展开尺寸。
+- 优化切屏动画与窗口遮挡期间的倒计时连续性，并加固多屏缩放定位：在 `requestAnimationFrame` 之外增加 `200ms` 定时器兜底，避免 WebView 挂起帧回调导致计时与节拍提示音停顿；已打开的悬浮卡在展开或收起时固定在当前所在显示器，不再跨屏跳动。
+
+EN:
+- Fixed active guided workouts in the reminder popup resetting back to the unstarted prompt state when switching Desktop Spaces, Full Screen views, or virtual desktops (macOS trackpad Space swipes / Mission Control and Windows virtual desktop / occlusion transitions): added popup session identity guarding so `visibilitychange` events for an already-active `session_id` preserve workout progress, open form-guide drawers, selected modes, and expanded window dimensions.
+- Kept countdowns and audio phase cues continuous across Space transitions and multi-monitor setups: added a `200ms` fallback heartbeat alongside `requestAnimationFrame` so WebView frame-callback throttling never stalls workout timers, and anchored HUD expand/collapse resizing to the window's current monitor.
+
 ## [0.1.18] - 2026-12-14
 
 - 修复 Windows 10/11 点击「电源 → 锁定」（及 `Win + L`）后锁屏期间仍会触发定时提醒弹窗与提示音的问题：新增会话锁屏与显示器电源状态监听（`WTSRegisterSessionNotification` / `GUID_CONSOLE_DISPLAY_STATE`）、`WTSSessionInfoEx` 会话状态同步查询、`LockApp.exe` / `LogonUI.exe` / `.scr` 前台锁屏进程识别及输入桌面名称校验。

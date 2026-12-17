@@ -9,6 +9,10 @@ import {
   resolveTaskCopy,
 } from "../../i18n";
 import { resolveTaskTraining } from "../../lib/trainingResolver";
+import {
+  decidePopupFetchDisposition,
+  resolvePopupSessionKey,
+} from "../../lib/popupSessionGuard";
 import { TrainingVisualStage } from "../../components/animations/TrainingVisualStage";
 import { playNotificationSound, playPhaseCue, SoundPreset } from "../../lib/soundSynth";
 import { BrandGlyph } from "../../components/icons/DeskPulseIcons";
@@ -31,6 +35,7 @@ export const BreakOverlayApp: React.FC = () => {
   const [elapsedMs, setElapsedMs] = useState(0);
   const [holdProgress, setHoldProgress] = useState(0);
   const holdTimer = useRef<number | null>(null);
+  const activeSessionRef = useRef<string | null>(null);
   const submittedSessionRef = useRef<string | null>(null);
   const playedArrivalSessionRef = useRef<string | null>(null);
   const lastCueKeyRef = useRef<string>("0:0");
@@ -83,11 +88,10 @@ export const BreakOverlayApp: React.FC = () => {
     }) => {
       const curPayload = latestRef.current.payload;
       if (!curPayload) return;
-      const sid =
-        curPayload.session_id ??
-        `${curPayload.task.id}@${curPayload.triggered_at}`;
+      const sid = resolvePopupSessionKey(curPayload);
       if (submittedSessionRef.current === sid) return;
       submittedSessionRef.current = sid;
+      activeSessionRef.current = null;
       api.completePopupAction({
         sessionId: curPayload.session_id ?? null,
         taskId: curPayload.task.id,
@@ -118,22 +122,42 @@ export const BreakOverlayApp: React.FC = () => {
     if (!succeeded) {
       return;
     }
-    if (!p) {
+
+    const decision = decidePopupFetchDisposition({
+      incoming: p,
+      activeSessionKey: activeSessionRef.current,
+      submittedSessionKey: submittedSessionRef.current,
+    });
+
+    if (decision.kind === "clear") {
+      activeSessionRef.current = null;
       setPayload(null);
       return;
     }
+    if (
+      decision.kind === "ignore_submitted" ||
+      decision.kind === "preserve_active"
+    ) {
+      return;
+    }
+
+    const nextPayload = decision.payload;
+    const sid = decision.sessionKey;
+    activeSessionRef.current = sid;
     submittedSessionRef.current = null;
     lastCueKeyRef.current = "0:0";
     setElapsedMs(0);
     setHoldProgress(0);
-    setPayload(p);
-    const sid = p.session_id ?? `${p.task.id}@${p.triggered_at}`;
+    setPayload(nextPayload);
     if (!isTauriRuntime() && playedArrivalSessionRef.current !== sid) {
       playedArrivalSessionRef.current = sid;
-      if ((p.sound_enabled ?? true) && p.task.sound !== "mute") {
+      if (
+        (nextPayload.sound_enabled ?? true) &&
+        nextPayload.task.sound !== "mute"
+      ) {
         playNotificationSound(
-          (p.task.sound as SoundPreset) || "bowl",
-          Math.max(0.05, p.sound_volume ?? 0.65)
+          (nextPayload.task.sound as SoundPreset) || "bowl",
+          Math.max(0.05, nextPayload.sound_volume ?? 0.65)
         );
       }
     }
@@ -144,8 +168,15 @@ export const BreakOverlayApp: React.FC = () => {
     const unlisten = listen("hud-payload-updated", () => {
       loadOverlayPopup();
     });
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        loadOverlayPopup();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       unlisten.then((fn) => fn());
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [loadOverlayPopup]);
 
@@ -168,14 +199,18 @@ export const BreakOverlayApp: React.FC = () => {
     lastCueKeyRef.current = "0:0";
 
     let rafId = 0;
+    let finished = false;
     let lastTs = performance.now();
     let accMs = 0;
 
-    const tick = (now: number) => {
-      const dt = Math.min(250, Math.max(0, now - lastTs));
+    const advance = (now: number) => {
+      if (finished) return;
+      const dt = Math.min(1500, Math.max(0, now - lastTs));
+      if (dt <= 0) return;
       lastTs = now;
       accMs += dt;
       if (accMs >= totalDurationMs) {
+        finished = true;
         setElapsedMs(totalDurationMs);
         const cur = latestRef.current.payload;
         if (cur && (cur.sound_enabled ?? true)) {
@@ -189,11 +224,25 @@ export const BreakOverlayApp: React.FC = () => {
         return;
       }
       setElapsedMs(accMs);
-      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const tick = (now: number) => {
+      advance(now);
+      if (!finished) {
+        rafId = window.requestAnimationFrame(tick);
+      }
     };
 
     rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
+    const backupTimer = window.setInterval(() => {
+      advance(performance.now());
+    }, 200);
+
+    return () => {
+      finished = true;
+      window.cancelAnimationFrame(rafId);
+      window.clearInterval(backupTimer);
+    };
   }, [payload?.session_id, payload?.task.id, totalDurationMs, submitOverlayAction]);
 
   const timing: DerivedTimingState = useMemo(() => {

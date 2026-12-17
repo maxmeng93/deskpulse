@@ -24,6 +24,10 @@ import {
   resolveTaskCopy,
 } from "../../i18n";
 import { resolveTaskTraining } from "../../lib/trainingResolver";
+import {
+  decidePopupFetchDisposition,
+  resolvePopupSessionKey,
+} from "../../lib/popupSessionGuard";
 import { useResolvedTheme } from "../../lib/useTheme";
 import {
   playNotificationSound,
@@ -76,10 +80,16 @@ export const HudApp: React.FC = () => {
   const [trialNotice, setTrialNotice] = useState<string | null>(null);
 
   const volumeRef = useRef(0.72);
+  const activeSessionRef = useRef<string | null>(null);
   const submittedSessionRef = useRef<string | null>(null);
   const playedArrivalSessionRef = useRef<string | null>(null);
+  const phaseElapsedRef = useRef(0);
+  const secAccumRef = useRef(0);
 
   const clearHudSession = () => {
+    activeSessionRef.current = null;
+    phaseElapsedRef.current = 0;
+    secAccumRef.current = 0;
     setIsPlaying(false);
     setIsPaused(false);
     setShowGuide(false);
@@ -96,7 +106,7 @@ export const HudApp: React.FC = () => {
     modeName?: string | null;
   }) => {
     if (!payload) return;
-    const sid = payload.session_id ?? `${payload.task.id}@${payload.triggered_at}`;
+    const sid = resolvePopupSessionKey(payload);
     if (submittedSessionRef.current === sid) return;
     submittedSessionRef.current = sid;
     const sessionId = payload.session_id ?? null;
@@ -133,14 +143,45 @@ export const HudApp: React.FC = () => {
     if (!succeeded) {
       return;
     }
-    if (!data) {
+
+    const decision = decidePopupFetchDisposition({
+      incoming: data,
+      activeSessionKey: activeSessionRef.current,
+      submittedSessionKey: submittedSessionRef.current,
+    });
+
+    if (decision.kind === "clear") {
       clearHudSession();
       return;
     }
+    if (decision.kind === "ignore_submitted") {
+      return;
+    }
+    if (decision.kind === "preserve_active") {
+      setPayload((prev) =>
+        prev &&
+        data &&
+        resolvePopupSessionKey(prev) === decision.sessionKey
+          ? {
+              ...prev,
+              is_pro: data.is_pro,
+              free_pro_trials_remaining: data.free_pro_trials_remaining,
+            }
+          : prev
+      );
+      return;
+    }
+
+    const nextPayload = decision.payload;
+    const sid = decision.sessionKey;
+    activeSessionRef.current = sid;
     submittedSessionRef.current = null;
-    setPayload(data);
-    setLocalPrivacy(data.privacy_mode);
-    setModeId(data.task.selected_mode_id ?? null);
+    phaseElapsedRef.current = 0;
+    secAccumRef.current = 0;
+
+    setPayload(nextPayload);
+    setLocalPrivacy(nextPayload.privacy_mode);
+    setModeId(nextPayload.task.selected_mode_id ?? null);
     setShowGuide(false);
     setIsPlaying(false);
     setIsPaused(false);
@@ -151,20 +192,22 @@ export const HudApp: React.FC = () => {
     setFinishedBanner(false);
     setTrialNotice(null);
 
-    const soundEnabled = data.sound_enabled ?? true;
-    const configuredVol = Math.max(0.05, data.sound_volume ?? 0.72);
+    const soundEnabled = nextPayload.sound_enabled ?? true;
+    const configuredVol = Math.max(0.05, nextPayload.sound_volume ?? 0.72);
     volumeRef.current = configuredVol;
     setMuted(!soundEnabled);
 
-    await api.setHudSize(392, computeCompactHudHeight(data.task));
+    await api.setHudSize(392, computeCompactHudHeight(nextPayload.task));
 
     // In Tauri desktop runtime, Rust `present_active_popup` plays the arrival chime natively
     // the instant the popup opens; only invoke JS fallback in standalone browser dev mode.
-    const sid = data.session_id ?? `${data.task.id}@${data.triggered_at}`;
     if (!isTauriRuntime() && playedArrivalSessionRef.current !== sid) {
       playedArrivalSessionRef.current = sid;
-      if (soundEnabled && data.task.sound !== "mute") {
-        playNotificationSound(data.task.sound as SoundPreset, configuredVol);
+      if (soundEnabled && nextPayload.task.sound !== "mute") {
+        playNotificationSound(
+          nextPayload.task.sound as SoundPreset,
+          configuredVol
+        );
       }
     }
 
@@ -269,46 +312,72 @@ export const HudApp: React.FC = () => {
     if (!currentPhase) return;
 
     let rafId = 0;
+    let transitioned = false;
     let lastTs = performance.now();
-    let secAccumMs = 0;
 
-    const tick = (now: number) => {
-      const dt = Math.min(100, Math.max(0, now - lastTs));
+    const advance = (now: number) => {
+      if (transitioned) return;
+      const dt = Math.min(1500, Math.max(0, now - lastTs));
+      if (dt <= 0) return;
       lastTs = now;
-      secAccumMs += dt;
-      if (secAccumMs >= 1000) {
-        const wholeSecs = Math.floor(secAccumMs / 1000);
-        secAccumMs -= wholeSecs * 1000;
+
+      secAccumRef.current += dt;
+      if (secAccumRef.current >= 1000) {
+        const wholeSecs = Math.floor(secAccumRef.current / 1000);
+        secAccumRef.current -= wholeSecs * 1000;
         setTotalTrainedSecs((s) => s + wholeSecs);
       }
 
-      setPhaseElapsedMs((prev) => {
-        const next = prev + dt;
-        const phaseTotalMs = currentPhase.durationSecs * 1000;
-        if (next >= phaseTotalMs) {
-          if (phaseIndex + 1 < activeMode.phases.length) {
-            const nextP = activeMode.phases[phaseIndex + 1];
-            setPhaseIndex(phaseIndex + 1);
-            if (!muted) playPhaseCue(nextP.cue, volumeRef.current);
-          } else if (cycleIndex + 1 < activeMode.cycles) {
-            const firstP = activeMode.phases[0];
-            setCycleIndex(cycleIndex + 1);
-            setPhaseIndex(0);
-            if (!muted) playPhaseCue(firstP.cue, volumeRef.current);
-          } else {
-            if (!muted) playPhaseCue("complete", volumeRef.current);
-            setFinishedBanner(true);
-          }
-          return 0;
+      const next = phaseElapsedRef.current + dt;
+      const phaseTotalMs = currentPhase.durationSecs * 1000;
+      if (next >= phaseTotalMs) {
+        transitioned = true;
+        const carryMs = Math.min(200, Math.max(0, next - phaseTotalMs));
+        if (phaseIndex + 1 < activeMode.phases.length) {
+          const nextP = activeMode.phases[phaseIndex + 1];
+          phaseElapsedRef.current = carryMs;
+          setPhaseElapsedMs(carryMs);
+          setPhaseIndex(phaseIndex + 1);
+          if (!muted) playPhaseCue(nextP.cue, volumeRef.current);
+        } else if (cycleIndex + 1 < activeMode.cycles) {
+          const firstP = activeMode.phases[0];
+          phaseElapsedRef.current = carryMs;
+          setPhaseElapsedMs(carryMs);
+          setCycleIndex(cycleIndex + 1);
+          setPhaseIndex(0);
+          if (!muted) playPhaseCue(firstP.cue, volumeRef.current);
+        } else {
+          phaseElapsedRef.current = 0;
+          setPhaseElapsedMs(0);
+          if (!muted) playPhaseCue("complete", volumeRef.current);
+          setFinishedBanner(true);
         }
-        return next;
-      });
+        return;
+      }
 
-      rafId = window.requestAnimationFrame(tick);
+      phaseElapsedRef.current = next;
+      setPhaseElapsedMs(next);
+    };
+
+    const tick = (now: number) => {
+      advance(now);
+      if (!transitioned) {
+        rafId = window.requestAnimationFrame(tick);
+      }
     };
 
     rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
+    // Backup 200ms heartbeat keeps phase countdown and audio cues advancing seamlessly
+    // even while macOS WKWebView suspends `requestAnimationFrame` during Space swipes.
+    const backupTimer = window.setInterval(() => {
+      advance(performance.now());
+    }, 200);
+
+    return () => {
+      transitioned = true;
+      window.cancelAnimationFrame(rafId);
+      window.clearInterval(backupTimer);
+    };
   }, [
     isPlaying,
     isPaused,
@@ -373,9 +442,13 @@ export const HudApp: React.FC = () => {
 
     setShowGuide(false);
     await api.setHudSize(392, 508);
+    phaseElapsedRef.current = 0;
+    secAccumRef.current = 0;
     setCycleIndex(0);
     setPhaseIndex(0);
     setPhaseElapsedMs(0);
+    setTotalTrainedSecs(0);
+    setFinishedBanner(false);
     setIsPlaying(true);
     setIsPaused(false);
     const firstCue = activeMode.phases[0]?.cue ?? "contract";
@@ -383,6 +456,7 @@ export const HudApp: React.FC = () => {
   };
 
   const handleOpenStudioFromHud = async () => {
+    submittedSessionRef.current = resolvePopupSessionKey(payload);
     const targetKind = task.kind;
     clearHudSession();
     await api.openDashboardFromHud(targetKind);

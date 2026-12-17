@@ -287,7 +287,7 @@ pub fn is_any_popup_window_visible(app: &AppHandle) -> bool {
             }
             #[cfg(not(target_os = "windows"))]
             {
-                if win.is_visible().unwrap_or(false) {
+                if win.is_visible().unwrap_or(true) {
                     return true;
                 }
             }
@@ -371,11 +371,18 @@ pub fn show_hud_popup_with_height(app: &AppHandle, height_logical: f64, session_
 
 pub fn resize_hud_popup(app: &AppHandle, width_logical: f64, height_logical: f64) {
     dispatch_window_op(app, move |app_handle| {
+        let has_active_popup = app_handle
+            .try_state::<crate::SharedState>()
+            .and_then(|st| st.lock().ok().map(|g| g.active_popup.is_some()))
+            .unwrap_or(true);
+        if !has_active_popup {
+            return;
+        }
         if let Some(win) = app_handle.get_webview_window(HUD_WINDOW_LABEL) {
             let app_for_ui = app_handle.clone();
             run_on_ui_thread_sync(&app_handle, move || {
                 configure_non_activating_topmost(&win);
-                position_hud_on_active_monitor(&app_for_ui, &win, width_logical, height_logical);
+                position_hud_on_monitor(&app_for_ui, &win, width_logical, height_logical, true);
                 show_window_without_stealing_focus(&win);
             });
         }
@@ -533,15 +540,35 @@ fn position_hud_on_active_monitor(
     width_logical: f64,
     height_logical: f64,
 ) {
+    position_hud_on_monitor(app, win, width_logical, height_logical, false);
+}
+
+fn position_hud_on_monitor(
+    app: &AppHandle,
+    win: &WebviewWindow,
+    width_logical: f64,
+    height_logical: f64,
+    prefer_current_window_screen: bool,
+) {
     #[cfg(target_os = "macos")]
     {
         let _ = app;
-        macos_panel::position_hud_on_active_screen(win, width_logical, height_logical);
+        macos_panel::position_hud_on_screen(
+            win,
+            width_logical,
+            height_logical,
+            prefer_current_window_screen,
+        );
     }
 
     #[cfg(not(target_os = "macos"))]
     {
-        let Some(mon) = find_active_monitor(app) else {
+        let current_mon = if prefer_current_window_screen && win.is_visible().unwrap_or(false) {
+            win.current_monitor().ok().flatten()
+        } else {
+            None
+        };
+        let Some(mon) = current_mon.or_else(|| find_active_monitor(app)) else {
             return;
         };
         let scale = mon.scale_factor();
@@ -837,12 +864,15 @@ mod macos_panel {
         Some((full, vis))
     }
 
-    /// Positions the HUD popup at the top-right corner of the active `NSScreen` in direct Cocoa logical points,
-    /// bypassing `tao`'s cross-monitor `backingScaleFactor` division bug on mixed Retina + 1x displays.
-    pub fn position_hud_on_active_screen(
+    /// Positions the HUD popup at the top-right corner of its current visible `NSScreen` (when
+    /// `prefer_current_window_screen` is `true` and the panel is already visible) or the active
+    /// `NSScreen` containing the mouse cursor, in direct Cocoa logical points, bypassing `tao`'s
+    /// cross-monitor `backingScaleFactor` division bug on mixed Retina + 1x displays.
+    pub fn position_hud_on_screen(
         win: &WebviewWindow,
         width_logical: f64,
         height_logical: f64,
+        prefer_current_window_screen: bool,
     ) {
         let Ok(ns_win_ptr) = win.ns_window() else {
             return;
@@ -853,7 +883,25 @@ mod macos_panel {
         }
 
         unsafe {
-            let Some((full, vis)) = active_screen_frames() else {
+            let current_frames = if prefer_current_window_screen {
+                let is_vis: Bool = msg_send![ns_win, isVisible];
+                if is_vis.as_bool() {
+                    let cur_scr: *mut AnyObject = msg_send![ns_win, screen];
+                    if !cur_scr.is_null() {
+                        let full: CGRect = msg_send![cur_scr, frame];
+                        let vis: CGRect = msg_send![cur_scr, visibleFrame];
+                        Some((full, vis))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+
+            let Some((full, vis)) = current_frames.or_else(|| active_screen_frames()) else {
                 return;
             };
 
