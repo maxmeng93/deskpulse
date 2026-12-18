@@ -389,7 +389,7 @@ export const NavIcon: React.FC<{
     | "analytics"
     | "settings"
     | "privacy"
-    | "license";
+    | "opensource";
   className?: string;
   size?: number;
 }> = ({ name, className = "", size = 18 }) => {
@@ -449,19 +449,19 @@ export const NavIcon: React.FC<{
           <path d="m8.8 11.8 2.2 2.2 4.2-4.4" />
         </BaseSvg>
       );
-    case "license":
+    case "opensource":
       return (
         <BaseSvg size={size} className={className}>
-          <rect
-            x="3"
-            y="6"
-            width="18"
-            height="12"
-            rx="3"
+          <circle cx="6.5" cy="6.5" r="2.2" />
+          <circle cx="6.5" cy="17.5" r="2.2" />
+          <circle
+            cx="17.5"
+            cy="9.5"
+            r="2.2"
             fill="currentColor"
-            fillOpacity="0.10"
+            fillOpacity="0.14"
           />
-          <path d="M7.5 10.5h.01M11.5 10.5h.01M15.5 10.5h.01M8 14h8" />
+          <path d="M6.5 8.7v6.6M15.3 9.5H11c-2.5 0-4.5 2-4.5 4.5" />
         </BaseSvg>
       );
   }

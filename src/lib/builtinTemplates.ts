@@ -1,4 +1,4 @@
-import {
+import type {
   AppLocale,
   CustomWorkoutParams,
   ExerciseGuideInfo,
@@ -6,6 +6,13 @@ import {
   TaskKind,
   WorkoutModeSpec,
 } from "../types";
+import { EXERCISE_GUIDES_JA, OFFICE_PRESETS_JA } from "./templates/ja";
+import { EXERCISE_GUIDES_KO, OFFICE_PRESETS_KO } from "./templates/ko";
+import { EXERCISE_GUIDES_RU, OFFICE_PRESETS_RU } from "./templates/ru";
+import {
+  EXERCISE_GUIDES_ZH_TW,
+  OFFICE_PRESETS_ZH_TW,
+} from "./templates/zh-TW";
 
 const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
   cervical: {
@@ -29,7 +36,6 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
         id: "cervical-chintuck",
         name: "麦肯基收下巴",
         badge: "基础",
-        proOnly: false,
         summary: "后收 5s · 回正 3s × 6 组",
         cycles: 6,
         phases: [
@@ -54,8 +60,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "cervical-isometric",
         name: "四向等长抗阻",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "前 / 后 / 左 / 右静力对抗各 6s × 2 轮",
         cycles: 2,
         phases: [
@@ -96,8 +101,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "cervical-stretch",
         name: "斜方肌与肩胛提肌拉伸",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "左右侧倾各 15s + 左右 45° 低头各 15s",
         cycles: 1,
         phases: [
@@ -138,8 +142,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "cervical-suboccipital",
         name: "枕下肌群静压松解",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "托颅底定位 6s → 微收下巴静压 24s → 缓松回正 8s",
         cycles: 1,
         phases: [
@@ -193,7 +196,6 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
         id: "kegel-starter",
         name: "慢肌基础节律",
         badge: "基础",
-        proOnly: false,
         summary: "收缩 3s · 保持 2s · 放松 4s × 8 组",
         cycles: 8,
         phases: [
@@ -226,8 +228,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "kegel-endurance",
         name: "耐力强化",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "收缩 5s · 保持 5s · 放松 5s × 8 组",
         cycles: 8,
         phases: [
@@ -260,8 +261,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "kegel-quick",
         name: "快肌脉冲",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "快收 1s · 快放 1s × 16 次",
         cycles: 16,
         phases: [
@@ -286,8 +286,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "kegel-custom",
         name: "自定义节律",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "自由设定收缩、保持、放松秒数与循环组数",
         cycles: 10,
         phases: [
@@ -338,7 +337,6 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
         id: "calf-seated",
         name: "坐姿桌下提踵",
         badge: "基础",
-        proOnly: false,
         summary: "抬跟 2s · 挤压 2s · 缓落 2s × 15 次",
         cycles: 15,
         phases: [
@@ -371,8 +369,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "calf-standing",
         name: "站姿双腿提踵",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "提踵 2s · 停顿 3s · 慢放 2s × 12 次",
         cycles: 12,
         phases: [
@@ -423,7 +420,6 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
         id: "wrist-carpal",
         name: "腕管减压与肌腱滑动",
         badge: "基础",
-        proOnly: false,
         summary: "伸腕 12s → 屈腕 12s → 指节开合 12s → 绕腕 12s",
         cycles: 1,
         phases: [
@@ -464,8 +460,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "wrist-nerve",
         name: "正中神经滑动",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "侧展勾腕 4s · 屈肘垂腕 4s × 6 组",
         cycles: 6,
         phases: [
@@ -490,8 +485,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "wrist-ulnar-thumb",
         name: "尺神经滑动与拇指减压",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "左/右尺神经滑动各 12s → 拇指 C 字外展对指 16s",
         cycles: 1,
         phases: [
@@ -542,7 +536,6 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
         id: "upper-w-squeeze",
         name: "坐姿 W 字夹背",
         badge: "基础",
-        proOnly: false,
         summary: "外旋后夹 3s · 回放 2s × 8 组",
         cycles: 8,
         phases: [
@@ -567,8 +560,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "upper-catcow",
         name: "坐姿猫牛式延展",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "吸气展胸 4s · 呼气拱背 4s × 6 组",
         cycles: 6,
         phases: [
@@ -610,7 +602,6 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
         id: "eye-standard",
         name: "20 秒远眺放松",
         badge: "基础",
-        proOnly: false,
         summary: "远望 6 米外 20 秒，听结束音返回",
         cycles: 1,
         phases: [
@@ -627,8 +618,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "eye-orbit",
         name: "眼球环视与闭目温养",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "远眺 15s → 环视 15s → 闭目养神 15s",
         cycles: 1,
         phases: [
@@ -661,8 +651,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "eye-focus-palm",
         name: "远近变焦与搓掌温敷",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "30cm 近焦 5s · 6m 远焦 5s × 3 轮 → 搓掌暗敷 15s",
         cycles: 1,
         phases: [
@@ -745,7 +734,6 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
         id: "lumbar-standing",
         name: "起身托腰与唤臀",
         badge: "基础",
-        proOnly: false,
         summary: "托腰后展 15s → 收臀展髋 15s → 举臂拔高 15s",
         cycles: 1,
         phases: [
@@ -778,8 +766,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "lumbar-seated",
         name: "坐姿骨盆滚动与梨状肌拉伸",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "骨盆滚动 15s → 左侧 4 字拉伸 15s → 右侧 15s",
         cycles: 1,
         phases: [
@@ -829,7 +816,6 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
         id: "breath-sigh",
         name: "生理叹息减压",
         badge: "基础",
-        proOnly: false,
         summary: "鼻吸 2s + 补吸 1s → 慢呼 6s × 5 轮",
         cycles: 5,
         phases: [
@@ -862,8 +848,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "breath-box",
         name: "4-4-4-4 箱式专注呼吸",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "吸气 4s → 屏息 4s → 呼气 4s → 静息 4s × 4 轮",
         cycles: 4,
         phases: [
@@ -904,8 +889,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "breath-diaphragm",
         name: "膈肌腹式呼吸复位",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "腹吸扩张 4s · 轻停 1s · 慢呼内收 6s × 5 轮",
         cycles: 5,
         phases: [
@@ -955,7 +939,6 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
         id: "micro-blink-jaw",
         name: "18 秒润眼松颌",
         badge: "基础",
-        proOnly: false,
         summary: "紧闭润眼 3s · 睁眼铺膜 3s × 2 次 → 松牙关沉肩 6s",
         cycles: 1,
         phases: [
@@ -1022,7 +1005,6 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
         id: "squat-chair",
         name: "椅式起坐控糖",
         badge: "基础",
-        proOnly: false,
         summary: "起身 2s · 顶髋收臀 1s · 慢落触椅 2s × 10 次",
         cycles: 10,
         phases: [
@@ -1055,8 +1037,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "squat-hover",
         name: "无椅悬停半蹲",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "下蹲 2s · 45° 悬停 4s · 推地站起 2s × 6 组",
         cycles: 6,
         phases: [
@@ -1107,7 +1088,6 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
         id: "hip-lunge",
         name: "扶椅半弓步展髋",
         badge: "基础",
-        proOnly: false,
         summary: "左侧展髋 20s → 换边 4s → 右侧展髋 20s",
         cycles: 1,
         phases: [
@@ -1140,8 +1120,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "hip-chair-drop",
         name: "坐姿椅沿垂膝展髋",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "左侧椅沿垂膝 20s → 右侧椅沿垂膝 20s",
         cycles: 1,
         phases: [
@@ -1184,7 +1163,6 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
         id: "thoracic-seated-twist",
         name: "坐姿扶膝胸椎旋转",
         badge: "基础",
-        proOnly: false,
         summary: "吸气拔高 3s → 左旋 12s → 拔高 3s → 右旋 12s × 2 轮",
         cycles: 2,
         phases: [
@@ -1225,8 +1203,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "thoracic-wall-angel",
         name: "靠墙天使开胸滑动",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "贴墙上滑 Y 字 3s · 下拉收肘 W 字 3s × 8 组",
         cycles: 8,
         phases: [
@@ -1269,7 +1246,6 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
         id: "ankle-dvt-pump",
         name: "桌下双向勾绷踝泵",
         badge: "基础",
-        proOnly: false,
         summary: "极限勾脚 2s · 极限绷脚 2s · 绕踝 2s × 10 组",
         cycles: 10,
         phases: [
@@ -1302,8 +1278,7 @@ const EXERCISE_GUIDES_ZH: Record<string, ExerciseGuideInfo> = {
       {
         id: "ankle-sciatic-floss",
         name: "坐姿坐骨神经滑动",
-        badge: "Pro",
-        proOnly: true,
+        badge: "进阶",
         summary: "左伸膝勾脚抬头 4s · 回松 3s → 右侧 4s · 回松 3s × 5 轮",
         cycles: 5,
         phases: [
@@ -1367,7 +1342,6 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
         id: "cervical-chintuck",
         name: "McKenzie Chin Tuck",
         badge: "Core",
-        proOnly: false,
         summary: "Retract 5s · Release 3s × 6 sets",
         cycles: 6,
         phases: [
@@ -1392,8 +1366,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "cervical-isometric",
         name: "4-Way Neck Isometrics",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Front / Back / Left / Right 6s holds × 2 rounds",
         cycles: 2,
         phases: [
@@ -1434,8 +1407,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "cervical-stretch",
         name: "Upper Trap & Levator Stretch",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Lateral tilt 15s L/R + 45° diagonal nod 15s L/R",
         cycles: 1,
         phases: [
@@ -1476,8 +1448,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "cervical-suboccipital",
         name: "Suboccipital Release",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Cradle skull base 6s → Sustained release 24s → Settle 8s",
         cycles: 1,
         phases: [
@@ -1531,7 +1502,6 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
         id: "kegel-starter",
         name: "Slow-Twitch Foundation",
         badge: "Core",
-        proOnly: false,
         summary: "Contract 3s · Hold 2s · Relax 4s × 8 sets",
         cycles: 8,
         phases: [
@@ -1564,8 +1534,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "kegel-endurance",
         name: "Endurance Builder",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Contract 5s · Hold 5s · Relax 5s × 8 sets",
         cycles: 8,
         phases: [
@@ -1598,8 +1567,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "kegel-quick",
         name: "Fast-Twitch Pulses",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Quick lift 1s · Quick release 1s × 16 reps",
         cycles: 16,
         phases: [
@@ -1624,8 +1592,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "kegel-custom",
         name: "Custom Cadence",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Customize contract, hold, relax seconds and cycle count",
         cycles: 10,
         phases: [
@@ -1676,7 +1643,6 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
         id: "calf-seated",
         name: "Seated Soleus Pushup",
         badge: "Core",
-        proOnly: false,
         summary: "Lift 2s · Squeeze 2s · Lower 2s × 15 reps",
         cycles: 15,
         phases: [
@@ -1709,8 +1675,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "calf-standing",
         name: "Standing Calf Pump",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Rise 2s · Hold 3s · Eccentric lower 2s × 12 reps",
         cycles: 12,
         phases: [
@@ -1761,7 +1726,6 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
         id: "wrist-carpal",
         name: "Carpal Relief & Tendon Glide",
         badge: "Core",
-        proOnly: false,
         summary: "Flexor 12s → Extensor 12s → Finger fan 12s → Circles 12s",
         cycles: 1,
         phases: [
@@ -1802,8 +1766,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "wrist-nerve",
         name: "Median Nerve Glide",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Extend & flex wrist 4s · Bend & relax 4s × 6 sets",
         cycles: 6,
         phases: [
@@ -1828,8 +1791,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "wrist-ulnar-thumb",
         name: "Ulnar Nerve & Thumb Glide",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Ulnar glide 12s L/R → Thumb C-abduction & opposition 16s",
         cycles: 1,
         phases: [
@@ -1880,7 +1842,6 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
         id: "upper-w-squeeze",
         name: "Seated Scapular W-Squeeze",
         badge: "Core",
-        proOnly: false,
         summary: "Retract 3s · Release 2s × 8 sets",
         cycles: 8,
         phases: [
@@ -1905,8 +1866,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "upper-catcow",
         name: "Seated Thoracic Cat-Cow",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Inhale arch 4s · Exhale round 4s × 6 sets",
         cycles: 6,
         phases: [
@@ -1948,7 +1908,6 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
         id: "eye-standard",
         name: "20s Distant Gaze",
         badge: "Core",
-        proOnly: false,
         summary: "Look 6m+ away for 20s until the completion tone",
         cycles: 1,
         phases: [
@@ -1965,8 +1924,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "eye-orbit",
         name: "Ocular Orbit & Palming Rest",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Far gaze 15s → Slow orbit 15s → Eyes closed 15s",
         cycles: 1,
         phases: [
@@ -1999,8 +1957,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "eye-focus-palm",
         name: "Near-Far Focus & Palming",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "30cm near 5s · 6m far 5s × 3 → Warm palm cover 15s",
         cycles: 1,
         phases: [
@@ -2083,7 +2040,6 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
         id: "lumbar-standing",
         name: "Standing Extension & Glute Wake",
         badge: "Core",
-        proOnly: false,
         summary: "Back extension 15s → Glute squeeze 15s → Overhead reach 15s",
         cycles: 1,
         phases: [
@@ -2116,8 +2072,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "lumbar-seated",
         name: "Seated Pelvic Tilt & Figure-4",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Pelvic tilts 15s → Left figure-4 15s → Right figure-4 15s",
         cycles: 1,
         phases: [
@@ -2167,7 +2122,6 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
         id: "breath-sigh",
         name: "Cyclic Physiological Sigh",
         badge: "Core",
-        proOnly: false,
         summary: "Inhale 2s + Top-up 1s → Slow exhale 6s × 5 rounds",
         cycles: 5,
         phases: [
@@ -2200,8 +2154,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "breath-box",
         name: "4-4-4-4 Box Breathing",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Inhale 4s → Hold 4s → Exhale 4s → Hold 4s × 4 rounds",
         cycles: 4,
         phases: [
@@ -2242,8 +2195,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "breath-diaphragm",
         name: "Diaphragmatic Reset",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Belly inhale 4s · Pause 1s · Slow exhale 6s × 5 rounds",
         cycles: 5,
         phases: [
@@ -2293,7 +2245,6 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
         id: "micro-blink-jaw",
         name: "18s Blink & Unclench",
         badge: "Core",
-        proOnly: false,
         summary: "Full squeeze 3s · Soft blink 3s × 2 → Unclench jaw 6s",
         cycles: 1,
         phases: [
@@ -2360,7 +2311,6 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
         id: "squat-chair",
         name: "Chair Sit-to-Stand",
         badge: "Core",
-        proOnly: false,
         summary: "Rise 2s · Glute lock 1s · Controlled tap 2s × 10 reps",
         cycles: 10,
         phases: [
@@ -2393,8 +2343,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "squat-hover",
         name: "Hover Half-Squat",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Lower 2s · 45° hover 4s · Stand tall 2s × 6 sets",
         cycles: 6,
         phases: [
@@ -2445,7 +2394,6 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
         id: "hip-lunge",
         name: "Desk-Assisted Hip Lunge",
         badge: "Core",
-        proOnly: false,
         summary: "Left hip 20s → Switch 4s → Right hip 20s",
         cycles: 1,
         phases: [
@@ -2478,8 +2426,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "hip-chair-drop",
         name: "Seated Edge Hip Drop",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Left edge drop 20s → Right edge drop 20s",
         cycles: 1,
         phases: [
@@ -2522,7 +2469,6 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
         id: "thoracic-seated-twist",
         name: "Seated Cross-Knee Twist",
         badge: "Core",
-        proOnly: false,
         summary: "Lengthen 3s → Left twist 12s → Lengthen 3s → Right twist 12s × 2",
         cycles: 2,
         phases: [
@@ -2563,8 +2509,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "thoracic-wall-angel",
         name: "Wall Angel Chest Opener",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Slide up to Y 3s · Draw down to W 3s × 8 sets",
         cycles: 8,
         phases: [
@@ -2607,7 +2552,6 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
         id: "ankle-dvt-pump",
         name: "Under-Desk Ankle Pump",
         badge: "Core",
-        proOnly: false,
         summary: "Dorsiflex 2s · Plantarflex 2s · Ankle circle 2s × 10 sets",
         cycles: 10,
         phases: [
@@ -2640,8 +2584,7 @@ const EXERCISE_GUIDES_EN: Record<string, ExerciseGuideInfo> = {
       {
         id: "ankle-sciatic-floss",
         name: "Seated Sciatic Nerve Floss",
-        badge: "Pro",
-        proOnly: true,
+        badge: "Advanced",
         summary: "Left extend & gaze up 4s · Release 3s → Right 4s · Release 3s × 5",
         cycles: 5,
         phases: [
@@ -2688,7 +2631,20 @@ export const EXERCISE_GUIDES = EXERCISE_GUIDES_ZH;
 export function getExerciseGuides(
   locale: AppLocale = "zh-CN"
 ): Record<string, ExerciseGuideInfo> {
-  return locale === "en" ? EXERCISE_GUIDES_EN : EXERCISE_GUIDES_ZH;
+  switch (locale) {
+    case "zh-TW":
+      return EXERCISE_GUIDES_ZH_TW;
+    case "en":
+      return EXERCISE_GUIDES_EN;
+    case "ja":
+      return EXERCISE_GUIDES_JA;
+    case "ko":
+      return EXERCISE_GUIDES_KO;
+    case "ru":
+      return EXERCISE_GUIDES_RU;
+    default:
+      return EXERCISE_GUIDES_ZH;
+  }
 }
 
 const OFFICE_PRESETS_ZH: OfficePresetSpec[] = [
@@ -2818,7 +2774,20 @@ export const OFFICE_SCENE_PRESETS = OFFICE_PRESETS_ZH;
 export function getOfficePresets(
   locale: AppLocale = "zh-CN"
 ): OfficePresetSpec[] {
-  return locale === "en" ? OFFICE_PRESETS_EN : OFFICE_PRESETS_ZH;
+  switch (locale) {
+    case "zh-TW":
+      return OFFICE_PRESETS_ZH_TW;
+    case "en":
+      return OFFICE_PRESETS_EN;
+    case "ja":
+      return OFFICE_PRESETS_JA;
+    case "ko":
+      return OFFICE_PRESETS_KO;
+    case "ru":
+      return OFFICE_PRESETS_RU;
+    default:
+      return OFFICE_PRESETS_ZH;
+  }
 }
 
 export function resolveWorkoutMode(
@@ -2836,10 +2805,27 @@ export function resolveWorkoutMode(
   if (!found) return null;
 
   if (found.id === "kegel-custom" && customParams) {
-    const summary =
-      locale === "en"
-        ? `${customParams.contract_secs}s · ${customParams.hold_secs}s · ${customParams.relax_secs}s × ${customParams.cycles} sets`
-        : `${customParams.contract_secs}s · ${customParams.hold_secs}s · ${customParams.relax_secs}s × ${customParams.cycles} 组`;
+    const setsWord =
+      locale === "zh-TW"
+        ? "組"
+        : locale === "en"
+          ? "sets"
+          : locale === "ja"
+            ? "セット"
+            : locale === "ko"
+              ? "세트"
+              : locale === "ru"
+                ? "подх."
+                : "组";
+    const secSuffix =
+      locale === "ja"
+        ? "秒"
+        : locale === "ko"
+          ? "초"
+          : locale === "ru"
+            ? " с"
+            : "s";
+    const summary = `${customParams.contract_secs}${secSuffix} · ${customParams.hold_secs}${secSuffix} · ${customParams.relax_secs}${secSuffix} × ${customParams.cycles} ${setsWord}`;
     return {
       ...found,
       cycles: Math.max(1, customParams.cycles),
@@ -2871,26 +2857,68 @@ export function resolveWorkoutMode(
 export function getWeekdayLabels(
   locale: AppLocale = "zh-CN"
 ): { day: number; short: string; full: string }[] {
-  if (locale === "en") {
-    return [
-      { day: 1, short: "M", full: "Mon" },
-      { day: 2, short: "T", full: "Tue" },
-      { day: 3, short: "W", full: "Wed" },
-      { day: 4, short: "T", full: "Thu" },
-      { day: 5, short: "F", full: "Fri" },
-      { day: 6, short: "S", full: "Sat" },
-      { day: 7, short: "S", full: "Sun" },
-    ];
+  switch (locale) {
+    case "en":
+      return [
+        { day: 1, short: "M", full: "Mon" },
+        { day: 2, short: "T", full: "Tue" },
+        { day: 3, short: "W", full: "Wed" },
+        { day: 4, short: "T", full: "Thu" },
+        { day: 5, short: "F", full: "Fri" },
+        { day: 6, short: "S", full: "Sat" },
+        { day: 7, short: "S", full: "Sun" },
+      ];
+    case "ja":
+      return [
+        { day: 1, short: "月", full: "月曜" },
+        { day: 2, short: "火", full: "火曜" },
+        { day: 3, short: "水", full: "水曜" },
+        { day: 4, short: "木", full: "木曜" },
+        { day: 5, short: "金", full: "金曜" },
+        { day: 6, short: "土", full: "土曜" },
+        { day: 7, short: "日", full: "日曜" },
+      ];
+    case "ko":
+      return [
+        { day: 1, short: "월", full: "월요일" },
+        { day: 2, short: "화", full: "화요일" },
+        { day: 3, short: "수", full: "수요일" },
+        { day: 4, short: "목", full: "목요일" },
+        { day: 5, short: "금", full: "금요일" },
+        { day: 6, short: "토", full: "토요일" },
+        { day: 7, short: "일", full: "일요일" },
+      ];
+    case "ru":
+      return [
+        { day: 1, short: "Пн", full: "Пн" },
+        { day: 2, short: "Вт", full: "Вт" },
+        { day: 3, short: "Ср", full: "Ср" },
+        { day: 4, short: "Чт", full: "Чт" },
+        { day: 5, short: "Пт", full: "Пт" },
+        { day: 6, short: "Сб", full: "Сб" },
+        { day: 7, short: "Вс", full: "Вс" },
+      ];
+    case "zh-TW":
+      return [
+        { day: 1, short: "一", full: "週一" },
+        { day: 2, short: "二", full: "週二" },
+        { day: 3, short: "三", full: "週三" },
+        { day: 4, short: "四", full: "週四" },
+        { day: 5, short: "五", full: "週五" },
+        { day: 6, short: "六", full: "週六" },
+        { day: 7, short: "日", full: "週日" },
+      ];
+    default:
+      return [
+        { day: 1, short: "一", full: "周一" },
+        { day: 2, short: "二", full: "周二" },
+        { day: 3, short: "三", full: "周三" },
+        { day: 4, short: "四", full: "周四" },
+        { day: 5, short: "五", full: "周五" },
+        { day: 6, short: "六", full: "周六" },
+        { day: 7, short: "日", full: "周日" },
+      ];
   }
-  return [
-    { day: 1, short: "一", full: "周一" },
-    { day: 2, short: "二", full: "周二" },
-    { day: 3, short: "三", full: "周三" },
-    { day: 4, short: "四", full: "周四" },
-    { day: 5, short: "五", full: "周五" },
-    { day: 6, short: "六", full: "周六" },
-    { day: 7, short: "日", full: "周日" },
-  ];
 }
 
 export const WEEKDAY_LABELS = getWeekdayLabels("zh-CN");

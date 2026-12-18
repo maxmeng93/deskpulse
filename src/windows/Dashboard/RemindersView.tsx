@@ -6,7 +6,6 @@ import {
   Check,
   Film,
   Image as ImageIcon,
-  Lock,
   Play,
   Plus,
   SlidersHorizontal,
@@ -20,7 +19,6 @@ import {
   CustomTrainingPhase,
   CustomTrainingSpec,
   DailyGoalSpec,
-  LicenseView,
   MediaAsset,
   OfficePresetSpec,
   PhaseCue,
@@ -63,13 +61,11 @@ interface Props {
   locale: AppLocale;
   tasks: ReminderTask[];
   scheduler: SchedulerSnapshot;
-  license: LicenseView;
   soundVolume: number;
   focusEditTaskId?: string | null;
   focusEditSeq?: number;
   onConsumeFocusEdit?: () => void;
   onRefresh: () => void;
-  onGoUpgrade: () => void;
 }
 
 function parseQuickStepsInput(raw: string, fallbackStep: number): number[] {
@@ -89,13 +85,11 @@ export const RemindersView: React.FC<Props> = ({
   locale,
   tasks,
   scheduler,
-  license,
   soundVolume,
   focusEditTaskId,
   focusEditSeq,
   onConsumeFocusEdit,
   onRefresh,
-  onGoUpgrade,
 }) => {
   const t = getDict(locale);
   const [editingTask, setEditingTask] = useState<ReminderTask | null>(null);
@@ -207,11 +201,7 @@ export const RemindersView: React.FC<Props> = ({
   };
 
   useEffect(() => {
-    if (
-      !isTauriRuntime() ||
-      !license.is_pro ||
-      !isEditableCustomRule(editingTask)
-    ) {
+    if (!isTauriRuntime() || !isEditableCustomRule(editingTask)) {
       return;
     }
     let disposed = false;
@@ -246,14 +236,12 @@ export const RemindersView: React.FC<Props> = ({
     Boolean(editingTask),
     editingTask?.id,
     editingTask?.builtin,
-    license.is_pro,
   ]);
 
   const statusMap = new Map(scheduler.statuses.map((s) => [s.task_id, s]));
   const builtinTasks = tasks.filter((x) => x.builtin);
   const customTasks = tasks.filter((x) => !x.builtin);
   const enabledBuiltinTasks = builtinTasks.filter((x) => x.enabled);
-  const enabledCustomCount = customTasks.filter((x) => x.enabled).length;
   const totalEnabledCount = tasks.filter((x) => x.enabled).length;
   const hourlyLoad = estimateHourlyReminders(tasks);
   const isDenseLoad = hourlyLoad > 6.5;
@@ -574,7 +562,7 @@ export const RemindersView: React.FC<Props> = ({
         nextGoal = {
           mode: "quota",
           target: 4,
-          unit: locale === "en" ? "sets" : "组",
+          unit: t.common.sets,
           default_step: 1,
           quick_steps: steps,
           stop_when_met: true,
@@ -586,7 +574,18 @@ export const RemindersView: React.FC<Props> = ({
         nextGoal = {
           mode: "quota",
           target: 30,
-          unit: locale === "en" ? "reps" : "个",
+          unit:
+            locale === "zh-TW"
+              ? "個"
+              : locale === "en"
+                ? "reps"
+                : locale === "ja"
+                  ? "回"
+                  : locale === "ko"
+                    ? "회"
+                    : locale === "ru"
+                      ? "повторов"
+                      : "个",
           default_step: 10,
           quick_steps: steps,
           stop_when_met: true,
@@ -677,14 +676,6 @@ export const RemindersView: React.FC<Props> = ({
           }}
         >
           <span>{errorBanner}</span>
-          {!license.is_pro && (
-            <button
-              onClick={onGoUpgrade}
-              className="dp-btn-primary shrink-0 px-3 py-1.5 text-[12px]"
-            >
-              {t.reminders.upgradeAction}
-            </button>
-          )}
         </div>
       )}
 
@@ -1146,11 +1137,6 @@ export const RemindersView: React.FC<Props> = ({
             <h2 className="text-[14px] font-semibold">
               {t.reminders.customTitle}
             </h2>
-            {!license.is_pro && (
-              <span className="dp-badge tabular-nums">
-                {t.reminders.freeQuota(enabledCustomCount, 3)}
-              </span>
-            )}
           </div>
         </div>
 
@@ -1250,11 +1236,7 @@ export const RemindersView: React.FC<Props> = ({
           <form
             onSubmit={handleSaveModal}
             onPaste={(e) => {
-              if (
-                !license.is_pro ||
-                !isEditableCustomRule(editingTask) ||
-                uploadingMedia
-              ) {
+              if (!isEditableCustomRule(editingTask) || uploadingMedia) {
                 return;
               }
               const files = e.clipboardData?.files;
@@ -1334,38 +1316,15 @@ export const RemindersView: React.FC<Props> = ({
                     />
                   </div>
 
-                  {/* Custom Demo Media & Guided Timer Steps (Pro) */}
+                  {/* Custom Demo Media & Guided Timer Steps */}
                   <div className="pt-1 space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-[var(--dp-ink-secondary)] font-medium flex items-center gap-1.5">
+                      <span className="text-[var(--dp-ink-secondary)] font-medium">
                         {t.reminders.mediaSectionTitle}
-                        <span className="dp-badge !text-[10px]">
-                          {!license.is_pro && (
-                            <Lock className="w-2.5 h-2.5" />
-                          )}
-                          {t.common.proBadge}
-                        </span>
                       </span>
                     </div>
 
-                    {!license.is_pro ? (
-                      <div className="dp-subtle p-3.5 flex items-center justify-between gap-3">
-                        <p className="text-[12px] text-[var(--dp-ink-secondary)] leading-relaxed">
-                          {t.reminders.mediaProHint}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            openOrCloseEditor(null);
-                            onGoUpgrade();
-                          }}
-                          className="dp-btn-primary shrink-0 px-3 py-1.5 text-[12px]"
-                        >
-                          {t.reminders.upgradeAction}
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="dp-subtle p-3.5 space-y-3">
+                    <div className="dp-subtle p-3.5 space-y-3">
                         <input
                           ref={fileInputRef}
                           type="file"
@@ -1723,7 +1682,6 @@ export const RemindersView: React.FC<Props> = ({
                           )}
                         </div>
                       </div>
-                    )}
                   </div>
                 </div>
               )}
@@ -1786,14 +1744,8 @@ export const RemindersView: React.FC<Props> = ({
                   </div>
 
                   <div className="flex items-center justify-between">
-                    <span className="text-[var(--dp-ink-secondary)] flex items-center gap-1.5">
+                    <span className="text-[var(--dp-ink-secondary)]">
                       {t.reminders.idleReset}
-                      {!license.is_pro && (
-                        <span className="dp-badge !text-[10px]">
-                          <Lock className="w-2.5 h-2.5" />
-                          {t.common.proBadge}
-                        </span>
-                      )}
                     </span>
                     <TactileSwitch
                       checked={editingTask.trigger.reset_on_idle}
@@ -2303,13 +2255,8 @@ export const RemindersView: React.FC<Props> = ({
                       className="flex-1 px-2.5 py-1.5 dp-input text-[12px]"
                     >
                       {soundPresets.map((sp) => (
-                        <option
-                          key={sp.id}
-                          value={sp.id}
-                          disabled={Boolean(sp.proOnly && !license.is_pro)}
-                        >
-                          {sp.name}{" "}
-                          {sp.proOnly && !license.is_pro ? "(Pro)" : ""}
+                        <option key={sp.id} value={sp.id}>
+                          {sp.name}
                         </option>
                       ))}
                     </select>
@@ -2343,9 +2290,8 @@ export const RemindersView: React.FC<Props> = ({
                     className="w-full px-2.5 py-1.5 dp-input text-[12px]"
                   >
                     <option value="hud">{t.reminders.popupHud}</option>
-                    <option value="overlay" disabled={!license.is_pro}>
-                      {t.reminders.popupOverlay}{" "}
-                      {!license.is_pro ? "(Pro)" : ""}
+                    <option value="overlay">
+                      {t.reminders.popupOverlay}
                     </option>
                   </select>
                 </div>

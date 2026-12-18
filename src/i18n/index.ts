@@ -1,16 +1,66 @@
 import { AppLocale, ReminderTask, TaskKind, TriggerConfig } from "../types";
+import { JA_DICT } from "./locales/ja";
+import { KO_DICT } from "./locales/ko";
+import { RU_DICT } from "./locales/ru";
+import { ZH_TW_DICT } from "./locales/zh-TW";
+
+export const SUPPORTED_LOCALES: {
+  code: AppLocale;
+  label: string;
+  shortLabel: string;
+}[] = [
+  { code: "zh-CN", label: "简体中文", shortLabel: "简体" },
+  { code: "zh-TW", label: "繁體中文", shortLabel: "繁體" },
+  { code: "en", label: "English", shortLabel: "EN" },
+  { code: "ja", label: "日本語", shortLabel: "日本語" },
+  { code: "ko", label: "한국어", shortLabel: "한국어" },
+  { code: "ru", label: "Русский", shortLabel: "RU" },
+];
+
+export function matchSupportedLocale(raw?: string | null): AppLocale | null {
+  if (!raw) return null;
+  const base = raw
+    .trim()
+    .split(/[.,@:]/)[0]
+    .replace(/_/g, "-")
+    .toLowerCase();
+  if (!base || base === "c" || base === "posix") return null;
+  if (base === "zh" || base.startsWith("zh-")) {
+    const isTrad =
+      base.includes("-hant") ||
+      base === "zh-tw" ||
+      base.startsWith("zh-tw-") ||
+      base === "zh-hk" ||
+      base.startsWith("zh-hk-") ||
+      base === "zh-mo" ||
+      base.startsWith("zh-mo-");
+    return isTrad ? "zh-TW" : "zh-CN";
+  }
+  if (base === "en" || base.startsWith("en-")) return "en";
+  if (base === "ja" || base.startsWith("ja-")) return "ja";
+  if (base === "ko" || base.startsWith("ko-")) return "ko";
+  if (base === "ru" || base.startsWith("ru-")) return "ru";
+  return null;
+}
+
+export function detectSystemLocale(): AppLocale {
+  if (typeof navigator !== "undefined") {
+    const primary = navigator.language || (navigator.languages && navigator.languages[0]);
+    const matched = matchSupportedLocale(primary);
+    if (matched) return matched;
+  }
+  return "zh-CN";
+}
 
 export function normalizeLocale(raw?: string | null): AppLocale {
-  if (!raw) return "zh-CN";
-  return raw.toLowerCase().startsWith("en") ? "en" : "zh-CN";
+  return matchSupportedLocale(raw) ?? "zh-CN";
 }
 
 export interface UIDict {
   brand: {
     name: string;
-    editionPro: string;
-    editionStandard: string;
-    upgradePrice: string;
+    editionOpenSource: string;
+    privacyPromise: string;
   };
   nav: {
     today: string;
@@ -34,8 +84,6 @@ export interface UIDict {
     enabled: string;
     defaultBadge: string;
     setDefault: string;
-    proBadge: string;
-    freeBadge: string;
     snoozed: string;
     mins: string;
     secs: string;
@@ -110,7 +158,6 @@ export interface UIDict {
     goalDoneTodayBadge: string;
     goalPacedUnlimitedBadge: (n: number) => string;
     customTitle: string;
-    freeQuota: (used: number, max: number) => string;
     newRule: string;
     emptyCustom: string;
     editRule: string;
@@ -134,7 +181,6 @@ export interface UIDict {
     popupMode: string;
     popupHud: string;
     popupOverlay: string;
-    upgradeAction: string;
     mediaSectionTitle: string;
     mediaUploadAction: string;
     mediaFormatHint: string;
@@ -142,7 +188,6 @@ export interface UIDict {
     mediaKindImage: string;
     mediaKindAnim: string;
     mediaKindVideo: string;
-    mediaProHint: string;
     guidedToggleLabel: string;
     guidedCyclesLabel: string;
     guidedAddStep: string;
@@ -161,16 +206,11 @@ export interface UIDict {
     compareView: string;
     vectorSvg: string;
     richMedia: string;
-    gif3d: string;
-    defaultRender: (mode: string) => string;
     privacySkin: string;
     privacyActive: string;
     formKeyPoints: string;
     cautionsTitle: string;
     modesTitle: string;
-    trialsRemaining: (n: number) => string;
-    tryFree: string;
-    unlockPro: string;
     contract: string;
     hold: string;
     relax: string;
@@ -219,8 +259,6 @@ export interface UIDict {
     heatmapTitle: string;
     less: string;
     more: string;
-    heatmapProTitle: string;
-    heatmapProDesc: string;
     manualModalTitle: string;
     manualExercise: string;
     manualDurationSecs: string;
@@ -234,24 +272,11 @@ export interface UIDict {
     };
   };
   settings: {
-    proActiveBadge: string;
-    proActiveTitle: string;
-    deactivateDevice: string;
-    boundDevice: string;
-    licenseSlot: (max: number) => string;
-    emailLabel: string;
-    boundKeyFallback: string;
-    upgradeBadge: string;
-    upgradeTitle: string;
-    upgradeDesc: string;
-    buyNow: string;
-    activatePrompt: (device: string) => string;
-    emailOptionalPlaceholder: string;
-    keyPlaceholder: string;
-    activating: string;
-    activateBtn: string;
-    activatedMsg: string;
-    deactivatedMsg: string;
+    openSourceBadge: string;
+    openSourceTitle: string;
+    openSourceDesc: string;
+    githubRepoBtn: string;
+    reportIssueBtn: string;
     updatesTitle: string;
     newVersionBadge: (v: string) => string;
     checkUpdate: string;
@@ -267,13 +292,6 @@ export interface UIDict {
     autoCheckUpdates: string;
     preferencesTitle: string;
     languageLabel: string;
-    themeLabel: string;
-    themeSystem: string;
-    themeLight: string;
-    themeDark: string;
-    animStyleLabel: string;
-    animSvgOption: string;
-    animGifOption: string;
     autostartLabel: string;
     menubarTimerLabel: string;
     defaultPrivacyLabel: string;
@@ -287,8 +305,6 @@ export interface UIDict {
     backupLabel: string;
     exportJson: string;
     advancedEndpoints: string;
-    purchaseUrlLabel: string;
-    licenseApiUrlLabel: string;
     mirrorUrlLabel: string;
   };
   hud: {
@@ -300,10 +316,6 @@ export interface UIDict {
     openStudio: string;
     collapse: string;
     startGuided: string;
-    freeTrialBtn: (n: number) => string;
-    trialStartedNotice: (n: number) => string;
-    switchedFreeNotice: string;
-    privacyProNotice: string;
     logCup: (ml: number) => string;
     drankOnceBtn: string;
     quotaAddBtn: (step: number, unit: string) => string;
@@ -329,9 +341,8 @@ export interface UIDict {
 const ZH_DICT: UIDict = {
   brand: {
     name: "轻刻 DeskPulse",
-    editionPro: "Pro 终身版",
-    editionStandard: "标准版",
-    upgradePrice: "¥68",
+    editionOpenSource: "免费开源 · GPL-3.0",
+    privacyPromise: "纯本地 · 零遥测",
   },
   nav: {
     today: "概览",
@@ -355,8 +366,6 @@ const ZH_DICT: UIDict = {
     enabled: "已启用",
     defaultBadge: "默认",
     setDefault: "设为默认",
-    proBadge: "Pro",
-    freeBadge: "基础",
     snoozed: "已推迟",
     mins: "分钟",
     secs: "秒",
@@ -432,7 +441,6 @@ const ZH_DICT: UIDict = {
     goalDoneTodayBadge: "今日已达标",
     goalPacedUnlimitedBadge: (n) => `今日 ${n} 次`,
     customTitle: "自定义规则",
-    freeQuota: (used, max) => `${used}/${max}`,
     newRule: "新建规则",
     emptyCustom: "暂无自定义规则",
     editRule: "编辑规则",
@@ -456,7 +464,6 @@ const ZH_DICT: UIDict = {
     popupMode: "展示形式",
     popupHud: "右上角悬浮卡",
     popupOverlay: "全屏沉浸遮罩",
-    upgradeAction: "解锁 Pro",
     mediaSectionTitle: "示例资料与跟练",
     mediaUploadAction: "添加图片 / 动图 / 视频",
     mediaFormatHint: "支持 PNG、JPG、WebP、SVG、GIF、MP4、WebM、MOV，可拖拽或粘贴",
@@ -464,7 +471,6 @@ const ZH_DICT: UIDict = {
     mediaKindImage: "图片",
     mediaKindAnim: "动图",
     mediaKindVideo: "视频",
-    mediaProHint: "升级 Pro 可为自定义规则上传图片、动图、视频示例，并配置分段计时跟练。",
     guidedToggleLabel: "启用计时跟练步骤",
     guidedCyclesLabel: "循环组数",
     guidedAddStep: "添加步骤",
@@ -483,16 +489,11 @@ const ZH_DICT: UIDict = {
     compareView: "双视图",
     vectorSvg: "矢量 SVG",
     richMedia: "富媒体演示",
-    gif3d: "3D 动图",
-    defaultRender: (m) => `默认 ${m}`,
     privacySkin: "防窥模式",
     privacyActive: "防窥中",
     formKeyPoints: "动作要领",
     cautionsTitle: "注意",
     modesTitle: "训练模式",
-    trialsRemaining: (n) => `剩余 ${n} 次体验`,
-    tryFree: "体验跟练",
-    unlockPro: "解锁 Pro（¥68）",
     contract: "收缩(s)",
     hold: "保持(s)",
     relax: "放松(s)",
@@ -541,8 +542,6 @@ const ZH_DICT: UIDict = {
     heatmapTitle: "16 周记录",
     less: "少",
     more: "多",
-    heatmapProTitle: "解锁长期趋势与数据导出",
-    heatmapProDesc: "包含 16 周热力图、30 天与全量统计及 CSV 报表导出。",
     manualModalTitle: "补记训练",
     manualExercise: "训练项目",
     manualDurationSecs: "时长（秒）",
@@ -556,25 +555,12 @@ const ZH_DICT: UIDict = {
     },
   },
   settings: {
-    proActiveBadge: "Pro 终身授权",
-    proActiveTitle: "全部高级特性已解锁",
-    deactivateDevice: "解绑此设备",
-    boundDevice: "当前设备",
-    licenseSlot: (max) => `授权码（最多 ${max} 台）`,
-    emailLabel: "绑定邮箱",
-    boundKeyFallback: "已绑定",
-    upgradeBadge: "终身买断 · 3 台设备",
-    upgradeTitle: "升级轻刻 Pro · ¥68",
-    upgradeDesc:
-      "一次买断，解锁无限自定义规则、自定义示例媒体与分段跟练、全部进阶训练模式、防窥模式、离开自动重置及长期统计导出。",
-    buyNow: "前往购买 (¥68)",
-    activatePrompt: (device) => `激活当前设备（${device}）`,
-    emailOptionalPlaceholder: "邮箱（选填）",
-    keyPlaceholder: "输入 License Key",
-    activating: "验证中…",
-    activateBtn: "激活",
-    activatedMsg: "已成功激活 Pro 终身版。",
-    deactivatedMsg: "已解绑此设备，释放 1 个授权名额。",
+    openSourceBadge: "开源免费 · GPL-3.0",
+    openSourceTitle: "轻刻 DeskPulse · 全功能免费开放",
+    openSourceDesc:
+      "所有健康提醒、矢量微运动跟练、自定义媒体规则、防窥光圈与统计导出均完全免费开放。100% 本地运行，无账号、无硬件指纹、零数据上传。",
+    githubRepoBtn: "GitHub 仓库",
+    reportIssueBtn: "问题反馈",
     updatesTitle: "版本与更新",
     newVersionBadge: (v) => `新版本 v${v}`,
     checkUpdate: "检查更新",
@@ -590,13 +576,6 @@ const ZH_DICT: UIDict = {
     autoCheckUpdates: "启动与唤醒主面板时静默检查更新",
     preferencesTitle: "通用偏好",
     languageLabel: "界面语言",
-    themeLabel: "外观主题",
-    themeSystem: "跟随系统",
-    themeLight: "浅色",
-    themeDark: "深色",
-    animStyleLabel: "默认演示引擎",
-    animSvgOption: "矢量运动 SVG",
-    animGifOption: "3D 循环动图",
     autostartLabel: "登录时自动启动",
     menubarTimerLabel: "菜单栏显示倒计时",
     defaultPrivacyLabel: "默认开启防窥模式",
@@ -609,9 +588,7 @@ const ZH_DICT: UIDict = {
     soundVolumeLabel: "提示音与音量",
     backupLabel: "本地数据备份",
     exportJson: "导出 JSON",
-    advancedEndpoints: "服务与更新源配置",
-    purchaseUrlLabel: "购买页面 URL",
-    licenseApiUrlLabel: "授权服务 API 地址",
+    advancedEndpoints: "更新源调试配置",
     mirrorUrlLabel: "自定义更新源 URL（留空使用默认 R2 源）",
   },
   hud: {
@@ -623,10 +600,6 @@ const ZH_DICT: UIDict = {
     openStudio: "在训练库打开",
     collapse: "收起",
     startGuided: "开始跟练",
-    freeTrialBtn: (n) => `免费体验 (${n})`,
-    trialStartedNotice: (n) => `已启用免费体验（剩余 ${n} 次）`,
-    switchedFreeNotice: "体验次数已用完，已切换为基础模式",
-    privacyProNotice: "防窥模式为 Pro 功能",
     logCup: (ml) => `记录饮水 +${ml}ml`,
     drankOnceBtn: "喝过了 (+1 次)",
     quotaAddBtn: (step, unit) => `+${step} ${unit}`,
@@ -652,9 +625,8 @@ const ZH_DICT: UIDict = {
 const EN_DICT: UIDict = {
   brand: {
     name: "DeskPulse",
-    editionPro: "Pro Lifetime",
-    editionStandard: "Standard",
-    upgradePrice: "CN¥68",
+    editionOpenSource: "Free & Open Source",
+    privacyPromise: "Local-First · Zero Telemetry",
   },
   nav: {
     today: "Overview",
@@ -678,8 +650,6 @@ const EN_DICT: UIDict = {
     enabled: "Enabled",
     defaultBadge: "Default",
     setDefault: "Set Default",
-    proBadge: "Pro",
-    freeBadge: "Core",
     snoozed: "Snoozed",
     mins: "min",
     secs: "s",
@@ -755,7 +725,6 @@ const EN_DICT: UIDict = {
     goalDoneTodayBadge: "Done today",
     goalPacedUnlimitedBadge: (n) => `${n}x today`,
     customTitle: "Custom Rules",
-    freeQuota: (used, max) => `${used}/${max}`,
     newRule: "New Rule",
     emptyCustom: "No custom rules yet",
     editRule: "Edit Rule",
@@ -779,7 +748,6 @@ const EN_DICT: UIDict = {
     popupMode: "Presentation",
     popupHud: "Corner HUD",
     popupOverlay: "Fullscreen Break",
-    upgradeAction: "Unlock Pro",
     mediaSectionTitle: "Demo Media & Guided Steps",
     mediaUploadAction: "Add Image / GIF / Video",
     mediaFormatHint: "PNG, JPG, WebP, SVG, GIF, MP4, WebM, MOV — drag or paste",
@@ -787,8 +755,6 @@ const EN_DICT: UIDict = {
     mediaKindImage: "Image",
     mediaKindAnim: "GIF",
     mediaKindVideo: "Video",
-    mediaProHint:
-      "Upgrade to Pro to attach custom images, GIFs, or videos and configure multi-step guided timers.",
     guidedToggleLabel: "Enable guided timer steps",
     guidedCyclesLabel: "Cycles",
     guidedAddStep: "Add Step",
@@ -807,16 +773,11 @@ const EN_DICT: UIDict = {
     compareView: "Side-by-Side",
     vectorSvg: "Vector SVG",
     richMedia: "Rich Demo",
-    gif3d: "3D Loop",
-    defaultRender: (m) => `Default: ${m}`,
     privacySkin: "Discreet Orb",
     privacyActive: "Discreet On",
     formKeyPoints: "Form Cues",
     cautionsTitle: "Notes",
     modesTitle: "Routines",
-    trialsRemaining: (n) => `${n} trials left`,
-    tryFree: "Try Routine",
-    unlockPro: "Unlock Pro (CN¥68)",
     contract: "Contract(s)",
     hold: "Hold(s)",
     relax: "Relax(s)",
@@ -865,8 +826,6 @@ const EN_DICT: UIDict = {
     heatmapTitle: "16-Week Consistency",
     less: "Less",
     more: "More",
-    heatmapProTitle: "Unlock Long-Term Analytics & Export",
-    heatmapProDesc: "Includes 16-week consistency grid, 30-day & all-time history, and CSV export.",
     manualModalTitle: "Log Session",
     manualExercise: "Module",
     manualDurationSecs: "Duration (seconds)",
@@ -880,25 +839,12 @@ const EN_DICT: UIDict = {
     },
   },
   settings: {
-    proActiveBadge: "Pro Lifetime",
-    proActiveTitle: "All Pro capabilities unlocked",
-    deactivateDevice: "Deactivate Device",
-    boundDevice: "Device",
-    licenseSlot: (max) => `License (up to ${max} devices)`,
-    emailLabel: "Email",
-    boundKeyFallback: "Bound",
-    upgradeBadge: "One-time purchase · 3 devices",
-    upgradeTitle: "Upgrade to DeskPulse Pro · CN¥68",
-    upgradeDesc:
-      "Unlock unlimited custom schedules, custom demo media & guided timers, all advanced routines, discreet privacy orb, smart idle reset, and full analytics export.",
-    buyNow: "Buy License (CN¥68)",
-    activatePrompt: (device) => `Activate on ${device}`,
-    emailOptionalPlaceholder: "Email (optional)",
-    keyPlaceholder: "Paste License Key",
-    activating: "Verifying…",
-    activateBtn: "Activate",
-    activatedMsg: "DeskPulse Pro activated on this device.",
-    deactivatedMsg: "Device deactivated. 1 license slot freed.",
+    openSourceBadge: "Open Source · GPL-3.0",
+    openSourceTitle: "DeskPulse · All Features Free",
+    openSourceDesc:
+      "Every reminder schedule, vector guided routine, custom media timer, discreet orb, and analytics export is completely free. 100% local execution with zero accounts or telemetry.",
+    githubRepoBtn: "GitHub Repository",
+    reportIssueBtn: "Report Issue",
     updatesTitle: "Software Update",
     newVersionBadge: (v) => `v${v} available`,
     checkUpdate: "Check for Updates",
@@ -915,13 +861,6 @@ const EN_DICT: UIDict = {
       "Automatically check for updates on launch and when opened",
     preferencesTitle: "Preferences",
     languageLabel: "Language",
-    themeLabel: "Appearance",
-    themeSystem: "System",
-    themeLight: "Light",
-    themeDark: "Dark",
-    animStyleLabel: "Default Motion Engine",
-    animSvgOption: "Kinematic Vector SVG",
-    animGifOption: "3D Character Loop",
     autostartLabel: "Launch at login",
     menubarTimerLabel: "Show countdown in menu bar",
     defaultPrivacyLabel: "Enable discreet privacy orb by default",
@@ -935,9 +874,7 @@ const EN_DICT: UIDict = {
     soundVolumeLabel: "Sound & volume",
     backupLabel: "Local backup",
     exportJson: "Export JSON",
-    advancedEndpoints: "Service & Update Endpoints",
-    purchaseUrlLabel: "Purchase Page URL",
-    licenseApiUrlLabel: "License API Base URL",
+    advancedEndpoints: "Update Source Override",
     mirrorUrlLabel: "Custom Update Mirror URL (optional)",
   },
   hud: {
@@ -949,10 +886,6 @@ const EN_DICT: UIDict = {
     openStudio: "Open in Studio",
     collapse: "Close",
     startGuided: "Start",
-    freeTrialBtn: (n) => `Try Free (${n})`,
-    trialStartedNotice: (n) => `Pro trial active (${n} left)`,
-    switchedFreeNotice: "Trials used — switched to core mode",
-    privacyProNotice: "Discreet mode requires Pro",
     logCup: (ml) => `Log +${ml}ml`,
     drankOnceBtn: "Drank Water (+1)",
     quotaAddBtn: (step, unit) => `+${step} ${unit}`,
@@ -976,7 +909,20 @@ const EN_DICT: UIDict = {
 };
 
 export function getDict(locale: AppLocale): UIDict {
-  return locale === "en" ? EN_DICT : ZH_DICT;
+  switch (locale) {
+    case "zh-TW":
+      return ZH_TW_DICT;
+    case "en":
+      return EN_DICT;
+    case "ja":
+      return JA_DICT;
+    case "ko":
+      return KO_DICT;
+    case "ru":
+      return RU_DICT;
+    default:
+      return ZH_DICT;
+  }
 }
 
 const BUILTIN_TASK_COPY: Record<
@@ -988,9 +934,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "20-20-20 远眺护眼",
       subtitle: "视线移向 6 米外，自然眨眼 20 秒",
     },
+    "zh-TW": {
+      title: "20-20-20 遠眺護眼",
+      subtitle: "視線移向 6 公尺外，自然眨眼 20 秒",
+    },
     en: {
       title: "20-20-20 Eye Rest",
       subtitle: "Look 6m+ away and blink softly for 20s",
+    },
+    ja: {
+      title: "20-20-20 遠望アイケア",
+      subtitle: "6m以上先を見て、20秒間ゆっくりまばたき",
+    },
+    ko: {
+      title: "20-20-20 눈 휴식",
+      subtitle: "6m 이상 먼 곳을 바라보며 20초간 부드럽게 깜빡이기",
+    },
+    ru: {
+      title: "Отдых для глаз 20-20-20",
+      subtitle: "Посмотрите вдаль (6+ м) и мягко поморгайте 20 секунд",
     },
   },
   "builtin-hydration": {
@@ -998,9 +960,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "饮水补给",
       subtitle: "小口慢饮温水，保持水分平衡",
     },
+    "zh-TW": {
+      title: "飲水補給",
+      subtitle: "小口慢飲溫水，保持水分平衡",
+    },
     en: {
       title: "Hydration",
       subtitle: "Sip water steadily to stay hydrated",
+    },
+    ja: {
+      title: "水分補給",
+      subtitle: "こまめに水を飲んで水分バランスを維持",
+    },
+    ko: {
+      title: "수분 보충",
+      subtitle: "천천히 물을 마시며 수분 밸런스를 유지하세요",
+    },
+    ru: {
+      title: "Водный баланс",
+      subtitle: "Выпейте несколько глотков воды для поддержания тонуса",
     },
   },
   "builtin-cervical": {
@@ -1008,9 +986,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "颈椎复位",
       subtitle: "水平收下巴与静力抗阻，减轻探颈负荷",
     },
+    "zh-TW": {
+      title: "頸椎復位",
+      subtitle: "水平收下巴與靜力抗阻，減輕探頸負荷",
+    },
     en: {
       title: "Cervical Reset",
       subtitle: "Chin tucks and gentle isometrics for neck alignment",
+    },
+    ja: {
+      title: "頸椎リセット",
+      subtitle: "チンタックと等尺性抵抗でストレートネックの負担を軽減",
+    },
+    ko: {
+      title: "경추 리셋",
+      subtitle: "턱 당기기와 등척성 저항으로 거북목 부담 완화",
+    },
+    ru: {
+      title: "Разгрузка шеи",
+      subtitle: "Ретракция подбородка и мягкая изометрия для оси шеи",
     },
   },
   "builtin-kegel": {
@@ -1018,9 +1012,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "凯格尔训练",
       subtitle: "坐姿节律收放，激活盆底核心肌群",
     },
+    "zh-TW": {
+      title: "凱格爾訓練",
+      subtitle: "坐姿節律收放，啟動骨盆底核心肌群",
+    },
     en: {
       title: "Pelvic Floor Rhythm",
       subtitle: "Seated cadence to strengthen pelvic core support",
+    },
+    ja: {
+      title: "骨盤底筋トレーニング",
+      subtitle: "座ったままリズムよく収縮・弛緩し、体幹深層をサポート",
+    },
+    ko: {
+      title: "케겔 골반저근 운동",
+      subtitle: "앉은 자세에서 리듬에 맞춰 골반 코어 근육 활성화",
+    },
+    ru: {
+      title: "Ритм мышц тазового дна",
+      subtitle: "Ритмичные сокращения сидя для укрепления глубокого кора",
     },
   },
   "builtin-calf-raise": {
@@ -1028,9 +1038,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "比目鱼肌提踵",
       subtitle: "规律抬放脚跟，促进下肢静脉回流",
     },
+    "zh-TW": {
+      title: "比目魚肌提踵",
+      subtitle: "規律抬放腳跟，促進下肢靜脈回流",
+    },
     en: {
       title: "Soleus Calf Raise",
       subtitle: "Controlled heel lifts to boost venous return",
+    },
+    ja: {
+      title: "ヒラメ筋かかと上げ",
+      subtitle: "かかとの上下運動でふくらはぎの静脈還流を促進",
+    },
+    ko: {
+      title: "가자미근 뒤꿈치 들기",
+      subtitle: "규칙적인 뒤꿈치 들기로 하체 정맥 순환 촉진",
+    },
+    ru: {
+      title: "Подъём на носки (камбаловидная)",
+      subtitle: "Плавные подъёмы пяток для улучшения венозного оттока",
     },
   },
   "builtin-standing": {
@@ -1038,9 +1064,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "腰椎减压",
       subtitle: "起身托腰后展与收臀，释放椎间盘压力",
     },
+    "zh-TW": {
+      title: "腰椎減壓",
+      subtitle: "起身托腰後展與收臀，釋放椎間盤壓力",
+    },
     en: {
       title: "Lumbar Decompress",
       subtitle: "Standing lumbar extension and glute activation",
+    },
+    ja: {
+      title: "腰椎減圧ストレッチ",
+      subtitle: "立ち上がって腰を優しく反らし、椎間板の圧力を解放",
+    },
+    ko: {
+      title: "요추 감압 스트레칭",
+      subtitle: "자리에서 일어나 허리 신전과 둔근 수축으로 디스크 압력 해소",
+    },
+    ru: {
+      title: "Декомпрессия поясницы",
+      subtitle: "Мягкое разгибание поясницы стоя и активация ягодиц",
     },
   },
   "builtin-wrist": {
@@ -1048,9 +1090,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "腕指舒缓",
       subtitle: "伸屈腕与肌腱滑动，缓解键鼠腕管紧绷",
     },
+    "zh-TW": {
+      title: "腕指舒緩",
+      subtitle: "伸屈腕與肌腱滑動，緩解鍵鼠腕隧道緊繃",
+    },
     en: {
       title: "Wrist & Tendon Glide",
       subtitle: "Carpal stretch and finger tendon glides",
+    },
+    ja: {
+      title: "手首・腱グライド",
+      subtitle: "手首のストレッチと指の腱グライドでタイピング疲れを緩和",
+    },
+    ko: {
+      title: "손목·힘줄 글라이드",
+      subtitle: "손목 스트레칭과 손가락 힘줄 슬라이딩으로 타이핑 피로 완화",
+    },
+    ru: {
+      title: "Разминка запястий и сухожилий",
+      subtitle: "Растяжка запястного канала и скольжение сухожилий пальцев",
     },
   },
   "builtin-upper-back": {
@@ -1058,9 +1116,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "肩背展开",
       subtitle: "W 字外旋夹肩胛，改善圆肩内扣",
     },
+    "zh-TW": {
+      title: "肩背展開",
+      subtitle: "W 字外旋夾肩胛，改善圓肩內扣",
+    },
     en: {
       title: "Thoracic W-Open",
       subtitle: "Scapular retraction to counter rounded shoulders",
+    },
+    ja: {
+      title: "肩甲骨Wオープン",
+      subtitle: "W字に外旋して肩甲骨を寄せ、巻き肩をリセット",
+    },
+    ko: {
+      title: "등·어깨 W 오픈",
+      subtitle: "W자 외회전으로 날개뼈를 모아 라운드 숄더 교정",
+    },
+    ru: {
+      title: "W-раскрытие плеч и лопаток",
+      subtitle: "Сведение лопаток для коррекции сутулости плеч",
     },
   },
   "builtin-breathing": {
@@ -1068,9 +1142,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "生理叹息",
       subtitle: "双吸一长呼，45 秒平复心率与盯屏屏气",
     },
+    "zh-TW": {
+      title: "生理嘆息",
+      subtitle: "雙吸一長呼，45 秒平復心率與盯螢幕憋氣",
+    },
     en: {
       title: "Physiological Sigh",
       subtitle: "Double inhale and long exhale to calm heart rate",
+    },
+    ja: {
+      title: "生理的ため息",
+      subtitle: "2回吸って長く吐く呼吸で、45秒で心拍と緊張を鎮める",
+    },
+    ko: {
+      title: "생리적 한숨 호흡",
+      subtitle: "두 번 들이마시고 길게 내쉬며 45초 만에 긴장과 심박 안정",
+    },
+    ru: {
+      title: "Физиологический вздох",
+      subtitle: "Двойной вдох и длинный выдох для снижения пульса за 45 с",
     },
   },
   "builtin-micro-check": {
@@ -1078,9 +1168,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "润眼松颌",
       subtitle: "完全闭眼润泽泪膜，松开后槽牙与双肩",
     },
+    "zh-TW": {
+      title: "潤眼鬆頜",
+      subtitle: "完全閉眼潤澤淚膜，鬆開後臼齒與雙肩",
+    },
     en: {
       title: "Blink & Jaw Release",
       subtitle: "Full blink squeeze and unclench jaw & shoulders",
+    },
+    ja: {
+      title: "まばたき・顎リラックス",
+      subtitle: "目をしっかり閉じて涙膜を潤し、奥歯と肩の力を抜く",
+    },
+    ko: {
+      title: "눈 깜빡임·턱 이완",
+      subtitle: "눈을 감아 눈물막을 적시고 어금니와 어깨 긴장 풀기",
+    },
+    ru: {
+      title: "Моргание и расслабление челюсти",
+      subtitle: "Полное моргание для увлажнения глаз и снятие зажима челюсти",
     },
   },
   "builtin-chair-squat": {
@@ -1088,9 +1194,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "餐后椅式起坐",
       subtitle: "激活臀腿大肌群代谢糖原，平抑餐后困倦",
     },
+    "zh-TW": {
+      title: "餐後椅式起坐",
+      subtitle: "啟動臀腿大肌群代謝肝醣，平抑餐後困倦",
+    },
     en: {
       title: "Chair Sit-to-Stand",
       subtitle: "Engage quads and glutes to clear post-meal glucose",
+    },
+    ja: {
+      title: "食後の椅子スクワット",
+      subtitle: "太ももと臀部の大筋群を動かし、食後の眠気を防ぐ",
+    },
+    ko: {
+      title: "식후 의자 스쿼트",
+      subtitle: "하체 대근육을 활성화해 식후 혈당 스파이크와 졸음 완화",
+    },
+    ru: {
+      title: "Приседания со стулом",
+      subtitle: "Активация мышц ног и ягодиц против сонливости после еды",
     },
   },
   "builtin-hip-flexor": {
@@ -1098,9 +1220,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "髂腰肌松解",
       subtitle: "伸展缩短髋前侧，解除骨盆前倾腰椎拉力",
     },
+    "zh-TW": {
+      title: "髂腰肌鬆解",
+      subtitle: "伸展縮短髖前側，解除骨盆前傾腰椎拉力",
+    },
     en: {
       title: "Hip Flexor Release",
       subtitle: "Lengthen shortened anterior hips to unload the lumbar spine",
+    },
+    ja: {
+      title: "腸腰筋ストレッチ",
+      subtitle: "縮んだ股関節前面を伸ばし、反り腰と腰椎の負担を軽減",
+    },
+    ko: {
+      title: "장요근 이완 스트레칭",
+      subtitle: "짧아진 고관절 앞쪽을 늘려 골반 전방경사와 허리 당김 해소",
+    },
+    ru: {
+      title: "Растяжка сгибателей бедра",
+      subtitle: "Растяжение передней поверхности бедра для разгрузки поясницы",
     },
   },
   "builtin-thoracic-rotation": {
@@ -1108,9 +1246,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "胸椎旋转开胸",
       subtitle: "固定骨盆向侧后旋转胸廓，减少颈腰代偿",
     },
+    "zh-TW": {
+      title: "胸椎旋轉開胸",
+      subtitle: "固定骨盆向側後旋轉胸廓，減少頸腰代償",
+    },
     en: {
       title: "Thoracic Rotation",
       subtitle: "Rotate upper spine with pelvis anchored to restore mobility",
+    },
+    ja: {
+      title: "胸椎ローテーション",
+      subtitle: "骨盤を安定させて胸郭を回旋し、背中の可動域を回復",
+    },
+    ko: {
+      title: "흉추 회전 스트레칭",
+      subtitle: "골반을 고정하고 흉곽을 회전해 목·허리 보상 부담 감소",
+    },
+    ru: {
+      title: "Ротация грудного отдела",
+      subtitle: "Повороты грудной клетки при неподвижном тазе для гибкости спины",
     },
   },
   "builtin-ankle-pump": {
@@ -1118,9 +1272,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "桌下踝泵滑动",
       subtitle: "勾绷踝泵与坐骨神经滑动，预防下肢淤胀麻木",
     },
+    "zh-TW": {
+      title: "桌下踝泵滑動",
+      subtitle: "勾繃踝泵與坐骨神經滑動，預防下肢腫脹麻木",
+    },
     en: {
       title: "Ankle Pump & Glide",
       subtitle: "Under-desk ankle pumps and sciatic glides for leg flow",
+    },
+    ja: {
+      title: "足首ポンプ・神経グライド",
+      subtitle: "デスク下の足首曲げ伸ばしで脚のむくみ・しびれを予防",
+    },
+    ko: {
+      title: "책상 아래 발목 펌프",
+      subtitle: "발목 펌핑과 좌골신경 슬라이딩으로 다리 부종·저림 예방",
+    },
+    ru: {
+      title: "Голеностопный насос",
+      subtitle: "Движения стопами под столом против отёков и онемения ног",
     },
   },
   "preset-sit-stand-desk": {
@@ -1128,9 +1298,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "升降桌交替",
       subtitle: "已坐满 45 分钟，切换站立姿态 15 分钟",
     },
+    "zh-TW": {
+      title: "升降桌交替",
+      subtitle: "已坐滿 45 分鐘，切換站立姿態 15 分鐘",
+    },
     en: {
       title: "Sit-Stand Alternation",
       subtitle: "45m seated — raise desk for 15m standing work",
+    },
+    ja: {
+      title: "昇降デスク切り替え",
+      subtitle: "45分着席しました — 15分間立ち姿勢に切り替えましょう",
+    },
+    ko: {
+      title: "모션데스크 교대",
+      subtitle: "45분 착석 완료 — 15분간 서서 일하는 자세로 전환하세요",
+    },
+    ru: {
+      title: "Чередование сидя / стоя",
+      subtitle: "45 мин сидя — поднимите стол для работы стоя на 15 мин",
     },
   },
   "preset-post-lunch-glucose": {
@@ -1138,9 +1324,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "餐后控糖起坐",
       subtitle: "餐后 10 次椅式起坐，激活臀腿平抑血糖困倦",
     },
+    "zh-TW": {
+      title: "餐後控糖起坐",
+      subtitle: "餐後 10 次椅式起坐，啟動臀腿平抑血糖困倦",
+    },
     en: {
       title: "Post-Meal Sit-to-Stand",
       subtitle: "10 controlled chair squats after lunch to curb afternoon fog",
+    },
+    ja: {
+      title: "食後血糖ケアスクワット",
+      subtitle: "昼食後に椅子スクワット10回で午後の眠気を予防",
+    },
+    ko: {
+      title: "식후 혈당 스쿼트",
+      subtitle: "식후 의자 스쿼트 10회로 오후 식곤증을 예방하세요",
+    },
+    ru: {
+      title: "Разминка после обеда",
+      subtitle: "10 плавных приседаний со стулом против дневной сонливости",
     },
   },
   "preset-posture-legs": {
@@ -1148,9 +1350,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "坐姿归正",
       subtitle: "放下二郎腿，双脚平踩地面，坐骨坐稳椅面",
     },
+    "zh-TW": {
+      title: "坐姿歸正",
+      subtitle: "放下翹腳，雙腳平踩地面，坐骨坐穩椅面",
+    },
     en: {
       title: "Posture Alignment",
       subtitle: "Uncross legs, plant feet flat, and align pelvis",
+    },
+    ja: {
+      title: "座り姿勢リセット",
+      subtitle: "組んだ足を戻し、足裏を床につけて坐骨で座る",
+    },
+    ko: {
+      title: "바른 착석 자세",
+      subtitle: "꼰 다리를 풀고 발바닥을 바닥에 평평히 두어 골반 정렬",
+    },
+    ru: {
+      title: "Проверка осанки",
+      subtitle: "Не скрещивайте ноги, поставьте стопы ровно и выровняйте таз",
     },
   },
   "preset-walk-restroom": {
@@ -1158,9 +1376,25 @@ const BUILTIN_TASK_COPY: Record<
       title: "离座走动",
       subtitle: "离开工位接水或去洗手间，活动下肢循环",
     },
+    "zh-TW": {
+      title: "離座走動",
+      subtitle: "離開座位裝水或去洗手間，活動下肢循環",
+    },
     en: {
       title: "Step Away Break",
       subtitle: "Leave the desk briefly for water and circulation",
+    },
+    ja: {
+      title: "離席ウォーキング",
+      subtitle: "席を立って水を取りに行くなど、軽く歩いて血流を促す",
+    },
+    ko: {
+      title: "자리 비우기 걸음",
+      subtitle: "잠시 자리에서 일어나 물을 떠 오며 하체 순환을 깨우세요",
+    },
+    ru: {
+      title: "Короткая прогулка",
+      subtitle: "Отойдите от стола на пару минут за водой и разомните ноги",
     },
   },
 };
@@ -1179,69 +1413,212 @@ export function formatTriggerSummary(
   locale: AppLocale
 ): string {
   if (trigger.type === "interval") {
-    return locale === "en"
-      ? `Every ${trigger.every_minutes}m`
-      : `每 ${trigger.every_minutes} 分钟`;
+    switch (locale) {
+      case "zh-TW":
+        return `每 ${trigger.every_minutes} 分鐘`;
+      case "en":
+        return `Every ${trigger.every_minutes}m`;
+      case "ja":
+        return `${trigger.every_minutes}分ごと`;
+      case "ko":
+        return `${trigger.every_minutes}분마다`;
+      case "ru":
+        return `Каждые ${trigger.every_minutes} мин`;
+      default:
+        return `每 ${trigger.every_minutes} 分钟`;
+    }
   }
   if (trigger.type === "fixed_time") {
     return trigger.times.join(", ");
   }
-  return locale === "en"
-    ? `Once · ${trigger.duration_minutes}m`
-    : `单次 ${trigger.duration_minutes} 分钟`;
+  switch (locale) {
+    case "zh-TW":
+      return `單次 ${trigger.duration_minutes} 分鐘`;
+    case "en":
+      return `Once · ${trigger.duration_minutes}m`;
+    case "ja":
+      return `単発 · ${trigger.duration_minutes}分`;
+    case "ko":
+      return `1회 · ${trigger.duration_minutes}분`;
+    case "ru":
+      return `Разово · ${trigger.duration_minutes} мин`;
+    default:
+      return `单次 ${trigger.duration_minutes} 分钟`;
+  }
 }
 
 export function formatDurationCompact(
   totalSecs: number,
   locale: AppLocale
 ): string {
-  if (totalSecs <= 0) return locale === "en" ? "0m" : "0 分钟";
-  if (totalSecs < 60) return `${totalSecs}s`;
+  if (totalSecs <= 0) {
+    switch (locale) {
+      case "zh-TW":
+        return "0 分鐘";
+      case "en":
+        return "0m";
+      case "ja":
+        return "0分";
+      case "ko":
+        return "0분";
+      case "ru":
+        return "0 мин";
+      default:
+        return "0 分钟";
+    }
+  }
+  if (totalSecs < 60) {
+    switch (locale) {
+      case "ja":
+        return `${totalSecs}秒`;
+      case "ko":
+        return `${totalSecs}초`;
+      case "ru":
+        return `${totalSecs} с`;
+      default:
+        return `${totalSecs}s`;
+    }
+  }
   const mins = Math.floor(totalSecs / 60);
   const secs = totalSecs % 60;
   if (mins < 60) {
-    if (locale === "en") return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
-    return secs > 0 ? `${mins}分${secs}秒` : `${mins} 分钟`;
+    switch (locale) {
+      case "zh-TW":
+        return secs > 0 ? `${mins}分${secs}秒` : `${mins} 分鐘`;
+      case "en":
+        return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+      case "ja":
+        return secs > 0 ? `${mins}分${secs}秒` : `${mins}分`;
+      case "ko":
+        return secs > 0 ? `${mins}분 ${secs}초` : `${mins}분`;
+      case "ru":
+        return secs > 0 ? `${mins} мин ${secs} с` : `${mins} мин`;
+      default:
+        return secs > 0 ? `${mins}分${secs}秒` : `${mins} 分钟`;
+    }
   }
   const hrs = Math.floor(mins / 60);
   const remMins = mins % 60;
-  return locale === "en" ? `${hrs}h ${remMins}m` : `${hrs}小时${remMins}分`;
+  switch (locale) {
+    case "zh-TW":
+      return `${hrs}小時${remMins}分`;
+    case "en":
+      return `${hrs}h ${remMins}m`;
+    case "ja":
+      return `${hrs}時間${remMins}分`;
+    case "ko":
+      return `${hrs}시간 ${remMins}분`;
+    case "ru":
+      return `${hrs} ч ${remMins} мин`;
+    default:
+      return `${hrs}小时${remMins}分`;
+  }
 }
 
 export function getModuleShortName(kind: TaskKind, locale: AppLocale): string {
-  const zh: Record<TaskKind, string> = {
-    cervical: "颈椎复位",
-    kegel: "凯格尔",
-    calf_raise: "比目鱼肌提踵",
-    chair_squat: "椅式起坐",
-    wrist: "腕指舒缓",
-    upper_back: "肩背展开",
-    thoracic_rotation: "胸椎旋转",
-    standing: "腰椎减压",
-    hip_flexor: "髂腰肌松解",
-    ankle_pump: "桌下踝泵",
-    breathing: "生理叹息",
-    eye_rest: "20-20-20 护眼",
-    micro_check: "润眼松颌",
-    hydration: "饮水补给",
-    custom: "自定义",
+  const table: Record<AppLocale, Record<TaskKind, string>> = {
+    "zh-CN": {
+      cervical: "颈椎复位",
+      kegel: "凯格尔",
+      calf_raise: "比目鱼肌提踵",
+      chair_squat: "椅式起坐",
+      wrist: "腕指舒缓",
+      upper_back: "肩背展开",
+      thoracic_rotation: "胸椎旋转",
+      standing: "腰椎减压",
+      hip_flexor: "髂腰肌松解",
+      ankle_pump: "桌下踝泵",
+      breathing: "生理叹息",
+      eye_rest: "20-20-20 护眼",
+      micro_check: "润眼松颌",
+      hydration: "饮水补给",
+      custom: "自定义",
+    },
+    "zh-TW": {
+      cervical: "頸椎復位",
+      kegel: "凱格爾",
+      calf_raise: "比目魚肌提踵",
+      chair_squat: "椅式起坐",
+      wrist: "腕指舒緩",
+      upper_back: "肩背展開",
+      thoracic_rotation: "胸椎旋轉",
+      standing: "腰椎減壓",
+      hip_flexor: "髂腰肌鬆解",
+      ankle_pump: "桌下踝泵",
+      breathing: "生理嘆息",
+      eye_rest: "20-20-20 護眼",
+      micro_check: "潤眼鬆頜",
+      hydration: "飲水補給",
+      custom: "自訂",
+    },
+    en: {
+      cervical: "Cervical Reset",
+      kegel: "Pelvic Floor",
+      calf_raise: "Soleus Raise",
+      chair_squat: "Sit-to-Stand",
+      wrist: "Wrist Glide",
+      upper_back: "Thoracic Open",
+      thoracic_rotation: "Thoracic Twist",
+      standing: "Lumbar Relief",
+      hip_flexor: "Hip Flexor",
+      ankle_pump: "Ankle Pump",
+      breathing: "Physiological Sigh",
+      eye_rest: "20-20-20 Gaze",
+      micro_check: "Blink & Jaw",
+      hydration: "Hydration",
+      custom: "Custom",
+    },
+    ja: {
+      cervical: "頸椎リセット",
+      kegel: "骨盤底筋",
+      calf_raise: "かかと上げ",
+      chair_squat: "椅子スクワット",
+      wrist: "手首グライド",
+      upper_back: "肩甲骨オープン",
+      thoracic_rotation: "胸椎回旋",
+      standing: "腰椎減圧",
+      hip_flexor: "腸腰筋",
+      ankle_pump: "足首ポンプ",
+      breathing: "生理的ため息",
+      eye_rest: "20-20-20 遠望",
+      micro_check: "まばたき・顎",
+      hydration: "水分補給",
+      custom: "カスタム",
+    },
+    ko: {
+      cervical: "경추 리셋",
+      kegel: "케겔 코어",
+      calf_raise: "뒤꿈치 들기",
+      chair_squat: "의자 스쿼트",
+      wrist: "손목 글라이드",
+      upper_back: "등·어깨 오픈",
+      thoracic_rotation: "흉추 회전",
+      standing: "요추 감압",
+      hip_flexor: "장요근 이완",
+      ankle_pump: "발목 펌프",
+      breathing: "생리적 한숨",
+      eye_rest: "20-20-20 눈 휴식",
+      micro_check: "눈 깜빡임·턱",
+      hydration: "수분 보충",
+      custom: "사용자 지정",
+    },
+    ru: {
+      cervical: "Разгрузка шеи",
+      kegel: "Тазовое дно",
+      calf_raise: "Подъём пяток",
+      chair_squat: "Присед со стулом",
+      wrist: "Запястья",
+      upper_back: "Лопатки W",
+      thoracic_rotation: "Ротация спины",
+      standing: "Поясница",
+      hip_flexor: "Сгибатели бедра",
+      ankle_pump: "Стопы и голень",
+      breathing: "Вздох-релакс",
+      eye_rest: "Зрение 20-20-20",
+      micro_check: "Глаза и челюсть",
+      hydration: "Вода",
+      custom: "Своё",
+    },
   };
-  const en: Record<TaskKind, string> = {
-    cervical: "Cervical Reset",
-    kegel: "Pelvic Floor",
-    calf_raise: "Soleus Raise",
-    chair_squat: "Sit-to-Stand",
-    wrist: "Wrist Glide",
-    upper_back: "Thoracic Open",
-    thoracic_rotation: "Thoracic Twist",
-    standing: "Lumbar Relief",
-    hip_flexor: "Hip Flexor",
-    ankle_pump: "Ankle Pump",
-    breathing: "Physiological Sigh",
-    eye_rest: "20-20-20 Gaze",
-    micro_check: "Blink & Jaw",
-    hydration: "Hydration",
-    custom: "Custom",
-  };
-  return locale === "en" ? en[kind] : zh[kind];
+  return (table[locale] ?? table["zh-CN"])[kind];
 }

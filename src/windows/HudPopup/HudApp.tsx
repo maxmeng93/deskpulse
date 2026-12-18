@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Check,
-  Lock,
   Pause,
   Play,
   Volume2,
@@ -60,9 +59,7 @@ export function computeCompactHudHeight(task: ReminderTask): number {
 
 export const HudApp: React.FC = () => {
   const [payload, setPayload] = useState<ActivePopupPayload | null>(null);
-  const [themeSetting, setThemeSetting] = useState<"system" | "light" | "dark">(
-    "system"
-  );
+  const [themeSetting, setThemeSetting] = useState<string>("light");
   const [localPrivacy, setLocalPrivacy] = useState(false);
   const [muted, setMuted] = useState(false);
   const [modeId, setModeId] = useState<string | null>(null);
@@ -77,7 +74,6 @@ export const HudApp: React.FC = () => {
   const [phaseElapsedMs, setPhaseElapsedMs] = useState(0);
   const [totalTrainedSecs, setTotalTrainedSecs] = useState(0);
   const [finishedBanner, setFinishedBanner] = useState(false);
-  const [trialNotice, setTrialNotice] = useState<string | null>(null);
 
   const volumeRef = useRef(0.72);
   const activeSessionRef = useRef<string | null>(null);
@@ -158,17 +154,6 @@ export const HudApp: React.FC = () => {
       return;
     }
     if (decision.kind === "preserve_active") {
-      setPayload((prev) =>
-        prev &&
-        data &&
-        resolvePopupSessionKey(prev) === decision.sessionKey
-          ? {
-              ...prev,
-              is_pro: data.is_pro,
-              free_pro_trials_remaining: data.free_pro_trials_remaining,
-            }
-          : prev
-      );
       return;
     }
 
@@ -190,7 +175,6 @@ export const HudApp: React.FC = () => {
     setPhaseElapsedMs(0);
     setTotalTrainedSecs(0);
     setFinishedBanner(false);
-    setTrialNotice(null);
 
     const soundEnabled = nextPayload.sound_enabled ?? true;
     const configuredVol = Math.max(0.05, nextPayload.sound_volume ?? 0.72);
@@ -402,42 +386,13 @@ export const HudApp: React.FC = () => {
 
   if (!payload) return null;
 
-  const { task, is_pro, free_pro_trials_remaining } = payload;
+  const { task } = payload;
   const resolvedCopy = resolveTaskCopy(task, locale);
 
   const handleStartGuided = async () => {
     if (!activeMode) return;
     if (!muted) {
       unlockWebAudioOnGesture();
-    }
-    if (activeMode.proOnly && !is_pro) {
-      if (free_pro_trials_remaining > 0) {
-        try {
-          const updatedLic = await api.consumeProTrial();
-          setPayload((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  free_pro_trials_remaining:
-                    updatedLic.free_pro_trials_remaining,
-                }
-              : prev
-          );
-          setTrialNotice(
-            t.hud.trialStartedNotice(updatedLic.free_pro_trials_remaining)
-          );
-        } catch (err) {
-          setTrialNotice(String(err));
-          return;
-        }
-      } else {
-        const freeMode = guide?.modes.find((m) => !m.proOnly);
-        if (freeMode) {
-          setModeId(freeMode.id);
-          setTrialNotice(t.hud.switchedFreeNotice);
-        }
-        return;
-      }
     }
 
     setShowGuide(false);
@@ -481,10 +436,6 @@ export const HudApp: React.FC = () => {
   };
 
   const handleTogglePrivacy = () => {
-    if (!is_pro && !localPrivacy && free_pro_trials_remaining === 0) {
-      setTrialNotice(t.hud.privacyProNotice);
-      return;
-    }
     setLocalPrivacy((v) => !v);
   };
 
@@ -778,8 +729,6 @@ export const HudApp: React.FC = () => {
               <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
                 {guide.modes.map((m) => {
                   const selected = activeMode?.id === m.id;
-                  const locked =
-                    m.proOnly && !is_pro && free_pro_trials_remaining === 0;
                   return (
                     <button
                       key={m.id}
@@ -797,25 +746,11 @@ export const HudApp: React.FC = () => {
                             }
                       }
                     >
-                      {locked && <Lock className="w-2.5 h-2.5 opacity-70" />}
                       {m.name}
                     </button>
                   );
                 })}
               </div>
-            )}
-
-            {trialNotice && (
-              <p
-                className="text-[11px] rounded-[7px] px-2.5 py-1 border"
-                style={{
-                  backgroundColor: "var(--dp-warn-tint)",
-                  borderColor: "var(--dp-warn-border)",
-                  color: "var(--dp-warn)",
-                }}
-              >
-                {trialNotice}
-              </p>
             )}
 
             {/* Universal Daily Goal Progress Strip (for non-hydration tasks with daily_goal) */}
@@ -1008,7 +943,7 @@ export const HudApp: React.FC = () => {
                       task.daily_goal?.mode === "quota"
                         ? task.daily_goal.unit.trim() || "ml"
                         : "ml";
-                    const isMlQuota = ["ml", "毫升"].includes(
+                    const isMlQuota = ["ml", "毫升", "мл"].includes(
                       quotaUnit.toLowerCase()
                     );
                     const curWater =
@@ -1155,24 +1090,8 @@ export const HudApp: React.FC = () => {
                   onClick={handleStartGuided}
                   className="w-full dp-btn-primary py-2.5 text-[12.5px]"
                 >
-                  {activeMode.proOnly && !is_pro ? (
-                    free_pro_trials_remaining > 0 ? (
-                      <>
-                        <Play className="w-3.5 h-3.5 fill-current" />
-                        {t.hud.freeTrialBtn(free_pro_trials_remaining)}
-                      </>
-                    ) : (
-                      <>
-                        <Lock className="w-3.5 h-3.5" />
-                        {t.reminders.upgradeAction}
-                      </>
-                    )
-                  ) : (
-                    <>
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      {t.hud.startGuided}
-                    </>
-                  )}
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  {t.hud.startGuided}
                 </button>
 
                 <div className="grid grid-cols-3 gap-1.5">

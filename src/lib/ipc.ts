@@ -1,10 +1,10 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { browserMockApi } from "./browserMock";
 import {
   ActivePopupPayload,
   AppSettings,
   BootstrapData,
   DailyStats,
-  LicenseView,
   MediaAsset,
   ReminderTask,
   SchedulerSnapshot,
@@ -36,29 +36,43 @@ export function resolveMediaUrl(localRelPath?: string | null): string | null {
 }
 
 export const api = {
-  getBootstrapData: () => invoke<BootstrapData>("get_bootstrap_data"),
+  getBootstrapData: () =>
+    isTauriRuntime()
+      ? invoke<BootstrapData>("get_bootstrap_data")
+      : browserMockApi.getBootstrapData(),
 
   updateSettings: (newSettings: AppSettings) =>
-    invoke<AppSettings>("update_settings", { newSettings }),
+    isTauriRuntime()
+      ? invoke<AppSettings>("update_settings", { newSettings })
+      : browserMockApi.updateSettings(newSettings),
 
   saveTask: (task: ReminderTask) =>
-    invoke<ReminderTask[]>("save_task", { task }),
+    isTauriRuntime()
+      ? invoke<ReminderTask[]>("save_task", { task })
+      : browserMockApi.saveTask(task),
 
   deleteTask: (taskId: string) =>
-    invoke<ReminderTask[]>("delete_task", { taskId }),
+    isTauriRuntime()
+      ? invoke<ReminderTask[]>("delete_task", { taskId })
+      : browserMockApi.deleteTask(taskId),
 
   setDndMinutes: (minutes: number | null) =>
-    invoke<SchedulerSnapshot>("set_dnd_minutes", { minutes }),
+    isTauriRuntime()
+      ? invoke<SchedulerSnapshot>("set_dnd_minutes", { minutes })
+      : browserMockApi.setDndMinutes(minutes),
 
   triggerTaskNow: (taskId: string, modeOverride?: string | null) =>
-    invoke<void>("trigger_task_now", {
-      taskId,
-      modeOverride: modeOverride ?? null,
-    }),
+    isTauriRuntime()
+      ? invoke<void>("trigger_task_now", {
+          taskId,
+          modeOverride: modeOverride ?? null,
+        })
+      : Promise.resolve(),
 
-  getActivePopup: () => invoke<ActivePopupPayload | null>("get_active_popup"),
-
-  consumeProTrial: () => invoke<LicenseView>("consume_pro_trial"),
+  getActivePopup: () =>
+    isTauriRuntime()
+      ? invoke<ActivePopupPayload | null>("get_active_popup")
+      : browserMockApi.getActivePopup(),
 
   completePopupAction: (params: {
     sessionId?: string | null;
@@ -81,7 +95,10 @@ export const api = {
       modeName: params.modeName ?? null,
     }),
 
-  quickLogWater: (ml: number) => invoke<DailyStats>("quick_log_water", { ml }),
+  quickLogWater: (ml: number) =>
+    isTauriRuntime()
+      ? invoke<DailyStats>("quick_log_water", { ml })
+      : browserMockApi.quickLogWater(ml),
 
   quickLogTaskProgress: (taskId: string, delta?: number | null) =>
     invoke<DailyStats>("quick_log_task_progress", {
@@ -123,17 +140,15 @@ export const api = {
   openDashboardFromHud: (kind?: TaskKind | null) =>
     invoke<void>("open_dashboard_from_hud", { kind: kind ?? null }),
 
-  activateProLicense: (licenseKey: string, email?: string) =>
-    invoke<LicenseView>("activate_pro_license", {
-      licenseKey,
-      email: email ?? null,
-    }),
+  exportBackupJson: () =>
+    isTauriRuntime()
+      ? invoke<string>("export_backup_json")
+      : browserMockApi.exportBackupJson(),
 
-  deactivateProLicense: () => invoke<LicenseView>("deactivate_pro_license"),
-
-  exportBackupJson: () => invoke<string>("export_backup_json"),
-
-  checkAppUpdate: () => invoke<UpdateCheckInfo>("check_app_update"),
+  checkAppUpdate: () =>
+    isTauriRuntime()
+      ? invoke<UpdateCheckInfo>("check_app_update")
+      : browserMockApi.checkAppUpdate(),
 
   installAppUpdate: () => invoke<string>("install_app_update"),
 

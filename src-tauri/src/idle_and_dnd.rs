@@ -239,7 +239,7 @@ pub fn get_unbiased_awake_secs() -> Option<u64> {
 /// or attending a Zoom/Teams meeting without touching mouse/keyboard) is holding an OS display wake request
 /// (`ES_DISPLAY_REQUIRED` on Windows, `PreventUserIdleDisplaySleep` on macOS).
 ///
-/// Prevents Pro `smart_idle_reset` from mistakenly assuming the user walked away after 5 minutes of
+/// Prevents `smart_idle_reset` from mistakenly assuming the user walked away after 5 minutes of
 /// hands-free video viewing and resetting sedentary/eye-rest reminders back to full duration.
 pub fn is_media_keeping_display_awake() -> bool {
     #[cfg(target_os = "windows")]

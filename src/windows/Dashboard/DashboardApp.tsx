@@ -7,14 +7,19 @@ import {
   TaskKind,
 } from "../../types";
 import { api, isTauriRuntime } from "../../lib/ipc";
-import { getDict, normalizeLocale } from "../../i18n";
+import {
+  detectSystemLocale,
+  getDict,
+  normalizeLocale,
+  SUPPORTED_LOCALES,
+} from "../../i18n";
 import { useResolvedTheme } from "../../lib/useTheme";
 import { BrandMark, NavIcon } from "../../components/icons/DeskPulseIcons";
 import { TodayView } from "./TodayView";
 import { RemindersView } from "./RemindersView";
 import { WorkoutsView } from "./WorkoutsView";
 import { StatsView } from "./StatsView";
-import { SettingsLicenseView } from "./SettingsLicenseView";
+import { SettingsView } from "./SettingsView";
 
 type TabKey = "today" | "reminders" | "workouts" | "stats" | "settings";
 
@@ -97,6 +102,7 @@ export const DashboardApp: React.FC = () => {
 
   useEffect(() => {
     refreshAll();
+    if (!isTauriRuntime()) return;
     const unlistenTick = listen<SchedulerSnapshot>("scheduler-tick", (ev) => {
       setData((prev) => (prev ? { ...prev, scheduler: ev.payload } : prev));
     });
@@ -127,7 +133,9 @@ export const DashboardApp: React.FC = () => {
 
   useResolvedTheme(data?.settings.theme);
 
-  const locale: AppLocale = normalizeLocale(data?.settings.language);
+  const locale: AppLocale = data
+    ? normalizeLocale(data.settings.language)
+    : detectSystemLocale();
   const t = getDict(locale);
 
   const handleSwitchLanguage = async (nextLang: AppLocale) => {
@@ -268,67 +276,45 @@ export const DashboardApp: React.FC = () => {
           </nav>
         </div>
 
-        {/* Bottom Language Switcher & Compact License Status */}
+        {/* Bottom Language Switcher & Open-Source Status */}
         <div className="space-y-2.5 pt-3 border-t border-[var(--dp-border)]">
-          {/* Quick Bilingual Segmented Toggle */}
-          <div className="flex items-center justify-between px-1">
-            <span className="text-[11px] text-[var(--dp-ink-muted)]">
-              {locale === "en" ? "Lang" : "语言"}
+          {/* Quick Multi-Language Selector */}
+          <div className="flex items-center justify-between gap-2 px-1">
+            <span className="text-[11px] text-[var(--dp-ink-muted)] truncate">
+              {t.settings.languageLabel}
             </span>
-            <div className="dp-segmented">
-              <button
-                type="button"
-                data-active={locale === "zh-CN"}
-                onClick={() => handleSwitchLanguage("zh-CN")}
-                className="dp-segmented-item !px-2 !py-0.5 !text-[11px]"
-              >
-                中文
-              </button>
-              <button
-                type="button"
-                data-active={locale === "en"}
-                onClick={() => handleSwitchLanguage("en")}
-                className="dp-segmented-item !px-2 !py-0.5 !text-[11px]"
-              >
-                EN
-              </button>
-            </div>
+            <select
+              aria-label={t.settings.languageLabel}
+              value={locale}
+              onChange={(e) =>
+                handleSwitchLanguage(e.target.value as AppLocale)
+              }
+              className="px-2 py-1 dp-input !text-[11.5px] font-medium cursor-pointer"
+            >
+              {SUPPORTED_LOCALES.map((opt) => (
+                <option key={opt.code} value={opt.code}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
 
-          {/* Subtle License Row */}
+          {/* Open Source & Local-First Status Row */}
           <button
             onClick={() => setTab("settings")}
-            className="w-full dp-card !rounded-[10px] px-3 py-2.5 text-left transition hover:border-[var(--dp-border-strong)] cursor-pointer flex items-center justify-between gap-2"
+            className="w-full dp-card !rounded-[10px] px-3 py-2.5 text-left transition hover:border-[var(--dp-border-strong)] cursor-pointer flex items-center gap-2.5"
           >
-            <div className="min-w-0 flex items-center gap-2">
-              <span style={{ color: "var(--dp-accent)" }}>
-                <NavIcon
-                  name={data.license.is_pro ? "privacy" : "license"}
-                  size={16}
-                />
-              </span>
-              <div className="min-w-0">
-                <div className="text-[12px] font-medium leading-tight truncate">
-                  {data.license.is_pro
-                    ? t.brand.editionPro
-                    : t.brand.editionStandard}
-                </div>
-                <div className="text-[10.5px] text-[var(--dp-ink-muted)] truncate mt-0.5">
-                  {data.license.device_name}
-                </div>
+            <span className="shrink-0" style={{ color: "var(--dp-accent)" }}>
+              <NavIcon name="opensource" size={16} />
+            </span>
+            <div className="min-w-0">
+              <div className="text-[12px] font-medium leading-tight truncate">
+                {t.brand.editionOpenSource}
+              </div>
+              <div className="text-[10.5px] text-[var(--dp-ink-muted)] truncate mt-0.5">
+                {t.brand.privacyPromise}
               </div>
             </div>
-            {!data.license.is_pro && (
-              <span
-                className="shrink-0 px-1.5 py-0.5 rounded-[5px] text-[11px] font-medium tabular-nums"
-                style={{
-                  backgroundColor: "var(--dp-accent-tint)",
-                  color: "var(--dp-accent)",
-                }}
-              >
-                {t.brand.upgradePrice}
-              </span>
-            )}
           </button>
         </div>
       </aside>
@@ -343,7 +329,6 @@ export const DashboardApp: React.FC = () => {
               tasks={data.tasks}
               todayStats={data.today_stats}
               scheduler={data.scheduler}
-              license={data.license}
               onRefresh={refreshAll}
               onNavigateTab={(next) => setTab(next)}
               onOpenWorkoutKind={openWorkoutByKind}
@@ -355,7 +340,6 @@ export const DashboardApp: React.FC = () => {
               locale={locale}
               tasks={data.tasks}
               scheduler={data.scheduler}
-              license={data.license}
               soundVolume={
                 data.settings.sound_enabled ? data.settings.sound_volume : 0
               }
@@ -363,7 +347,6 @@ export const DashboardApp: React.FC = () => {
               focusEditSeq={focusEditSeq}
               onConsumeFocusEdit={consumeFocusEdit}
               onRefresh={refreshAll}
-              onGoUpgrade={() => setTab("settings")}
             />
           )}
 
@@ -372,12 +355,10 @@ export const DashboardApp: React.FC = () => {
               locale={locale}
               tasks={data.tasks}
               settings={data.settings}
-              license={data.license}
               focusKind={focusWorkoutKind}
               focusSeq={focusWorkoutSeq}
               onConsumeFocusKind={consumeFocusWorkout}
               onRefresh={refreshAll}
-              onGoUpgrade={() => setTab("settings")}
               onOpenScheduleRule={openScheduleRuleById}
             />
           )}
@@ -388,20 +369,17 @@ export const DashboardApp: React.FC = () => {
               todayStats={data.today_stats}
               history={data.stats_history}
               dailyWaterGoalMl={data.settings.daily_water_goal_ml}
-              license={data.license}
               onRefresh={refreshAll}
-              onGoUpgrade={() => setTab("settings")}
               onOpenWorkoutKind={openWorkoutByKind}
             />
           )}
 
           {tab === "settings" && (
-            <SettingsLicenseView
+            <SettingsView
               locale={locale}
-              appVersion={data.app_version ?? "0.1.3"}
+              appVersion={data.app_version ?? "0.2.0"}
               updateInfo={data.update_info ?? null}
               settings={data.settings}
-              license={data.license}
               onRefresh={refreshAll}
             />
           )}

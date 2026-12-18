@@ -145,20 +145,36 @@ fn max_bytes_for_kind(kind: &MediaKind) -> u64 {
 }
 
 fn unsupported_format_err(lang: &str) -> String {
-    if lang == "en" {
-        "Unsupported file format. Please upload PNG, JPG, WebP, SVG, GIF, MP4, WebM, or MOV."
-            .to_string()
-    } else {
-        "不支持的文件格式，请上传 PNG/JPG/WebP/SVG 图片、GIF 动图或 MP4/WebM/MOV 视频。".to_string()
+    match crate::models::normalize_lang(lang) {
+        "zh-TW" => {
+            "不支援的檔案格式，請上傳 PNG/JPG/WebP/SVG 圖片、GIF 動圖或 MP4/WebM/MOV 影片。"
+        }
+        "en" => {
+            "Unsupported file format. Please upload PNG, JPG, WebP, SVG, GIF, MP4, WebM, or MOV."
+        }
+        "ja" => {
+            "未対応のファイル形式です。PNG / JPG / WebP / SVG / GIF / MP4 / WebM / MOV を選択してください。"
+        }
+        "ko" => {
+            "지원하지 않는 파일 형식입니다. PNG, JPG, WebP, SVG, GIF, MP4, WebM, MOV 파일을 업로드해 주세요."
+        }
+        "ru" => {
+            "Неподдерживаемый формат файла. Загрузите PNG, JPG, WebP, SVG, GIF, MP4, WebM или MOV."
+        }
+        _ => "不支持的文件格式，请上传 PNG/JPG/WebP/SVG 图片、GIF 动图或 MP4/WebM/MOV 视频。",
     }
+    .to_string()
 }
 
 fn size_limit_err(kind: &MediaKind, lang: &str) -> String {
     let limit_mb = max_bytes_for_kind(kind) / (1024 * 1024);
-    if lang == "en" {
-        format!("File exceeds the {limit_mb} MB size limit.")
-    } else {
-        format!("文件体积超出 {limit_mb} MB 上限，请压缩后上传。")
+    match crate::models::normalize_lang(lang) {
+        "zh-TW" => format!("檔案大小超出 {limit_mb} MB 上限，請壓縮後上傳。"),
+        "en" => format!("File exceeds the {limit_mb} MB size limit."),
+        "ja" => format!("ファイルサイズが上限（{limit_mb} MB）を超えています。"),
+        "ko" => format!("파일 크기가 {limit_mb} MB 제한을 초과했습니다."),
+        "ru" => format!("Размер файла превышает лимит {limit_mb} МБ."),
+        _ => format!("文件体积超出 {limit_mb} MB 上限，请压缩后上传。"),
     }
 }
 
@@ -220,11 +236,15 @@ pub fn import_user_media_from_path(
     lang: &str,
 ) -> Result<MediaAsset, String> {
     let meta = fs::metadata(source_path).map_err(|_| {
-        if lang == "en" {
-            "Cannot read selected file.".to_string()
-        } else {
-            "无法读取所选文件。".to_string()
+        match crate::models::normalize_lang(lang) {
+            "zh-TW" => "無法讀取所選檔案。",
+            "en" => "Cannot read selected file.",
+            "ja" => "選択したファイルを読み込めません。",
+            "ko" => "선택한 파일을 읽을 수 없습니다.",
+            "ru" => "Не удалось прочитать выбранный файл.",
+            _ => "无法读取所选文件。",
         }
+        .to_string()
     })?;
     if !meta.is_file() {
         return Err(unsupported_format_err(lang));
@@ -633,8 +653,8 @@ mod tests {
     fn dpmedia_protocol_blocks_traversal_and_serves_206_byte_ranges() {
         let dir = std::env::temp_dir().join(format!("dp-media-test-{}", uuid::Uuid::new_v4()));
         let storage = StoragePaths::new(dir.clone());
-        // Create secret file outside media/ to attempt traversal
-        fs::write(storage.license_file(), b"SECRET_LICENSE").unwrap();
+        // Create file outside media/ to attempt traversal
+        fs::write(storage.settings_file(), b"SENSITIVE_SETTINGS").unwrap();
 
         let fake_mp4 = b"\x00\x00\x00\x18ftypisom0123456789ABCDEF";
         let asset =
@@ -644,8 +664,8 @@ mod tests {
         let media_root = storage.media_dir();
 
         // Traversal attempts must all return None
-        assert!(resolve_safe_media_path(&media_root, "/../license.json").is_none());
-        assert!(resolve_safe_media_path(&media_root, "/user%2F..%2F..%2Flicense.json").is_none());
+        assert!(resolve_safe_media_path(&media_root, "/../settings.json").is_none());
+        assert!(resolve_safe_media_path(&media_root, "/user%2F..%2F..%2Fsettings.json").is_none());
         assert!(resolve_safe_media_path(&media_root, "/other/file.mp4").is_none());
 
         // Percent-encoded convertFileSrc path ("/user%2F<hash>.mp4") resolves cleanly

@@ -1,6 +1,5 @@
 use crate::models::{
-    default_builtin_tasks, default_license_api_url, default_purchase_url, AppSettings,
-    DailyGoalSpec, DailyStats, PersistedLicense, ReminderTask, StatsHistory,
+    default_builtin_tasks, AppSettings, DailyGoalSpec, DailyStats, ReminderTask, StatsHistory,
 };
 use crate::scheduler::PersistedSchedulerState;
 use serde::de::DeserializeOwned;
@@ -28,10 +27,6 @@ impl StoragePaths {
 
     pub fn stats_file(&self) -> PathBuf {
         self.base_dir.join("stats.json")
-    }
-
-    pub fn license_file(&self) -> PathBuf {
-        self.base_dir.join("license.json")
     }
 
     pub fn scheduler_state_file(&self) -> PathBuf {
@@ -70,14 +65,13 @@ fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), String>
 
 impl StoragePaths {
     pub fn load_settings(&self) -> AppSettings {
-        let mut s: AppSettings = read_json_or(&self.settings_file(), AppSettings::default);
-        let mut migrated = false;
-        if s.purchase_url.trim().is_empty() || s.purchase_url.contains("dodopayments.com") {
-            s.purchase_url = default_purchase_url();
-            migrated = true;
-        }
-        if s.license_api_url.trim().is_empty() || s.license_api_url.contains("dodopayments.com") {
-            s.license_api_url = default_license_api_url();
+        let path = self.settings_file();
+        let existed = path.exists();
+        let mut s: AppSettings = read_json_or(&path, AppSettings::default);
+        let mut migrated = !existed;
+        let normalized_lang = crate::models::normalize_lang(&s.language);
+        if s.language != normalized_lang {
+            s.language = normalized_lang.to_string();
             migrated = true;
         }
         if s.enforce_release_endpoints() {
@@ -176,25 +170,6 @@ impl StoragePaths {
 
     pub fn save_stats(&self, stats: &StatsHistory) -> Result<(), String> {
         write_json_atomic(&self.stats_file(), stats)
-    }
-
-    pub fn load_license(&self, default_device_name: &str) -> PersistedLicense {
-        let fallback_name = default_device_name.to_string();
-        read_json_or(&self.license_file(), move || PersistedLicense {
-            is_pro: false,
-            license_key: None,
-            instance_id: None,
-            customer_email: None,
-            device_name: fallback_name,
-            activated_at: None,
-            last_validated_at: None,
-            signature_mac: None,
-            free_pro_trials_used: 0,
-        })
-    }
-
-    pub fn save_license(&self, lic: &PersistedLicense) -> Result<(), String> {
-        write_json_atomic(&self.license_file(), lic)
     }
 
     pub fn load_scheduler_state(&self) -> Option<PersistedSchedulerState> {

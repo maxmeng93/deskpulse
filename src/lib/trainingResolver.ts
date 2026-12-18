@@ -63,7 +63,46 @@ export function resolveTaskTraining(params: {
   locale: AppLocale;
 }): ResolvedTaskTraining {
   const { task, modeOverride, locale } = params;
-  const en = locale === "en";
+  const privacyCadenceLabel =
+    locale === "en"
+      ? "Steady Cadence"
+      : locale === "ja"
+        ? "一定リズム"
+        : locale === "ko"
+          ? "일정 리듬"
+          : locale === "ru"
+            ? "Ровный ритм"
+            : "节律保持";
+  const privacyCadenceHint =
+    locale === "en"
+      ? "Follow the orb cadence and breathe steadily"
+      : locale === "ja"
+        ? "光のリングに合わせてゆったり呼吸しましょう"
+        : locale === "ko"
+          ? "오브의 리듬에 맞춰 편안하게 호흡하세요"
+          : locale === "ru"
+            ? "Дышите ровно в ритме световой сферы"
+            : "跟随光圈节律平稳呼吸";
+  const guidedBadgeLabel =
+    locale === "en"
+      ? "Guided"
+      : locale === "ja"
+        ? "ガイド"
+        : locale === "ko"
+          ? "가이드"
+          : locale === "ru"
+            ? "Гид"
+            : "跟练";
+  const privacyFocusTitle =
+    locale === "en"
+      ? "Focus Reset"
+      : locale === "ja"
+        ? "静かなリセット"
+        : locale === "ko"
+          ? "조용한 리셋"
+          : locale === "ru"
+            ? "Тихая пауза"
+            : "轻刻节律";
 
   // 1. User Custom Reminder (user text is preserved verbatim regardless of language)
   if (!task.builtin && task.custom_training) {
@@ -80,11 +119,9 @@ export function resolveTaskTraining(params: {
         const label = p.label.trim() || `#${idx + 1}`;
         return {
           label,
-          privacyLabel: en ? "Steady Cadence" : "节律保持",
+          privacyLabel: privacyCadenceLabel,
           hint: p.hint.trim() || task.subtitle,
-          privacyHint: en
-            ? "Follow the orb cadence and breathe steadily"
-            : "跟随光圈节律平稳呼吸",
+          privacyHint: privacyCadenceHint,
           durationSecs: Math.max(1, p.duration_secs || 15),
           cue: normalizePhaseCue(p.cue),
           visual: boundVisual,
@@ -100,8 +137,7 @@ export function resolveTaskTraining(params: {
       const customMode: WorkoutModeSpec = {
         id: "custom-guided",
         name: task.title,
-        badge: "Pro",
-        proOnly: false,
+        badge: guidedBadgeLabel,
         summary,
         cycles,
         phases,
@@ -117,7 +153,7 @@ export function resolveTaskTraining(params: {
       const customGuide: ExerciseGuideInfo = {
         kind: "custom",
         name: task.title,
-        privacyTitle: en ? "Focus Reset" : "轻刻节律",
+        privacyTitle: privacyFocusTitle,
         tagline: task.subtitle,
         whyItMatters: "",
         howToSteps: stepLines,

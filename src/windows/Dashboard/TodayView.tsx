@@ -4,7 +4,6 @@ import {
   AppLocale,
   AppSettings,
   DailyStats,
-  LicenseView,
   ReminderTask,
   SchedulerSnapshot,
   TaskKind,
@@ -28,7 +27,6 @@ interface Props {
   tasks: ReminderTask[];
   todayStats: DailyStats;
   scheduler: SchedulerSnapshot;
-  license: LicenseView;
   onRefresh: () => void;
   onNavigateTab: (tab: "reminders" | "workouts" | "stats" | "settings") => void;
   onOpenWorkoutKind?: (kind: TaskKind) => void;
@@ -68,7 +66,7 @@ export const TodayView: React.FC<Props> = ({
     hydrationGoal?.mode === "quota"
       ? hydrationGoal.unit.trim() || "ml"
       : "ml";
-  const isMlHydrationQuota = ["ml", "毫升"].includes(
+  const isMlHydrationQuota = ["ml", "毫升", "мл"].includes(
     hydrationQuotaUnit.toLowerCase()
   );
   const waterTargetMl =
@@ -133,8 +131,17 @@ export const TodayView: React.FC<Props> = ({
   const coveredZoneCount = zoneProgress.filter((z) => z.sets > 0).length;
   const totalBodySets = zoneProgress.reduce((acc, z) => acc + z.sets, 0);
 
+  const intlLocaleMap: Record<AppLocale, string> = {
+    "zh-CN": "zh-CN",
+    "zh-TW": "zh-TW",
+    en: "en-US",
+    ja: "ja-JP",
+    ko: "ko-KR",
+    ru: "ru-RU",
+  };
+
   const dateHeading = new Intl.DateTimeFormat(
-    locale === "en" ? "en-US" : "zh-CN",
+    intlLocaleMap[locale] ?? "zh-CN",
     {
       month: "short",
       day: "numeric",

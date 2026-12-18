@@ -4,21 +4,36 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>隐私政策 — 轻刻 DeskPulse</title>
-  <meta name="description" content="轻刻 DeskPulse 隐私政策（Privacy Policy）：100% 本地健康数据存储、零行为遥测与支付授权数据处理说明。" />
+  <meta name="description" content="轻刻 DeskPulse 隐私政策（Privacy Policy）：100% 本地健康数据存储、零账号、零硬件指纹采集与零行为遥测说明。" />
   <meta name="dp-title-zh" content="隐私政策 — 轻刻 DeskPulse" />
+  <meta name="dp-title-zh-TW" content="隱私權政策 — 輕刻 DeskPulse" />
   <meta name="dp-title-en" content="Privacy Policy — DeskPulse" />
+  <meta name="dp-title-ja" content="プライバシーポリシー — DeskPulse" />
+  <meta name="dp-title-ko" content="개인정보 처리방침 — DeskPulse" />
+  <meta name="dp-title-ru" content="Политика конфиденциальности — DeskPulse" />
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
   <link rel="stylesheet" href="./styles.css" />
   <script>
     (function () {
       try {
+        var map = { zh: "zh-CN", "zh-TW": "zh-TW", en: "en", ja: "ja", ko: "ko", ru: "ru" };
+        function norm(v) {
+          if (!v) return "";
+          var s = String(v).trim().split(/[.,@:]/)[0].replace(/_/g, "-").toLowerCase();
+          if (!s || s === "c" || s === "posix") return "";
+          if (s === "zh" || s.indexOf("zh-") === 0) {
+            return (s.indexOf("-hant") !== -1 || s === "zh-tw" || s.indexOf("zh-tw-") === 0 || s === "zh-hk" || s.indexOf("zh-hk-") === 0 || s === "zh-mo" || s.indexOf("zh-mo-") === 0) ? "zh-TW" : "zh";
+          }
+          if (s === "ja" || s.indexOf("ja-") === 0) return "ja";
+          if (s === "ko" || s.indexOf("ko-") === 0) return "ko";
+          if (s === "ru" || s.indexOf("ru-") === 0) return "ru";
+          if (s === "en" || s.indexOf("en-") === 0) return "en";
+          return "";
+        }
         var params = new URLSearchParams(window.location.search);
-        var q = params.get("lang");
-        var saved = localStorage.getItem("dp_site_lang");
-        var nav = (navigator.language || "").toLowerCase();
-        var lang = q === "en" || q === "zh" ? q : (saved === "en" || saved === "zh" ? saved : (nav.indexOf("zh") === 0 ? "zh" : "en"));
+        var lang = norm(params.get("lang")) || norm(localStorage.getItem("dp_site_lang")) || norm(navigator.language) || "zh";
         document.documentElement.setAttribute("data-site-lang", lang);
-        document.documentElement.setAttribute("lang", lang === "en" ? "en" : "zh-CN");
+        document.documentElement.setAttribute("lang", map[lang] || "zh-CN");
       } catch (_) {}
     })();
   </script>
@@ -38,17 +53,38 @@
       <a href="./index.html" class="brand-link">
         <img src="./assets/favicon.svg" alt="DeskPulse Logo" width="30" height="30" />
         <span data-lang="zh">轻刻 DeskPulse</span>
+        <span data-lang="zh-TW">輕刻 DeskPulse</span>
         <span data-lang="en">DeskPulse</span>
+        <span data-lang="ja">DeskPulse</span>
+        <span data-lang="ko">DeskPulse</span>
+        <span data-lang="ru">DeskPulse</span>
       </a>
 
       <div class="header-actions">
-        <div class="lang-switch" role="group" aria-label="Language switcher">
-          <button type="button" class="lang-btn" data-set-lang="zh" data-active="true">中文</button>
-          <button type="button" class="lang-btn" data-set-lang="en" data-active="false">EN</button>
+        <div class="lang-select-wrap">
+          <svg class="lang-select-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14.5 14.5 0 0 1 0 18M12 3a14.5 14.5 0 0 0 0 18"/>
+          </svg>
+          <select class="lang-select" data-lang-select aria-label="Language">
+            <option value="zh">简体中文</option>
+            <option value="zh-TW">繁體中文</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+            <option value="ru">Русский</option>
+          </select>
+          <svg class="lang-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
         </div>
         <a href="./index.html" class="btn btn-secondary btn-sm">
           <span data-lang="zh">返回首页</span>
+          <span data-lang="zh-TW">返回首頁</span>
           <span data-lang="en">Back to Home</span>
+          <span data-lang="ja">ホームへ戻る</span>
+          <span data-lang="ko">홈으로</span>
+          <span data-lang="ru">На главную</span>
         </a>
       </div>
     </div>
@@ -58,111 +94,213 @@
     <div class="container-narrow">
       <nav class="legal-nav" aria-label="Legal navigation">
         <a href="./terms.html" class="legal-pill">
-          <span data-lang="zh">服务条款与许可协议</span>
-          <span data-lang="en">Terms of Service</span>
+          <span data-lang="zh">服务条款与 GPL-3.0 许可</span>
+          <span data-lang="zh-TW">服務條款與 GPL-3.0 授權</span>
+          <span data-lang="en">Terms &amp; GPL-3.0 License</span>
+          <span data-lang="ja">利用規約と GPL-3.0</span>
+          <span data-lang="ko">이용약관 및 GPL-3.0</span>
+          <span data-lang="ru">Условия и GPL-3.0</span>
         </a>
         <a href="./privacy.html" class="legal-pill" aria-current="page">
           <span data-lang="zh">隐私政策</span>
+          <span data-lang="zh-TW">隱私權政策</span>
           <span data-lang="en">Privacy Policy</span>
-        </a>
-        <a href="./refund.html" class="legal-pill">
-          <span data-lang="zh">退款政策与交付说明</span>
-          <span data-lang="en">Refund &amp; Delivery Policy</span>
+          <span data-lang="ja">プライバシーポリシー</span>
+          <span data-lang="ko">개인정보 처리방침</span>
+          <span data-lang="ru">Политика конфиденциальности</span>
         </a>
       </nav>
 
-      <!-- Chinese Privacy Policy -->
+      <!-- Simplified Chinese Privacy Policy -->
       <article class="legal-card" data-lang="zh">
         <h1>隐私政策</h1>
-        <div class="legal-updated">生效日期：2026 年 12 月 8 日 · 数据控制者：MaxMeng（轻刻 DeskPulse）</div>
+        <div class="legal-updated">更新日期：2026 年 12 月 18 日 · 开源项目：轻刻 DeskPulse (GPL-3.0)</div>
 
-        <p>轻刻 DeskPulse 桌面客户端从架构设计之初即奉行<strong>本地优先（Local-First）与数据最小化原则</strong>。桌面客户端不设云端账号体系，不接入任何第三方行为分析或广告追踪 SDK。本隐私政策详细说明桌面客户端、官方网站及订单支付环节的数据处理边界。</p>
+        <p>轻刻 DeskPulse 是一款免费且基于 GNU GPL v3.0 协议开源的桌面应用，从架构设计之初即奉行<strong>本地优先（Local-First）与零遥测原则</strong>。客户端不设任何账号体系，不采集硬件指纹，不接入任何第三方行为分析或广告追踪 SDK，全部代码均在 <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer">GitHub 开源仓库</a>公开可审计。</p>
 
         <h2>1. 100% 存储于您设备本地的数据（从不上传）</h2>
         <div class="legal-callout">
-          您的健康打卡统计、饮水记录、自定义提醒标题与备注、偏好设置及计时状态<strong>完全以 JSON 文件形式保存在您计算机本地的应用数据目录中</strong>（如 macOS 的 <code>~/Library/Application Support/com.maxmeng.deskpulse/</code> 或 Windows 的 <code>%APPDATA%\com.maxmeng.deskpulse\</code>），我们没有服务器接收或存储这些个人健康数据。
+          您的健康打卡统计、饮水记录、自定义提醒规则与本地导入媒体、偏好设置及计时状态<strong>完全保存在您计算机本地的应用数据目录中</strong>（如 macOS 的 <code>~/Library/Application Support/com.maxmeng.deskpulse/</code> 或 Windows 的 <code>%APPDATA%\com.maxmeng.deskpulse\</code>），我们没有任何后台服务器接收或存储这些个人健康数据。
         </div>
         <ul>
           <li><strong>系统空闲、锁屏与全屏状态检测</strong>：客户端仅通过操作系统公开的系统空闲秒数、锁屏状态位及前台窗口几何尺寸在本地内存中实时判断是否暂停或延后提醒。本软件<strong>不需要也不会申请</strong>键盘记录、屏幕录制、辅助功能（Accessibility）或输入监控权限，从不读取您输入的内容或屏幕画面。</li>
         </ul>
 
-        <h2>2. 客户端发起的有限网络通信</h2>
-        <p>桌面客户端仅在以下两项明确功能中发起 HTTPS 加密请求：</p>
-        <ol>
-          <li><strong>软件版本更新检查</strong>：向我们的静态分发节点（<code>r2.maxmeng.top</code> 及 GitHub Releases 备用源）请求只读的 <code>latest.json</code> 版本清单以检查是否存在新版本。您可以在客户端设置中随时关闭“启动时静默检查更新”。</li>
-          <li><strong>Pro 许可证激活、解绑与定期校验</strong>：当您主动激活、解绑或校验 Pro 许可证时，客户端会向轻刻官方授权校验服务（<code>api.maxmeng.top</code>）发送：
-            <ul>
-              <li>您输入的许可证密钥（License Key）；</li>
-              <li>用于区分设备的展示名称（例如您的计算机主机名）及基于本机硬件标识生成的<strong>单向加盐 SHA-256 哈希摘要</strong>（绝不传输明文硬件序列号），仅用于校验最多 3 台设备的绑定名额。</li>
-            </ul>
-          </li>
-        </ol>
-
-        <h2>3. 购买与支付信息处理</h2>
-        <p>当您通过官网购买 DeskPulse Pro 时，支付交易由具备 PCI-DSS 合规安全资质的第三方支付处理商或授权结算合作方（支持银行卡、支付宝、微信支付等）直接完成：</p>
+        <h2>2. 客户端唯一的只读版本更新检查（可随时关闭）</h2>
+        <p>桌面客户端仅在“检查软件版本更新”这一项功能中发起只读 HTTPS 请求：</p>
         <ul>
-          <li>您的银行卡号、安全码或支付密码均在第三方合规支付通道的安全体系内处理，<strong>我们永远无法查看、接触或存储您的支付账户敏感凭证</strong>；</li>
-          <li>我们仅保存您用于接收许可证密钥的电子邮箱地址、订单参考记录及关联的许可证状态，以便向您发送激活码、协助找回密钥或办理退款。</li>
+          <li>向静态分发节点（<code>r2.maxmeng.top</code> 及 GitHub Releases 备用源）获取静态的 <code>latest.json</code> 版本清单，用于对比本地版本号并在有新版时提示下载；</li>
+          <li>该请求不包含任何个人标识、设备指纹或使用习惯数据，且您可以在客户端「设置」中随时关闭“启动与唤醒主面板时静默检查更新”，使客户端处于 100% 纯离线状态。</li>
         </ul>
 
-        <h2>4. 官方网站访问统计与本地存储</h2>
-        <p>本官方网站在浏览器 <code>localStorage</code> 中保存一项界面语言偏好键值（<code>dp_site_lang</code>），用于记住您选择中文或英文；同时官网页面接入百度统计（<code>hm.baidu.com</code>）仅用于汇总分析网页访问流量与来源（可能使用基础统计 Cookie），绝不涉及桌面客户端内的任何健康记录与提醒数据，亦不用于跨站广告投放。</p>
+        <h2>3. 官方网站访问统计与本地存储</h2>
+        <p>本官方网站在浏览器 <code>localStorage</code> 中保存一项界面语言偏好键值（<code>dp_site_lang</code>），用于记住您选择的语言；同时官网页面接入百度统计（<code>hm.baidu.com</code>）仅用于汇总分析网页访问流量与来源（可能使用基础统计 Cookie），绝不涉及桌面客户端内的任何健康记录与提醒数据，亦不用于跨站广告投放。</p>
 
-        <h2>5. 数据保留、导出与您的权利</h2>
+        <h2>4. 数据导出、删除与您的完全控制权</h2>
         <ul>
-          <li><strong>本地数据完全可控</strong>：您可以随时通过客户端导出 JSON/CSV 备份，或直接删除本地应用数据目录以彻底清除所有历史记录；</li>
-          <li><strong>访问、更正与删除权（GDPR / CCPA / 个人信息保护法）</strong>：对于与购买订单或客户支持邮件相关的记录，您有权随时要求查询、更正或删除（法律法规要求保留的税务会计凭证除外）。</li>
+          <li><strong>本地数据完全可控</strong>：您可以随时通过客户端免费导出 JSON 完整备份或 CSV 统计报表，或直接删除本地应用数据目录以彻底清除所有历史记录；</li>
+          <li><strong>联系与反馈</strong>：如您对本隐私政策有任何疑问，欢迎在 <a href="https://github.com/maxmeng93/deskpulse/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> 提交反馈。</li>
+        </ul>
+      </article>
+
+      <!-- Traditional Chinese Privacy Policy -->
+      <article class="legal-card" data-lang="zh-TW">
+        <h1>隱私權政策</h1>
+        <div class="legal-updated">更新日期：2026 年 12 月 18 日 · 開源專案：輕刻 DeskPulse (GPL-3.0)</div>
+
+        <p>輕刻 DeskPulse 是一款免費且基於 GNU GPL v3.0 授權開源的桌面應用，從架構設計之初即奉行<strong>本機優先（Local-First）與零遙測原則</strong>。用戶端不設任何帳號體系，不採集硬體指紋，不接入任何第三方行為分析或廣告追蹤 SDK，全部原始碼均在 <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer">GitHub 開源儲存庫</a>公開可稽核。</p>
+
+        <h2>1. 100% 儲存於您裝置本機的資料（從不上傳）</h2>
+        <div class="legal-callout">
+          您的健康打卡統計、飲水記錄、自訂提醒規則與本機匯入媒體、偏好設定及計時狀態<strong>完全保存在您電腦本機的應用資料目錄中</strong>（如 macOS 的 <code>~/Library/Application Support/com.maxmeng.deskpulse/</code> 或 Windows 的 <code>%APPDATA%\com.maxmeng.deskpulse\</code>），我們沒有任何後端伺服器接收或儲存這些個人健康資料。
+        </div>
+        <ul>
+          <li><strong>系統閒置、鎖屏與全螢幕狀態偵測</strong>：用戶端僅透過作業系統公開的系統閒置秒數、鎖屏狀態旗標及前景視窗幾何尺寸在本機記憶體中即時判斷是否暫停或延後提醒。本軟體<strong>不需要也不會申請</strong>鍵盤記錄、螢幕錄製、輔助使用（Accessibility）或輸入監控權限，從不讀取您輸入的內容或螢幕畫面。</li>
         </ul>
 
-        <h2>6. 联系我们</h2>
-        <p>如您对本隐私政策有任何疑问或希望行使数据权利，请通过电子邮件联系我们：<a href="mailto:maxmeng93@gmail.com">maxmeng93@gmail.com</a>。</p>
+        <h2>2. 用戶端唯一的唯讀版本更新檢查（可隨時關閉）</h2>
+        <p>桌面用戶端僅在「檢查軟體版本更新」這項功能中發起唯讀 HTTPS 請求：</p>
+        <ul>
+          <li>向靜態分發節點（<code>r2.maxmeng.top</code> 及 GitHub Releases 備用來源）取得靜態的 <code>latest.json</code> 版本清單，用於比對本機版本號並在有新版時提示下載；</li>
+          <li>該請求不包含任何個人識別碼、裝置指紋或使用習慣資料，且您可以在用戶端「設定」中隨時關閉自動檢查更新，使用戶端處於 100% 純離線狀態。</li>
+        </ul>
+
+        <h2>3. 官方網站造訪統計與本機儲存</h2>
+        <p>本官方網站在瀏覽器 <code>localStorage</code> 中保存一項介面語言偏好鍵值（<code>dp_site_lang</code>），用於記住您選擇的語言；同時官網頁面接入百度統計（<code>hm.baidu.com</code>）僅用於彙整分析網頁造訪流量與來源（可能使用基礎統計 Cookie），絕不涉及桌面用戶端內的任何健康記錄與提醒資料，亦不用於跨站廣告投放。</p>
+
+        <h2>4. 資料匯出、刪除與您的完全控制權</h2>
+        <ul>
+          <li><strong>本機資料完全可控</strong>：您可以隨時透過用戶端免費匯出 JSON 完整備份或 CSV 統計報表，或直接刪除本機應用資料目錄以徹底清除所有歷史記錄；</li>
+          <li><strong>聯絡與回報</strong>：如您對本隱私權政策有任何疑問，歡迎在 <a href="https://github.com/maxmeng93/deskpulse/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> 提交回饋。</li>
+        </ul>
       </article>
 
       <!-- English Privacy Policy -->
       <article class="legal-card" data-lang="en">
         <h1>Privacy Policy</h1>
-        <div class="legal-updated">Effective Date: December 8, 2026 · Data Controller: MaxMeng (DeskPulse)</div>
+        <div class="legal-updated">Last Updated: December 18, 2026 · Open-Source Project: DeskPulse (GPL-3.0)</div>
 
-        <p>The DeskPulse desktop client is engineered around a strict <strong>Local-First, Zero-Telemetry architecture</strong>. The desktop app does not require user accounts and does not embed third-party analytics or advertising trackers. This Privacy Policy explains how data is handled across the DeskPulse desktop application, our website, and license checkout.</p>
+        <p>DeskPulse is a free and open-source (GNU GPL v3.0) desktop utility engineered around a strict <strong>Local-First, Zero-Telemetry architecture</strong>. The desktop application requires no user accounts, performs zero hardware fingerprinting, embeds zero analytics or advertising SDKs, and can be audited in full on <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer">GitHub</a>.</p>
 
         <h2>1. Data Stored 100% Locally on Your Device (Never Uploaded)</h2>
         <div class="legal-callout">
-          All of your reminder schedules, custom notes, hydration logs, workout history, and preferences are stored <strong>exclusively as local JSON files on your computer</strong> (e.g., <code>~/Library/Application Support/com.maxmeng.deskpulse/</code> on macOS or <code>%APPDATA%\com.maxmeng.deskpulse\</code> on Windows). None of your personal wellness records are ever transmitted to any server.
+          All of your reminder schedules, custom notes, imported media files, hydration logs, workout history, and preferences are stored <strong>exclusively inside your local application data directory</strong> (e.g., <code>~/Library/Application Support/com.maxmeng.deskpulse/</code> on macOS or <code>%APPDATA%\com.maxmeng.deskpulse\</code> on Windows). None of your personal wellness records are ever transmitted to any server.
         </div>
         <ul>
           <li><strong>Zero-Permission Idle, Screen-Lock &amp; Fullscreen Detection</strong>: DeskPulse checks standard OS idle timers, session-lock flags, and window bounds strictly in local memory to pause or snooze reminders politely. DeskPulse <strong>never requests</strong> Accessibility, Input Monitoring, keystroke logging, or screen recording permissions.</li>
         </ul>
 
-        <h2>2. Limited Network Requests Made by the Application</h2>
-        <p>The DeskPulse desktop client makes encrypted HTTPS requests strictly for two operational purposes:</p>
-        <ol>
-          <li><strong>Software Update Checks</strong>: Fetching a read-only static manifest (<code>latest.json</code>) from our Cloudflare R2 CDN (<code>r2.maxmeng.top</code>) or GitHub Releases fallback to check for new versions. You can disable automatic update checks in Settings at any time.</li>
-          <li><strong>Pro License Activation &amp; Verification</strong>: When you activate, validate, or deactivate a Pro License Key, the application sends to the official DeskPulse License Service (<code>api.maxmeng.top</code>):
-            <ul>
-              <li>The License Key you entered;</li>
-              <li>A human-readable device label (such as your computer's hostname) and a <strong>one-way salted SHA-256 cryptographic hash</strong> of your local machine identifier—solely to enforce the 3-device activation limit. Raw hardware serial numbers are never sent in cleartext.</li>
-            </ul>
-          </li>
-        </ol>
-
-        <h2>3. Payment &amp; Billing Data</h2>
-        <p>When you purchase a DeskPulse Pro license on our official website, payment is processed securely by PCI-DSS compliant third-party payment processors or authorized billing partners (supporting credit/debit cards, Alipay, WeChat Pay, and digital wallets):</p>
+        <h2>2. Read-Only Software Update Check (Optional)</h2>
+        <p>The DeskPulse desktop client makes only a single optional HTTPS request:</p>
         <ul>
-          <li>Sensitive payment credentials remain strictly within the payment provider's secure environment—<strong>we never view, receive, or store your full card numbers or banking credentials</strong>;</li>
-          <li>We only retain the delivery email address you provide, order reference metadata, and license status required to deliver your License Key, assist with key recovery, and process refund requests.</li>
+          <li>Fetching a read-only static release manifest (<code>latest.json</code>) from Cloudflare R2 CDN (<code>r2.maxmeng.top</code>) or GitHub Releases fallback to check whether a newer release is available;</li>
+          <li>No personal identifiers, device fingerprints, or usage metrics are sent, and you can disable automatic update checks in <em>Settings</em> at any time for 100% offline operation.</li>
         </ul>
 
-        <h2>4. Website Analytics, Cookies &amp; Local Storage</h2>
-        <p>Our official website stores a single UI preference key (<code>dp_site_lang</code>) in your browser's <code>localStorage</code> to remember your selected language (Chinese or English), and uses Baidu Tongji (<code>hm.baidu.com</code>) strictly for aggregate webpage traffic and referral statistics (which may set basic analytics cookies). Website analytics are completely isolated from the desktop client, never access your local wellness records, and are not used for cross-site advertising.</p>
+        <h2>3. Website Analytics, Cookies &amp; Local Storage</h2>
+        <p>Our official website stores a single UI preference key (<code>dp_site_lang</code>) in your browser's <code>localStorage</code> to remember your selected language, and uses Baidu Tongji (<code>hm.baidu.com</code>) strictly for aggregate webpage traffic statistics (which may set basic analytics cookies). Website analytics are completely isolated from the desktop client, never access your local wellness records, and are not used for cross-site advertising.</p>
 
-        <h2>5. Data Retention &amp; Your Privacy Rights (GDPR / CCPA)</h2>
+        <h2>4. Complete Data Ownership &amp; Contact</h2>
         <ul>
-          <li><strong>Local App Data</strong>: You retain complete control over your local files and may export or delete your local application data directory at any time.</li>
-          <li><strong>Data Subject Rights</strong>: Depending on your jurisdiction (including EEA/UK GDPR and California CCPA), you have the right to request access to, correction of, or deletion of any personal information associated with support emails or license records (subject to mandatory statutory tax and accounting record retention requirements).</li>
+          <li><strong>Local Data Ownership</strong>: You retain complete control over your local files and may freely export JSON/CSV backups or delete your local application data directory at any time.</li>
+          <li><strong>Questions &amp; Feedback</strong>: Open an issue on <a href="https://github.com/maxmeng93/deskpulse/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.</li>
+        </ul>
+      </article>
+
+      <!-- Japanese Privacy Policy -->
+      <article class="legal-card" data-lang="ja">
+        <h1>プライバシーポリシー</h1>
+        <div class="legal-updated">最終更新日：2026年12月18日 · オープンソースプロジェクト：DeskPulse (GPL-3.0)</div>
+
+        <p>DeskPulse は GNU GPL v3.0 ライセンスのもとで公開されている無料のオープンソース・デスクトップアプリであり、<strong>ローカルファースト（Local-First）・ゼロテレメトリ設計</strong>を徹底しています。アカウント登録や端末フィンガープリントの収集、分析・広告 SDK の組み込みは一切なく、すべてのコードは <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer">GitHub リポジトリ</a>で公開・監査可能です。</p>
+
+        <h2>1. お使いの端末内に 100% 保存されるデータ（外部送信なし）</h2>
+        <div class="legal-callout">
+          リマインダー設定、水分補給ログ、運動履歴、インポートしたローカルメディア、各種設定は<strong>すべてお使いの PC 内のアプリケーションデータフォルダにのみ保存</strong>されます（macOS: <code>~/Library/Application Support/com.maxmeng.deskpulse/</code>、Windows: <code>%APPDATA%\com.maxmeng.deskpulse\</code>）。これらの個人データを収集・保存するサーバーは存在しません。
+        </div>
+        <ul>
+          <li><strong>権限不要のアイドル・画面ロック・全画面検知</strong>：OS 標準のアイドル秒数、ロック状態フラグ、ウィンドウ矩形のみをローカルメモリ上で参照し、通知の一時停止や遅延を判断します。アクセシビリティ権限、キー入力監視、画面録画権限は一切要求しません。</li>
         </ul>
 
-        <h2>6. Contact Us</h2>
-        <p>If you have any privacy questions or data requests, contact us at <a href="mailto:maxmeng93@gmail.com">maxmeng93@gmail.com</a>.</p>
+        <h2>2. 読み取り専用のアップデート確認（いつでも無効化可能）</h2>
+        <p>デスクトップクライアントが行う唯一の通信は、任意のバージョン更新チェックです：</p>
+        <ul>
+          <li>Cloudflare R2（<code>r2.maxmeng.top</code>）または GitHub Releases から静的な <code>latest.json</code> マニフェストを取得し、新しいバージョンの有無を確認します；</li>
+          <li>個人識別子や利用統計は一切送信されず、「設定」から自動更新チェックをオフにすることで 100% オフラインで動作させることができます。</li>
+        </ul>
+
+        <h2>3. 公式ウェブサイトのアクセス解析とローカルストレージ</h2>
+        <p>本公式ウェブサイトでは、選択された表示言語を記憶するためにブラウザの <code>localStorage</code> に <code>dp_site_lang</code> キーのみを保存します。また、ウェブページの集計トラフィック分析のために Baidu Tongji（<code>hm.baidu.com</code>）を使用していますが、デスクトップアプリ内の健康記録とは完全に分離されており、広告追跡には使用されません。</p>
+
+        <h2>4. データのエクスポート・削除・お問い合わせ</h2>
+        <ul>
+          <li><strong>完全なデータ管理権</strong>：アプリ内からいつでも JSON バックアップや CSV レポートを無料で書き出せるほか、ローカルデータフォルダを削除することですべての履歴を完全に消去できます；</li>
+          <li><strong>お問い合わせ</strong>：ご質問がある場合は <a href="https://github.com/maxmeng93/deskpulse/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> よりご連絡ください。</li>
+        </ul>
+      </article>
+
+      <!-- Korean Privacy Policy -->
+      <article class="legal-card" data-lang="ko">
+        <h1>개인정보 처리방침</h1>
+        <div class="legal-updated">최종 업데이트: 2026년 12월 18일 · 오픈소스 프로젝트: DeskPulse (GPL-3.0)</div>
+
+        <p>DeskPulse는 GNU GPL v3.0 라이선스로 배포되는 무료 오픈소스 데스크톱 애플리케이션으로, 설계 단계부터 <strong>로컬 우선(Local-First) 및 제로 텔레메트리(Zero-Telemetry) 원칙</strong>을 준수합니다. 계정 시스템, 하드웨어 지문 수집, 제3자 분석·광고 SDK가 전혀 없으며 전체 소스 코드는 <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer">GitHub 저장소</a>에서 투명하게 검증할 수 있습니다.</p>
+
+        <h2>1. 기기 로컬에 100% 저장되는 데이터 (서버 전송 없음)</h2>
+        <div class="legal-callout">
+          알림 규칙, 수분 섭취 기록, 운동 통계, 가져온 로컬 미디어 파일 및 환경설정은 <strong>오직 사용자의 컴퓨터 내 로컬 앱 데이터 디렉터리에만 저장</strong>됩니다(macOS: <code>~/Library/Application Support/com.maxmeng.deskpulse/</code>, Windows: <code>%APPDATA%\com.maxmeng.deskpulse\</code>). 당사는 개인 건강 데이터를 수신하거나 보관하는 서버를 운영하지 않습니다.
+        </div>
+        <ul>
+          <li><strong>무권한 유휴·화면 잠금·전체 화면 감지</strong>: OS가 제공하는 기본 유휴 시간, 세션 잠금 플래그, 창 크기 정보만 로컬 메모리에서 확인하여 알림 일시정지 여부를 판단합니다. 손쉬운 사용(Accessibility), 키보드 입력 모니터링, 화면 기록 권한을 절대 요청하지 않습니다.</li>
+        </ul>
+
+        <h2>2. 읽기 전용 소프트웨어 업데이트 확인 (선택 사항)</h2>
+        <p>데스크톱 클라이언트는 오직 버전 업데이트 확인 기능에서만 읽기 전용 HTTPS 요청을 수행합니다:</p>
+        <ul>
+          <li>정적 배포 서버(<code>r2.maxmeng.top</code> 및 GitHub Releases 백업)에서 정적 <code>latest.json</code> 매니페스트를 가져와 최신 버전 여부를 비교합니다;</li>
+          <li>개인 식별자나 사용 통계는 전송되지 않으며, 앱 '설정'에서 자동 업데이트 확인을 끄면 100% 오프라인 상태로 사용할 수 있습니다.</li>
+        </ul>
+
+        <h2>3. 공식 웹사이트 방문 통계 및 로컬 스토리지</h2>
+        <p>본 공식 웹사이트는 선택한 언어를 기억하기 위해 브라우저 <code>localStorage</code>에 언어 설정 키(<code>dp_site_lang</code>) 하나만 저장하며, 웹 트래픽 집계 분석을 위해 Baidu Tongji(<code>hm.baidu.com</code>)를 사용합니다. 이는 데스크톱 앱의 로컬 건강 기록과 완전히 분리되어 있으며 교차 사이트 광고에 사용되지 않습니다.</p>
+
+        <h2>4. 데이터 내보내기, 삭제 및 문의처</h2>
+        <ul>
+          <li><strong>완전한 로컬 데이터 통제권</strong>: 언제든 클라이언트에서 JSON 백업 또는 CSV 통계를 무료로 내보내거나 로컬 앱 데이터 폴더를 삭제하여 모든 기록을 완전히 지울 수 있습니다;</li>
+          <li><strong>문의 및 피드백</strong>: 궁금한 점이 있으시면 <a href="https://github.com/maxmeng93/deskpulse/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>를 통해 문의해 주세요.</li>
+        </ul>
+      </article>
+
+      <!-- Russian Privacy Policy -->
+      <article class="legal-card" data-lang="ru">
+        <h1>Политика конфиденциальности</h1>
+        <div class="legal-updated">Обновлено: 18 декабря 2026 г. · Открытый проект: DeskPulse (GPL-3.0)</div>
+
+        <p>DeskPulse — это бесплатное настольное приложение с открытым исходным кодом (GNU GPL v3.0), построенное на принципах <strong>Local-First (локальное хранение) и полного отсутствия телеметрии</strong>. Приложение не требует учётной записи, не собирает цифровые отпечатки устройства, не содержит рекламных или аналитических SDK, а весь код открыт для аудита на <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer">GitHub</a>.</p>
+
+        <h2>1. Данные хранятся на 100% локально на вашем устройстве</h2>
+        <div class="legal-callout">
+          Все расписания напоминаний, история разминок, учёт воды, импортированные медиафайлы и настройки сохраняются <strong>исключительно в локальной папке данных приложения на вашем компьютере</strong> (macOS: <code>~/Library/Application Support/com.maxmeng.deskpulse/</code>, Windows: <code>%APPDATA%\com.maxmeng.deskpulse\</code>). Никакие личные данные никогда не отправляются на внешние серверы.
+        </div>
+        <ul>
+          <li><strong>Определение простоя, блокировки и полного экрана без лишних разрешений</strong>: DeskPulse проверяет стандартный системный таймер бездействия, статус блокировки сессии и геометрию активного окна только в локальной памяти. Приложение <strong>никогда не запрашивает</strong> права универсального доступа (Accessibility), перехвата клавиатуры или записи экрана.</li>
+        </ul>
+
+        <h2>2. Проверка обновлений только для чтения (отключаемая)</h2>
+        <p>Настольный клиент выполняет единственный необязательный HTTPS-запрос:</p>
+        <ul>
+          <li>Загрузка статического манифеста релизов (<code>latest.json</code>) с CDN Cloudflare R2 (<code>r2.maxmeng.top</code>) или GitHub Releases для проверки наличия новой версии;</li>
+          <li>Идентификаторы пользователя или метрики использования не передаются. Автоматическую проверку обновлений можно в любой момент отключить в «Настройках» для полностью автономной работы.</li>
+        </ul>
+
+        <h2>3. Веб-аналитика и локальное хранилище сайта</h2>
+        <p>Официальный веб-сайт сохраняет в <code>localStorage</code> браузера только выбранный язык интерфейса (<code>dp_site_lang</code>), а также использует счётчик Baidu Tongji (<code>hm.baidu.com</code>) исключительно для сводной статистики посещаемости веб-страниц. Веб-аналитика полностью изолирована от настольного клиента и не используется для рекламного трекинга.</p>
+
+        <h2>4. Полный контроль над данными и контакты</h2>
+        <ul>
+          <li><strong>Владение данными</strong>: вы можете в любой момент бесплатно экспортировать резервные копии в JSON/CSV или полностью удалить локальную папку данных приложения;</li>
+          <li><strong>Обратная связь</strong>: по любым вопросам обращайтесь через <a href="https://github.com/maxmeng93/deskpulse/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.</li>
+        </ul>
       </article>
     </div>
   </main>
@@ -170,15 +308,15 @@
   <footer class="site-footer">
     <div class="container">
       <div class="footer-bottom" style="margin-top:0;">
-        <span>&copy; 2026 DeskPulse (MaxMeng). All rights reserved.</span>
+        <span>&copy; 2026 DeskPulse (MaxMeng). Released under GNU GPL v3.0.</span>
         <span>
-          <a href="./index.html"><span data-lang="zh">首页</span><span data-lang="en">Home</span></a>
+          <a href="./index.html"><span data-lang="zh">首页</span><span data-lang="zh-TW">首頁</span><span data-lang="en">Home</span><span data-lang="ja">ホーム</span><span data-lang="ko">홈</span><span data-lang="ru">Главная</span></a>
           &nbsp;·&nbsp;
-          <a href="./terms.html"><span data-lang="zh">服务条款</span><span data-lang="en">Terms</span></a>
+          <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer">GitHub</a>
           &nbsp;·&nbsp;
-          <a href="./privacy.html"><span data-lang="zh">隐私政策</span><span data-lang="en">Privacy</span></a>
+          <a href="./terms.html"><span data-lang="zh">服务条款</span><span data-lang="zh-TW">服務條款</span><span data-lang="en">Terms</span><span data-lang="ja">利用規約</span><span data-lang="ko">이용약관</span><span data-lang="ru">Условия</span></a>
           &nbsp;·&nbsp;
-          <a href="./refund.html"><span data-lang="zh">退款政策</span><span data-lang="en">Refunds</span></a>
+          <a href="./privacy.html"><span data-lang="zh">隐私政策</span><span data-lang="zh-TW">隱私權政策</span><span data-lang="en">Privacy</span><span data-lang="ja">プライバシー</span><span data-lang="ko">개인정보</span><span data-lang="ru">Конфиденциальность</span></a>
         </span>
       </div>
     </div>

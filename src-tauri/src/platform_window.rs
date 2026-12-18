@@ -103,13 +103,22 @@ pub fn open_or_focus_dashboard(app: &AppHandle) {
             return;
         }
 
+        let win_title = app_handle
+            .try_state::<crate::SharedState>()
+            .and_then(|st| {
+                st.lock()
+                    .ok()
+                    .map(|g| crate::models::localized_brand_title(&g.settings.language))
+            })
+            .unwrap_or("轻刻 DeskPulse");
+
         #[allow(unused_mut)]
         let mut builder = WebviewWindowBuilder::new(
             &app_handle,
             MAIN_WINDOW_LABEL,
             WebviewUrl::App("index.html#/dashboard".into()),
         )
-        .title("轻刻 DeskPulse")
+        .title(win_title)
         .inner_size(1000.0, 700.0)
         .min_inner_size(880.0, 620.0)
         .resizable(true)
@@ -413,7 +422,7 @@ pub fn hide_hud_popup(app: &AppHandle) {
     });
 }
 
-/// Shows the immersive screen blur break overlay (Pro optional mode).
+/// Shows the immersive screen blur break overlay.
 pub fn show_break_overlay(app: &AppHandle, session_id: String) {
     dispatch_window_op(app, move |app_handle| {
         if crate::idle_and_dnd::is_session_locked() {

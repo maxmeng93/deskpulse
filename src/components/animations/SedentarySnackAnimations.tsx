@@ -163,7 +163,7 @@ export const ChairSquatSvg: React.FC<{
           />
         </g>
 
-        {/* Hover gap indicator in Pro Hover mode */}
+        {/* Hover gap indicator in Hover mode */}
         {isHoverMode && standRatio < 0.5 && (
           <line
             x1="100"

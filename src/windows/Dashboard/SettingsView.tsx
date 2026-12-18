@@ -10,21 +10,18 @@ import {
   ChevronDown,
   Download,
   ExternalLink,
-  Lock,
   RefreshCw,
   RotateCcw,
-  Unlink,
   Volume2,
 } from "lucide-react";
 import {
   AppLocale,
   AppSettings,
-  LicenseView,
   UpdateCheckInfo,
   UpdateProgressEvent,
 } from "../../types";
-import { api } from "../../lib/ipc";
-import { getDict } from "../../i18n";
+import { api, isTauriRuntime } from "../../lib/ipc";
+import { getDict, SUPPORTED_LOCALES } from "../../i18n";
 import { playNotificationSound } from "../../lib/soundSynth";
 import { NavIcon, TactileSwitch } from "../../components/icons/DeskPulseIcons";
 
@@ -33,7 +30,6 @@ interface Props {
   appVersion: string;
   updateInfo: UpdateCheckInfo | null;
   settings: AppSettings;
-  license: LicenseView;
   onRefresh: () => void;
 }
 
@@ -41,23 +37,19 @@ function formatBytesMb(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export const SettingsLicenseView: React.FC<Props> = ({
+export const SettingsView: React.FC<Props> = ({
   locale,
   appVersion,
   updateInfo,
   settings,
-  license,
   onRefresh,
 }) => {
   const t = getDict(locale);
-  const [keyInput, setKeyInput] = useState("");
-  const [emailInput, setEmailInput] = useState("");
-  const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{
     ok: boolean;
     msg: string;
   } | null>(null);
-  const [showMerchantConfig, setShowMerchantConfig] = useState(false);
+  const [showMirrorConfig, setShowMirrorConfig] = useState(false);
 
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [localUpdateInfo, setLocalUpdateInfo] =
@@ -73,6 +65,7 @@ export const SettingsLicenseView: React.FC<Props> = ({
   }, [updateInfo]);
 
   useEffect(() => {
+    if (!isTauriRuntime()) return;
     const unlistenPromise = listen<UpdateProgressEvent>(
       "updater-progress",
       (ev) => {
@@ -135,37 +128,6 @@ export const SettingsLicenseView: React.FC<Props> = ({
     await patchSettings({ autostart: checked });
   };
 
-  const handleActivate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!keyInput.trim()) return;
-    setBusy(true);
-    setFeedback(null);
-    try {
-      await api.activateProLicense(keyInput.trim(), emailInput.trim());
-      setKeyInput("");
-      setFeedback({ ok: true, msg: t.settings.activatedMsg });
-      onRefresh();
-    } catch (err) {
-      setFeedback({ ok: false, msg: String(err) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDeactivate = async () => {
-    setBusy(true);
-    setFeedback(null);
-    try {
-      await api.deactivateProLicense();
-      setFeedback({ ok: true, msg: t.settings.deactivatedMsg });
-      onRefresh();
-    } catch (err) {
-      setFeedback({ ok: false, msg: String(err) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleExportBackup = async () => {
     try {
       const json = await api.exportBackupJson();
@@ -191,127 +153,43 @@ export const SettingsLicenseView: React.FC<Props> = ({
         </h1>
       </header>
 
-      {/* Pro License Section */}
+      {/* Open Source & About Section */}
       <section className="dp-card p-5 space-y-4">
-        {license.is_pro ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="space-y-1">
-                <span className="dp-badge dp-badge-accent">
-                  <NavIcon name="privacy" size={13} />
-                  {t.settings.proActiveBadge}
-                </span>
-                <h2 className="text-[16px] font-semibold pt-1">
-                  {t.settings.proActiveTitle}
-                </h2>
-              </div>
-
-              <button
-                onClick={handleDeactivate}
-                disabled={busy}
-                className="dp-btn-secondary px-3 py-1.5 text-[12px]"
-              >
-                <Unlink className="w-3.5 h-3.5" />
-                {t.settings.deactivateDevice}
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="dp-subtle p-3">
-                <div className="text-[11px] text-[var(--dp-ink-muted)]">
-                  {t.settings.boundDevice}
-                </div>
-                <div className="text-[12.5px] font-medium mt-0.5 truncate">
-                  {license.device_name}
-                </div>
-              </div>
-              <div className="dp-subtle p-3">
-                <div className="text-[11px] text-[var(--dp-ink-muted)]">
-                  {t.settings.licenseSlot(license.max_devices)}
-                </div>
-                <div
-                  className="text-[12.5px] font-mono tabular-nums font-medium mt-0.5"
-                  style={{ color: "var(--dp-accent)" }}
-                >
-                  {license.license_key_masked}
-                </div>
-              </div>
-              <div className="dp-subtle p-3">
-                <div className="text-[11px] text-[var(--dp-ink-muted)]">
-                  {t.settings.emailLabel}
-                </div>
-                <div className="text-[12.5px] font-medium mt-0.5 truncate">
-                  {license.customer_email || t.settings.boundKeyFallback}
-                </div>
-              </div>
-            </div>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1.5 max-w-xl">
+            <span className="dp-badge dp-badge-accent">
+              <NavIcon name="opensource" size={13} />
+              {t.settings.openSourceBadge}
+            </span>
+            <h2 className="text-[16.5px] font-semibold pt-0.5">
+              {t.settings.openSourceTitle}
+            </h2>
+            <p className="text-[12.5px] text-[var(--dp-ink-secondary)] leading-relaxed">
+              {t.settings.openSourceDesc}
+            </p>
           </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="space-y-1 max-w-xl">
-                <span className="dp-badge dp-badge-accent">
-                  {t.settings.upgradeBadge}
-                </span>
-                <h2 className="text-[17px] font-semibold pt-1">
-                  {t.settings.upgradeTitle}
-                </h2>
-                <p className="text-[12.5px] text-[var(--dp-ink-secondary)] leading-relaxed">
-                  {t.settings.upgradeDesc}
-                </p>
-              </div>
 
-              <button
-                type="button"
-                onClick={() =>
-                  open(
-                    (import.meta.env.DEV && settings.purchase_url) ||
-                      "https://deskpulse.maxmeng.top/?buy=1#pricing"
-                  )
-                }
-                className="dp-btn-primary px-4 py-2 text-[12.5px] shrink-0"
-              >
-                {t.settings.buyNow}
-                <ExternalLink className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleActivate}
-              className="dp-subtle p-3.5 space-y-2.5"
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => open("https://github.com/maxmeng93/deskpulse")}
+              className="dp-btn-primary px-3.5 py-2 text-[12px]"
             >
-              <div className="text-[12px] font-medium text-[var(--dp-ink-secondary)] flex items-center gap-1.5">
-                <NavIcon name="license" size={15} />
-                <span>{t.settings.activatePrompt(license.device_name)}</span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                <input
-                  type="email"
-                  value={emailInput}
-                  onChange={(e) => setEmailInput(e.target.value)}
-                  placeholder={t.settings.emailOptionalPlaceholder}
-                  className="sm:col-span-4 px-3 py-1.5 dp-input !bg-[var(--dp-surface)] text-[12.5px]"
-                />
-                <input
-                  type="text"
-                  required
-                  value={keyInput}
-                  onChange={(e) => setKeyInput(e.target.value)}
-                  placeholder={t.settings.keyPlaceholder}
-                  className="sm:col-span-5 px-3 py-1.5 dp-input !bg-[var(--dp-surface)] text-[12.5px] font-mono"
-                />
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="sm:col-span-3 py-1.5 dp-btn-primary text-[12.5px]"
-                >
-                  {busy ? t.settings.activating : t.settings.activateBtn}
-                </button>
-              </div>
-            </form>
+              {t.settings.githubRepoBtn}
+              <ExternalLink className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                open("https://github.com/maxmeng93/deskpulse/issues")
+              }
+              className="dp-btn-secondary px-3.5 py-2 text-[12px]"
+            >
+              {t.settings.reportIssueBtn}
+              <ExternalLink className="w-3.5 h-3.5" />
+            </button>
           </div>
-        )}
+        </div>
 
         {feedback && (
           <div
@@ -344,25 +222,20 @@ export const SettingsLicenseView: React.FC<Props> = ({
 
         <div className="divide-y divide-[var(--dp-border)] text-[12.5px]">
           {/* Language */}
-          <div className="py-3 flex items-center justify-between gap-4">
+          <div className="py-3 flex flex-wrap items-center justify-between gap-3">
             <span className="font-medium">{t.settings.languageLabel}</span>
-            <div className="dp-segmented">
-              <button
-                type="button"
-                data-active={locale === "zh-CN"}
-                onClick={() => patchSettings({ language: "zh-CN" })}
-                className="dp-segmented-item"
-              >
-                中文
-              </button>
-              <button
-                type="button"
-                data-active={locale === "en"}
-                onClick={() => patchSettings({ language: "en" })}
-                className="dp-segmented-item"
-              >
-                English
-              </button>
+            <div className="dp-segmented flex-wrap">
+              {SUPPORTED_LOCALES.map((opt) => (
+                <button
+                  key={opt.code}
+                  type="button"
+                  data-active={locale === opt.code}
+                  onClick={() => patchSettings({ language: opt.code })}
+                  className="dp-segmented-item"
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -390,18 +263,11 @@ export const SettingsLicenseView: React.FC<Props> = ({
 
           {/* Default Discreet Orb */}
           <div className="py-3 flex items-center justify-between">
-            <span className="font-medium flex items-center gap-1.5">
+            <span className="font-medium">
               {t.settings.defaultPrivacyLabel}
-              {!license.is_pro && (
-                <span className="dp-badge !text-[10px]">
-                  <Lock className="w-2.5 h-2.5" />
-                  {t.common.proBadge}
-                </span>
-              )}
             </span>
             <TactileSwitch
-              disabled={!license.is_pro}
-              checked={license.is_pro && settings.privacy_mode}
+              checked={settings.privacy_mode}
               onChange={(checked) => patchSettings({ privacy_mode: checked })}
               ariaLabel={t.settings.defaultPrivacyLabel}
             />
@@ -409,33 +275,25 @@ export const SettingsLicenseView: React.FC<Props> = ({
 
           {/* Smart Idle Reset */}
           <div className="py-3 flex items-center justify-between gap-4">
-            <span className="font-medium flex items-center gap-1.5">
+            <span className="font-medium">
               {t.settings.idleResetLabel}
-              {!license.is_pro && (
-                <span className="dp-badge !text-[10px]">
-                  <Lock className="w-2.5 h-2.5" />
-                  {t.common.proBadge}
-                </span>
-              )}
             </span>
             <div className="flex items-center gap-2.5">
               <select
-                disabled={!license.is_pro}
                 value={settings.idle_threshold_secs}
                 onChange={(e) =>
                   patchSettings({
                     idle_threshold_secs: Number(e.target.value),
                   })
                 }
-                className="px-2.5 py-1 dp-input text-[12px] disabled:opacity-40"
+                className="px-2.5 py-1 dp-input text-[12px]"
               >
                 <option value={180}>{t.settings.idle3m}</option>
                 <option value={300}>{t.settings.idle5m}</option>
                 <option value={600}>{t.settings.idle10m}</option>
               </select>
               <TactileSwitch
-                disabled={!license.is_pro}
-                checked={license.is_pro && settings.smart_idle_reset}
+                checked={settings.smart_idle_reset}
                 onChange={(checked) =>
                   patchSettings({ smart_idle_reset: checked })
                 }
@@ -444,7 +302,7 @@ export const SettingsLicenseView: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Fullscreen DND (Free for all tiers) */}
+          {/* Fullscreen DND */}
           <div className="py-3 flex items-center justify-between">
             <span className="font-medium">
               {t.settings.fullscreenDndLabel}
@@ -517,14 +375,8 @@ export const SettingsLicenseView: React.FC<Props> = ({
 
           {/* Local Backup */}
           <div className="py-3 flex items-center justify-between">
-            <span className="font-medium flex items-center gap-1.5">
+            <span className="font-medium">
               {t.settings.backupLabel}
-              {!license.is_pro && (
-                <span className="dp-badge !text-[10px]">
-                  <Lock className="w-2.5 h-2.5" />
-                  {t.common.proBadge}
-                </span>
-              )}
             </span>
             <button
               type="button"
@@ -694,64 +546,38 @@ export const SettingsLicenseView: React.FC<Props> = ({
 
       {/* Collapsible Advanced Endpoints (debug builds only) */}
       {import.meta.env.DEV && (
-      <section className="dp-card px-5 py-3.5">
-        <button
-          type="button"
-          onClick={() => setShowMerchantConfig((s) => !s)}
-          className="w-full flex items-center justify-between text-[12px] font-medium text-[var(--dp-ink-secondary)] hover:text-[var(--dp-ink)] cursor-pointer"
-        >
-          <span>{t.settings.advancedEndpoints}</span>
-          <ChevronDown
-            className={`w-4 h-4 transition-transform ${
-              showMerchantConfig ? "rotate-180" : ""
-            }`}
-          />
-        </button>
+        <section className="dp-card px-5 py-3.5">
+          <button
+            type="button"
+            onClick={() => setShowMirrorConfig((s) => !s)}
+            className="w-full flex items-center justify-between text-[12px] font-medium text-[var(--dp-ink-secondary)] hover:text-[var(--dp-ink)] cursor-pointer"
+          >
+            <span>{t.settings.advancedEndpoints}</span>
+            <ChevronDown
+              className={`w-4 h-4 transition-transform ${
+                showMirrorConfig ? "rotate-180" : ""
+              }`}
+            />
+          </button>
 
-        {showMerchantConfig && (
-          <div className="mt-3 pt-3 border-t border-[var(--dp-border)] grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
-            <div>
-              <label className="block text-[var(--dp-ink-muted)] mb-1">
-                {t.settings.purchaseUrlLabel}
-              </label>
-              <input
-                type="url"
-                value={settings.purchase_url}
-                onChange={(e) =>
-                  patchSettings({ purchase_url: e.target.value })
-                }
-                className="w-full px-2.5 py-1.5 dp-input font-mono"
-              />
+          {showMirrorConfig && (
+            <div className="mt-3 pt-3 border-t border-[var(--dp-border)] text-[12px]">
+              <div>
+                <label className="block text-[var(--dp-ink-muted)] mb-1">
+                  {t.settings.mirrorUrlLabel}
+                </label>
+                <input
+                  type="url"
+                  value={settings.update_endpoint_override ?? ""}
+                  onChange={(e) =>
+                    patchSettings({ update_endpoint_override: e.target.value })
+                  }
+                  className="w-full px-2.5 py-1.5 dp-input font-mono"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-[var(--dp-ink-muted)] mb-1">
-                {t.settings.licenseApiUrlLabel}
-              </label>
-              <input
-                type="url"
-                value={settings.license_api_url}
-                onChange={(e) =>
-                  patchSettings({ license_api_url: e.target.value })
-                }
-                className="w-full px-2.5 py-1.5 dp-input font-mono"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-[var(--dp-ink-muted)] mb-1">
-                {t.settings.mirrorUrlLabel}
-              </label>
-              <input
-                type="url"
-                value={settings.update_endpoint_override ?? ""}
-                onChange={(e) =>
-                  patchSettings({ update_endpoint_override: e.target.value })
-                }
-                className="w-full px-2.5 py-1.5 dp-input font-mono"
-              />
-            </div>
-          </div>
-        )}
-      </section>
+          )}
+        </section>
       )}
     </div>
   );

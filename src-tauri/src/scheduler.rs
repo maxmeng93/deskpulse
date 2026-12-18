@@ -558,7 +558,7 @@ impl SchedulerEngine {
             );
         }
 
-        // 3. Smart Idle Reset (Pro): if user has been away >= threshold, pause/reset sitting intervals
+        // 3. Smart Idle Reset: if user has been away >= threshold, pause/reset sitting intervals
         let is_idle_now = smart_idle_enabled && system_idle_secs >= (idle_threshold_secs as u64);
         if is_idle_now {
             self.was_user_idle = true;
@@ -778,7 +778,30 @@ impl SchedulerEngine {
         lang: &str,
         today_stats: Option<&DailyStats>,
     ) -> SchedulerSnapshot {
-        let en = lang == "en";
+        let norm_lang = crate::models::normalize_lang(lang);
+        let paused_lbl = match norm_lang {
+            "zh-TW" => "已暫停",
+            "en" => "Paused",
+            "ja" => "一時停止中",
+            "ko" => "일시정지됨",
+            "ru" => "Пауза",
+            _ => "已暂停",
+        };
+        let done_today_lbl = match norm_lang {
+            "zh-TW" => "今日已達標",
+            "en" => "Done today",
+            "ja" => "本日達成",
+            "ko" => "오늘 목표 달성",
+            "ru" => "Выполнено",
+            _ => "今日已达标",
+        };
+        let pending_lbl = match norm_lang {
+            "en" => "Pending",
+            "ja" => "待機中",
+            "ko" => "대기 중",
+            "ru" => "Ожидание",
+            _ => "待定",
+        };
         let mut statuses = Vec::with_capacity(tasks.len());
         let mut nearest: Option<(String, i64)> = None;
 
@@ -788,7 +811,7 @@ impl SchedulerEngine {
                 statuses.push(RuntimeTaskStatus {
                     task_id: task.id.clone(),
                     seconds_remaining: None,
-                    next_fire_label: if en { "Paused" } else { "已暂停" }.to_string(),
+                    next_fire_label: paused_lbl.to_string(),
                     snoozed: false,
                     daily_state: eval.daily_state,
                     progress_current: eval.current,
@@ -801,7 +824,7 @@ impl SchedulerEngine {
                 statuses.push(RuntimeTaskStatus {
                     task_id: task.id.clone(),
                     seconds_remaining: None,
-                    next_fire_label: if en { "Done today" } else { "今日已达标" }.to_string(),
+                    next_fire_label: done_today_lbl.to_string(),
                     snoozed: false,
                     daily_state: DailyTaskState::GoalMetPaused,
                     progress_current: eval.current,
@@ -835,7 +858,7 @@ impl SchedulerEngine {
             statuses.push(RuntimeTaskStatus {
                 task_id: task.id.clone(),
                 seconds_remaining: None,
-                next_fire_label: if en { "Pending" } else { "待定" }.to_string(),
+                next_fire_label: pending_lbl.to_string(),
                 snoozed: false,
                 daily_state: eval.daily_state,
                 progress_current: eval.current,
@@ -866,11 +889,14 @@ pub fn format_remaining_cn(secs: i64) -> String {
 }
 
 pub fn format_remaining_localized(secs: i64, lang: &str) -> String {
+    let norm = crate::models::normalize_lang(lang);
     if secs < 60 {
-        if lang == "en" {
-            format!("{secs}s")
-        } else {
-            format!("{secs}秒")
+        match norm {
+            "en" => format!("{secs}s"),
+            "ja" => format!("{secs}秒"),
+            "ko" => format!("{secs}초"),
+            "ru" => format!("{secs} с"),
+            _ => format!("{secs}秒"),
         }
     } else if secs < 3600 {
         let m = secs / 60;
@@ -879,10 +905,13 @@ pub fn format_remaining_localized(secs: i64, lang: &str) -> String {
     } else {
         let h = secs / 3600;
         let m = (secs % 3600) / 60;
-        if lang == "en" {
-            format!("{h}h {m:02}m")
-        } else {
-            format!("{h}小时{m:02}分")
+        match norm {
+            "zh-TW" => format!("{h}小時{m:02}分"),
+            "en" => format!("{h}h {m:02}m"),
+            "ja" => format!("{h}時間{m:02}分"),
+            "ko" => format!("{h}시간 {m:02}분"),
+            "ru" => format!("{h} ч {m:02} мин"),
+            _ => format!("{h}小时{m:02}分"),
         }
     }
 }

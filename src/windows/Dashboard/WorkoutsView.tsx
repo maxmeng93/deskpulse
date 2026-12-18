@@ -1,10 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Check, Lock, Play, SlidersHorizontal } from "lucide-react";
+import { Check, Play, SlidersHorizontal } from "lucide-react";
 import {
   AppLocale,
   AppSettings,
   CustomWorkoutParams,
-  LicenseView,
   PhaseCue,
   ReminderTask,
   TaskKind,
@@ -34,12 +33,10 @@ interface Props {
   locale: AppLocale;
   tasks: ReminderTask[];
   settings: AppSettings;
-  license: LicenseView;
   focusKind?: TaskKind | null;
   focusSeq?: number;
   onConsumeFocusKind?: () => void;
   onRefresh: () => void;
-  onGoUpgrade: () => void;
   onOpenScheduleRule?: (taskId: string) => void;
 }
 
@@ -47,12 +44,10 @@ export const WorkoutsView: React.FC<Props> = ({
   locale,
   tasks,
   settings: _settings,
-  license,
   focusKind,
   focusSeq,
   onConsumeFocusKind,
   onRefresh,
-  onGoUpgrade,
   onOpenScheduleRule,
 }) => {
   const t = getDict(locale);
@@ -612,21 +607,20 @@ export const WorkoutsView: React.FC<Props> = ({
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-[14px] font-semibold">{t.workouts.modesTitle}</h3>
-          {!license.is_pro && (
-            <span className="text-[12px] tabular-nums text-[var(--dp-ink-muted)]">
-              {t.workouts.trialsRemaining(license.free_pro_trials_remaining)}
-            </span>
-          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {guide.modes.map((mode) => {
             const isDefault =
               (boundTask?.selected_mode_id ?? guide.modes[0].id) === mode.id;
-            const locked =
-              mode.proOnly &&
-              !license.is_pro &&
-              license.free_pro_trials_remaining === 0;
+            const isCoreBadge = [
+              "基础",
+              "基礎",
+              "Core",
+              "基本",
+              "기본",
+              "Базовый",
+            ].includes(mode.badge);
 
             return (
               <div
@@ -646,7 +640,7 @@ export const WorkoutsView: React.FC<Props> = ({
                       </span>
                       <span
                         className={`dp-badge ${
-                          mode.proOnly ? "" : "dp-badge-accent"
+                          isCoreBadge ? "dp-badge-accent" : ""
                         }`}
                       >
                         {mode.badge}
@@ -695,7 +689,6 @@ export const WorkoutsView: React.FC<Props> = ({
                             type="number"
                             min={key === "hold_secs" ? 0 : 1}
                             max={30}
-                            disabled={!license.is_pro}
                             value={val}
                             onChange={(e) =>
                               handleSaveCustomKegel({
@@ -705,7 +698,7 @@ export const WorkoutsView: React.FC<Props> = ({
                                 ),
                               })
                             }
-                            className="w-full px-2 py-1 dp-input text-[12px] font-mono tabular-nums text-center disabled:opacity-45"
+                            className="w-full px-2 py-1 dp-input text-[12px] font-mono tabular-nums text-center"
                           />
                         </div>
                       ))}
@@ -714,39 +707,24 @@ export const WorkoutsView: React.FC<Props> = ({
                 </div>
 
                 <div className="flex items-center gap-2 pt-1">
-                  {locked ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      api.triggerTaskNow(tabMeta.taskId, mode.id)
+                    }
+                    className="flex-1 dp-btn-primary py-2 text-[12px]"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    {t.common.start}
+                  </button>
+                  {!isDefault && (
                     <button
                       type="button"
-                      onClick={onGoUpgrade}
-                      className="flex-1 dp-btn-secondary py-2 text-[12px]"
+                      onClick={() => handleSelectDefaultMode(mode.id)}
+                      className="dp-btn-secondary px-3 py-2 text-[12px]"
                     >
-                      <Lock className="w-3.5 h-3.5" />
-                      {t.workouts.unlockPro}
+                      {t.common.setDefault}
                     </button>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          api.triggerTaskNow(tabMeta.taskId, mode.id)
-                        }
-                        className="flex-1 dp-btn-primary py-2 text-[12px]"
-                      >
-                        <Play className="w-3.5 h-3.5 fill-current" />
-                        {mode.proOnly && !license.is_pro
-                          ? t.workouts.tryFree
-                          : t.common.start}
-                      </button>
-                      {!isDefault && (
-                        <button
-                          type="button"
-                          onClick={() => handleSelectDefaultMode(mode.id)}
-                          className="dp-btn-secondary px-3 py-2 text-[12px]"
-                        >
-                          {t.common.setDefault}
-                        </button>
-                      )}
-                    </>
                   )}
                 </div>
               </div>

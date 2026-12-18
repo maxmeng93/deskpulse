@@ -152,7 +152,7 @@ export interface SchedulerSnapshot {
   fullscreen_busy?: boolean;
 }
 
-export type AppLocale = "zh-CN" | "en";
+export type AppLocale = "zh-CN" | "zh-TW" | "en" | "ja" | "ko" | "ru";
 
 export interface AppSettings {
   language?: AppLocale;
@@ -167,12 +167,10 @@ export interface AppSettings {
   sound_volume: number;
   show_menubar_timer: boolean;
   autostart: boolean;
-  theme: "system" | "light" | "dark";
-  animation_style?: "svg" | "gif";
+  theme: string;
+  animation_style?: string;
   auto_check_updates?: boolean;
   update_endpoint_override?: string;
-  purchase_url: string;
-  license_api_url: string;
 }
 
 export interface WorkoutLogItem {
@@ -210,28 +208,14 @@ export interface DailyStats {
 
 export type StatsHistory = Record<string, DailyStats>;
 
-export interface LicenseView {
-  is_pro: boolean;
-  license_key_masked: string | null;
-  instance_id: string | null;
-  customer_email: string | null;
-  device_name: string;
-  activated_at: string | null;
-  last_validated_at: string | null;
-  free_pro_trials_remaining: number;
-  max_devices: number;
-}
-
 export interface ActivePopupPayload {
   session_id?: string;
   task: ReminderTask;
   language?: AppLocale;
   privacy_mode: boolean;
-  animation_style?: "svg" | "gif";
+  animation_style?: string;
   sound_enabled?: boolean;
   sound_volume?: number;
-  is_pro: boolean;
-  free_pro_trials_remaining: number;
   today_water_ml: number;
   daily_water_goal_ml: number;
   goal_progress_current?: number | null;
@@ -264,7 +248,6 @@ export interface BootstrapData {
   tasks: ReminderTask[];
   today_stats: DailyStats;
   stats_history: StatsHistory;
-  license: LicenseView;
   scheduler: SchedulerSnapshot;
   update_info?: UpdateCheckInfo | null;
   initial_workout_kind?: TaskKind | null;
@@ -286,7 +269,6 @@ export interface WorkoutModeSpec {
   id: string;
   name: string;
   badge: string;
-  proOnly: boolean;
   summary: string;
   cycles: number;
   phases: GuidedPhaseSpec[];

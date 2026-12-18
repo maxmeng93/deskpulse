@@ -77,7 +77,7 @@ export const ExerciseVisual: React.FC<AnimProps> = ({
   compact = false,
   locale = "zh-CN",
 }) => {
-  const en = locale === "en";
+  const en = locale !== "zh-CN" && locale !== "zh-TW";
   if (privacyMode) {
     return <PrivacyOrbSvg cue={cue} progress={phaseProgress} />;
   }

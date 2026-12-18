@@ -3,22 +3,37 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>服务条款与软件许可协议 — 轻刻 DeskPulse</title>
-  <meta name="description" content="轻刻 DeskPulse 服务条款与最终用户软件许可协议（Terms of Service & EULA）。" />
-  <meta name="dp-title-zh" content="服务条款与软件许可协议 — 轻刻 DeskPulse" />
-  <meta name="dp-title-en" content="Terms of Service & EULA — DeskPulse" />
+  <title>服务条款与开源许可说明 — 轻刻 DeskPulse</title>
+  <meta name="description" content="轻刻 DeskPulse 服务条款、GNU GPL v3.0 开源许可说明与健康免责声明（Terms of Service &amp; GPL-3.0 License）。" />
+  <meta name="dp-title-zh" content="服务条款与开源许可说明 — 轻刻 DeskPulse" />
+  <meta name="dp-title-zh-TW" content="服務條款與開源授權說明 — 輕刻 DeskPulse" />
+  <meta name="dp-title-en" content="Terms &amp; GPL-3.0 License — DeskPulse" />
+  <meta name="dp-title-ja" content="利用規約とオープンソースライセンス — DeskPulse" />
+  <meta name="dp-title-ko" content="이용약관 및 GPL-3.0 오픈소스 라이선스 — DeskPulse" />
+  <meta name="dp-title-ru" content="Условия использования и лицензия GPL-3.0 — DeskPulse" />
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
   <link rel="stylesheet" href="./styles.css" />
   <script>
     (function () {
       try {
+        var map = { zh: "zh-CN", "zh-TW": "zh-TW", en: "en", ja: "ja", ko: "ko", ru: "ru" };
+        function norm(v) {
+          if (!v) return "";
+          var s = String(v).trim().split(/[.,@:]/)[0].replace(/_/g, "-").toLowerCase();
+          if (!s || s === "c" || s === "posix") return "";
+          if (s === "zh" || s.indexOf("zh-") === 0) {
+            return (s.indexOf("-hant") !== -1 || s === "zh-tw" || s.indexOf("zh-tw-") === 0 || s === "zh-hk" || s.indexOf("zh-hk-") === 0 || s === "zh-mo" || s.indexOf("zh-mo-") === 0) ? "zh-TW" : "zh";
+          }
+          if (s === "ja" || s.indexOf("ja-") === 0) return "ja";
+          if (s === "ko" || s.indexOf("ko-") === 0) return "ko";
+          if (s === "ru" || s.indexOf("ru-") === 0) return "ru";
+          if (s === "en" || s.indexOf("en-") === 0) return "en";
+          return "";
+        }
         var params = new URLSearchParams(window.location.search);
-        var q = params.get("lang");
-        var saved = localStorage.getItem("dp_site_lang");
-        var nav = (navigator.language || "").toLowerCase();
-        var lang = q === "en" || q === "zh" ? q : (saved === "en" || saved === "zh" ? saved : (nav.indexOf("zh") === 0 ? "zh" : "en"));
+        var lang = norm(params.get("lang")) || norm(localStorage.getItem("dp_site_lang")) || norm(navigator.language) || "zh";
         document.documentElement.setAttribute("data-site-lang", lang);
-        document.documentElement.setAttribute("lang", lang === "en" ? "en" : "zh-CN");
+        document.documentElement.setAttribute("lang", map[lang] || "zh-CN");
       } catch (_) {}
     })();
   </script>
@@ -38,17 +53,38 @@
       <a href="./index.html" class="brand-link">
         <img src="./assets/favicon.svg" alt="DeskPulse Logo" width="30" height="30" />
         <span data-lang="zh">轻刻 DeskPulse</span>
+        <span data-lang="zh-TW">輕刻 DeskPulse</span>
         <span data-lang="en">DeskPulse</span>
+        <span data-lang="ja">DeskPulse</span>
+        <span data-lang="ko">DeskPulse</span>
+        <span data-lang="ru">DeskPulse</span>
       </a>
 
       <div class="header-actions">
-        <div class="lang-switch" role="group" aria-label="Language switcher">
-          <button type="button" class="lang-btn" data-set-lang="zh" data-active="true">中文</button>
-          <button type="button" class="lang-btn" data-set-lang="en" data-active="false">EN</button>
+        <div class="lang-select-wrap">
+          <svg class="lang-select-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14.5 14.5 0 0 1 0 18M12 3a14.5 14.5 0 0 0 0 18"/>
+          </svg>
+          <select class="lang-select" data-lang-select aria-label="Language">
+            <option value="zh">简体中文</option>
+            <option value="zh-TW">繁體中文</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+            <option value="ru">Русский</option>
+          </select>
+          <svg class="lang-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
         </div>
         <a href="./index.html" class="btn btn-secondary btn-sm">
           <span data-lang="zh">返回首页</span>
+          <span data-lang="zh-TW">返回首頁</span>
           <span data-lang="en">Back to Home</span>
+          <span data-lang="ja">ホームへ戻る</span>
+          <span data-lang="ko">홈으로</span>
+          <span data-lang="ru">На главную</span>
         </a>
       </div>
     </div>
@@ -58,48 +94,40 @@
     <div class="container-narrow">
       <nav class="legal-nav" aria-label="Legal navigation">
         <a href="./terms.html" class="legal-pill" aria-current="page">
-          <span data-lang="zh">服务条款与许可协议</span>
-          <span data-lang="en">Terms of Service</span>
+          <span data-lang="zh">服务条款与 GPL-3.0 许可</span>
+          <span data-lang="zh-TW">服務條款與 GPL-3.0 授權</span>
+          <span data-lang="en">Terms &amp; GPL-3.0 License</span>
+          <span data-lang="ja">利用規約と GPL-3.0</span>
+          <span data-lang="ko">이용약관 및 GPL-3.0</span>
+          <span data-lang="ru">Условия и GPL-3.0</span>
         </a>
         <a href="./privacy.html" class="legal-pill">
           <span data-lang="zh">隐私政策</span>
+          <span data-lang="zh-TW">隱私權政策</span>
           <span data-lang="en">Privacy Policy</span>
-        </a>
-        <a href="./refund.html" class="legal-pill">
-          <span data-lang="zh">退款政策与交付说明</span>
-          <span data-lang="en">Refund &amp; Delivery Policy</span>
+          <span data-lang="ja">プライバシーポリシー</span>
+          <span data-lang="ko">개인정보 처리방침</span>
+          <span data-lang="ru">Политика конфиденциальности</span>
         </a>
       </nav>
 
-      <!-- Chinese Terms -->
+      <!-- Simplified Chinese Terms -->
       <article class="legal-card" data-lang="zh">
-        <h1>服务条款与最终用户软件许可协议</h1>
-        <div class="legal-updated">生效日期：2026 年 12 月 8 日 · 适用产品：轻刻 DeskPulse（macOS &amp; Windows 桌面客户端及官方网站）</div>
+        <h1>服务条款与开源软件许可说明</h1>
+        <div class="legal-updated">更新日期：2026 年 12 月 18 日 · 适用产品：轻刻 DeskPulse（macOS &amp; Windows 桌面客户端及官方网站）</div>
 
-        <p>欢迎使用 <strong>轻刻 DeskPulse</strong>（以下简称“本软件”或“DeskPulse”）。本服务条款与最终用户许可协议（以下简称“本协议”）由软件开发者 MaxMeng（联系邮箱：<a href="mailto:maxmeng93@gmail.com">maxmeng93@gmail.com</a>，以下简称“我们”）与下载、安装、购买或使用本软件的用户（以下简称“您”）共同缔结。下载、安装或激活本软件即表示您已阅读并同意受本协议约束。</p>
+        <p>欢迎使用 <strong>轻刻 DeskPulse</strong>（以下简称“本软件”或“DeskPulse”）。本软件由 MaxMeng 发起并基于开源协议免费发布（GitHub 仓库：<a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer">github.com/maxmeng93/deskpulse</a>）。下载、安装或使用本软件即表示您知悉并同意以下条款。</p>
 
-        <h2>1. 订单购买与支付结算</h2>
+        <h2>1. GNU GPL v3.0 免费开源许可</h2>
         <div class="legal-callout">
-          您可通过轻刻 DeskPulse 官方网站收银台支持的支付方式（包括银行卡在线支付、支付宝、微信支付等）完成 DeskPulse Pro 许可证的一次性购买（CN¥68）。支付结算由具备合规安全资质的第三方支付服务商或授权结算合作方处理；付款确认后，专属 Pro 许可证密钥（License Key）将自动发放并发送至您填写的电子邮箱。如需购买凭证或账单协助，可随时联系客服邮箱 <a href="mailto:maxmeng93@gmail.com">maxmeng93@gmail.com</a>。
+          轻刻 DeskPulse 是一款<strong>完全免费且开源的自由软件</strong>，遵循 <strong>GNU 通用公共许可证第 3 版（GNU General Public License v3.0，简称 GPL-3.0）</strong>发布。您可以无限期免费下载、安装和使用本软件的全部功能，亦可在遵守 GPL-3.0 许可证条款的前提下自由研究、修改与再分发源代码。
         </div>
-
-        <h2>2. 软件授权范围</h2>
         <ul>
-          <li><strong>标准版（免费授权）</strong>：我们授予您个人的、非排他性的、不可转让的免费使用许可，您可在个人电脑上无限期安装并使用 DeskPulse 标准版包含的基础健康提醒与跟练功能。</li>
-          <li><strong>Pro 终身版（一次性买断授权，CN¥68）</strong>：在您完成一次性付款并获得有效许可证密钥（License Key）后，我们授予您个人的、非排他性的终身许可，允许您在<strong>最多 3 台由您本人拥有或日常使用的计算机设备</strong>（支持 macOS 与 Windows 跨平台混用）上同时激活并使用全部 Pro 功能。</li>
-          <li><strong>换机与设备解绑</strong>：您可随时在已激活设备的「设置 → 授权激活」中点击“解绑此设备”，即时释放该设备的激活名额并在新设备上重新激活。</li>
+          <li><strong>衍生作品开源义务（Copyleft）</strong>：根据 GPL-3.0 协议规定，任何基于本软件修改并向公众分发的衍生版本，必须保留原有版权与许可声明，并以相同的 <strong>GPL-3.0</strong> 协议开放完整对应源代码，禁止将修改版闭源专有化售卖；</li>
+          <li>完整法律文本请参阅代码仓库根目录中的 <a href="https://github.com/maxmeng93/deskpulse/blob/main/LICENSE" target="_blank" rel="noopener noreferrer"><code>LICENSE</code></a> 文件。</li>
         </ul>
 
-        <h2>3. 使用限制</h2>
-        <p>除适用法律明确允许的范畴外，您不得从事以下行为：</p>
-        <ul>
-          <li>公开分享、出租、转售、团购分发或向第三方泄露您的 Pro 许可证密钥；</li>
-          <li>对本软件的许可证校验逻辑、加密签名或设备绑定机制进行逆向工程、反编译、篡改或绕过；</li>
-          <li>移除本软件中的版权标识，或将本软件重新打包用于商业售卖。</li>
-        </ul>
-        <p>若发现某一许可证密钥存在恶意公开泄露或大规模异常滥用行为，我们保留冻结或撤销该被滥用密钥的权利。</p>
-
-        <h2>4. 健康与医疗免责声明（重要）</h2>
+        <h2>2. 健康与医疗免责声明（重要）</h2>
         <p>轻刻 DeskPulse 是一款<strong>日常办公健康习惯提醒与低强度工位微活动辅助工具</strong>，<strong>并非医疗器械</strong>，亦不构成任何医疗诊断、康复处方或临床治疗建议：</p>
         <ul>
           <li>软件内置的颈椎、肩背、腕指、腰臀、盆底、护眼及呼吸引导仅面向一般健康伏案人群的日常预防性舒展；</li>
@@ -107,48 +135,67 @@
           <li>在跟练过程中如出现放射性疼痛、肢体发麻、头晕或任何不适，请<strong>立即停止动作</strong>并寻求专业医疗帮助。</li>
         </ul>
 
-        <h2>5. 软件更新与可用性</h2>
-        <p>Pro 终身授权包含当前大版本及后续常规功能与安全维护更新。客户端内置签名更新检查服务（通过 Cloudflare R2 与 GitHub Releases 分发），您可在客户端设置中自由开启或关闭自动检查更新。</p>
+        <h2>3. 软件分发与版本更新</h2>
+        <p>官方预编译签名安装包通过 GitHub Releases 与 Cloudflare R2 镜像免费分发。客户端内置可选的只读更新检查功能，您可在客户端「设置」中自由开启或关闭自动检查更新。</p>
 
-        <h2>6. 免责与责任限制</h2>
-        <p>本软件按“现状（AS IS）”提供。在适用法律允许的最大范围内，我们不对因使用或无法使用本软件而产生的任何间接损害、数据丢失或附带损失承担赔偿责任；在任何情况下，我们向您承担的累计赔偿总额不超过您为购买本软件许可证实际支付的金额。</p>
+        <h2>4. 无担保与责任限制</h2>
+        <p>依照 GPL-3.0 许可证第 15 与第 16 条，本软件按“现状（AS IS）”免费提供，不附带任何明示或暗示的适销性、特定用途适用性担保。在适用法律允许的最大范围内，作者与贡献者不对因使用或无法使用本软件而产生的任何直接、间接、附带或后果性损害及数据丢失承担赔偿责任。</p>
 
-        <h2>7. 退款政策与条款变更</h2>
-        <p>有关数字许可证交付方式及 7 天退款保障的详细规则，请参阅我们的<a href="./refund.html">《退款政策与交付说明》</a>。我们可能根据产品演进或合规要求适时更新本协议，并在本页面更新“生效日期”。</p>
+        <h2>5. 联系方式</h2>
+        <p>如您对本软件或开源协议有任何疑问，欢迎前往 <a href="https://github.com/maxmeng93/deskpulse/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> 提交反馈与交流。</p>
+      </article>
 
-        <h2>8. 联系方式</h2>
-        <p>如您对本协议、软件授权或产品功能有任何疑问，请发送邮件至：<a href="mailto:maxmeng93@gmail.com">maxmeng93@gmail.com</a>。</p>
+      <!-- Traditional Chinese Terms -->
+      <article class="legal-card" data-lang="zh-TW">
+        <h1>服務條款與開源軟體授權說明</h1>
+        <div class="legal-updated">更新日期：2026 年 12 月 18 日 · 適用產品：輕刻 DeskPulse（macOS &amp; Windows 桌面用戶端及官方網站）</div>
+
+        <p>歡迎使用 <strong>輕刻 DeskPulse</strong>（以下簡稱「本軟體」或「DeskPulse」）。本軟體由 MaxMeng 發起並基於開源授權免費發佈（GitHub 儲存庫：<a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer">github.com/maxmeng93/deskpulse</a>）。下載、安裝或使用本軟體即表示您知悉並同意以下條款。</p>
+
+        <h2>1. GNU GPL v3.0 免費開源授權</h2>
+        <div class="legal-callout">
+          輕刻 DeskPulse 是一款<strong>完全免費且開源的自由軟體</strong>，遵循 <strong>GNU 通用公共授權條款第 3 版（GNU General Public License v3.0，簡稱 GPL-3.0）</strong>發佈。您可以無限期免費下載、安裝與使用本軟體的全部功能，亦可在遵守 GPL-3.0 授權條款的前提下自由研究、修改與再散佈原始碼。
+        </div>
+        <ul>
+          <li><strong>衍生作品開源義務（Copyleft）</strong>：依據 GPL-3.0 規範，任何基於本軟體修改並向公眾散佈的衍生版本，必須保留原有版權與授權聲明，並以相同的 <strong>GPL-3.0</strong> 授權開放完整對應原始碼，禁止將修改版閉源專有化販售；</li>
+          <li>完整法律文本請參閱程式碼儲存庫根目錄中的 <a href="https://github.com/maxmeng93/deskpulse/blob/main/LICENSE" target="_blank" rel="noopener noreferrer"><code>LICENSE</code></a> 檔案。</li>
+        </ul>
+
+        <h2>2. 健康與醫療免責聲明（重要）</h2>
+        <p>輕刻 DeskPulse 是一款<strong>日常辦公健康習慣提醒與低強度微運動輔助工具</strong>，<strong>並非醫療器材</strong>，亦不構成任何醫療診斷、復健處方或臨床治療建議：</p>
+        <ul>
+          <li>軟體內建的頸椎、肩背、腕指、腰臀、骨盆底、護眼及呼吸導引僅面向一般健康伏案族群的日常預防性舒展；</li>
+          <li>若您患有急性頸腰椎間盤突出、神經根壓迫、嚴重腱鞘急性發炎、深層靜脈栓塞（DVT）風險、心血管疾病或處於術後復健期，請在執業醫師或物理治療師指導下活動；</li>
+          <li>在跟練過程中如出現放射性疼痛、肢體發麻、頭暈或任何不適，請<strong>立即停止動作</strong>並尋求專業醫療協助。</li>
+        </ul>
+
+        <h2>3. 軟體散佈與版本更新</h2>
+        <p>官方預編譯簽章安裝程式透過 GitHub Releases 與 Cloudflare R2 鏡像免費散佈。用戶端內建可選的唯讀更新檢查功能，您可在用戶端「設定」中自由開啟或關閉自動檢查更新。</p>
+
+        <h2>4. 無擔保與責任限制</h2>
+        <p>依照 GPL-3.0 授權條款第 15 與第 16 條，本軟體依「現狀（AS IS）」免費提供，不附帶任何明示或默示之適售性、特定用途適用性擔保。在適用法律允許的最大範圍內，作者與貢獻者不對因使用或無法使用本軟體而產生的任何直接、間接、附帶或衍生性損害及資料遺失承擔賠償責任。</p>
+
+        <h2>5. 聯絡方式</h2>
+        <p>如您對本軟體或開源授權有任何疑問，歡迎前往 <a href="https://github.com/maxmeng93/deskpulse/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> 提交回饋與交流。</p>
       </article>
 
       <!-- English Terms -->
       <article class="legal-card" data-lang="en">
-        <h1>Terms of Service &amp; End-User License Agreement (EULA)</h1>
-        <div class="legal-updated">Effective Date: December 8, 2026 · Product: DeskPulse Desktop Application (macOS &amp; Windows) and Website</div>
+        <h1>Terms of Service &amp; Open-Source License</h1>
+        <div class="legal-updated">Last Updated: December 18, 2026 · Product: DeskPulse Desktop Application (macOS &amp; Windows) and Website</div>
 
-        <p>Welcome to <strong>DeskPulse</strong> ("the Software"). These Terms of Service and End-User License Agreement ("Terms") form a binding agreement between MaxMeng ("we", "us", or "Developer", contact: <a href="mailto:maxmeng93@gmail.com">maxmeng93@gmail.com</a>) and you ("User" or "Customer"). By downloading, installing, purchasing, or using DeskPulse, you agree to these Terms.</p>
+        <p>Welcome to <strong>DeskPulse</strong> ("the Software"), created by MaxMeng and distributed freely as open-source software (GitHub: <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer">github.com/maxmeng93/deskpulse</a>). By downloading, installing, or using DeskPulse, you acknowledge and agree to these Terms.</p>
 
-        <h2>1. Order &amp; Payment Processing</h2>
+        <h2>1. GNU General Public License v3.0 (GPL-3.0)</h2>
         <div class="legal-callout">
-          DeskPulse Pro licenses (CN¥68 one-time purchase) are purchased through our official website checkout using supported payment methods (including credit/debit cards, Alipay, WeChat Pay, and digital wallets). Transactions are securely processed by PCI-compliant third-party payment processors or authorized billing partners. Upon payment confirmation, your Pro License Key is issued and delivered to the email address you provide at checkout. For receipt or billing assistance, contact <a href="mailto:maxmeng93@gmail.com">maxmeng93@gmail.com</a>.
+          DeskPulse is <strong>free and open-source software</strong> licensed under the <strong>GNU General Public License Version 3 (GPL-3.0)</strong>. Every feature is available free of charge with no device limits, subscriptions, or license keys, and you are free to use, study, modify, and redistribute the Software in accordance with the GPL-3.0.
         </div>
-
-        <h2>2. Software License Grant</h2>
         <ul>
-          <li><strong>Standard Edition (Free Tier)</strong>: We grant you a personal, non-exclusive, non-transferable, revocable license to install and use the free Standard Edition of DeskPulse on your personal computers indefinitely.</li>
-          <li><strong>DeskPulse Pro Lifetime License (One-Time Purchase, CN¥68)</strong>: Upon valid payment and receipt of a Pro License Key, we grant you a personal, non-exclusive, non-transferable lifetime license to activate and use DeskPulse Pro features simultaneously on <strong>up to three (3) personal devices</strong> owned or operated by you across macOS and Windows.</li>
-          <li><strong>Device Management</strong>: You may deactivate an active device at any time via <em>Settings → License → Deactivate Device</em> inside the application to transfer that activation slot to another computer.</li>
+          <li><strong>Copyleft Requirement</strong>: Under GPL-3.0, if you distribute modified versions or derivative works of DeskPulse, you must preserve copyright notices and make the complete corresponding source code available under the same <strong>GPL-3.0</strong> license (proprietary closed-source repackaging is prohibited);</li>
+          <li>Please refer to the <a href="https://github.com/maxmeng93/deskpulse/blob/main/LICENSE" target="_blank" rel="noopener noreferrer"><code>LICENSE</code></a> file in the root of the repository for the authoritative license text.</li>
         </ul>
 
-        <h2>3. License Restrictions</h2>
-        <p>Except as expressly permitted by applicable law, you agree not to:</p>
-        <ul>
-          <li>Publicly share, resell, rent, sublicense, or distribute your Pro License Key to unauthorized third parties;</li>
-          <li>Reverse-engineer, decompile, tamper with, or bypass the Software's license verification or cryptographic signature mechanisms;</li>
-          <li>Remove proprietary notices or repackage the Software for commercial redistribution.</li>
-        </ul>
-        <p>We reserve the right to revoke any License Key found to be publicly leaked or abused beyond reasonable personal multi-device use.</p>
-
-        <h2>4. Wellness &amp; Medical Disclaimer</h2>
+        <h2>2. Wellness &amp; Medical Disclaimer</h2>
         <p>DeskPulse is a <strong>workplace ergonomic reminder and low-intensity movement wellness utility</strong>. It is <strong>not a medical device</strong> and does not provide medical advice, clinical diagnosis, or physical therapy treatment:</p>
         <ul>
           <li>All guided stretches, posture cues, eye breaks, and breathing cadences are intended solely for general preventive comfort among healthy desk workers;</li>
@@ -156,17 +203,116 @@
           <li>Stop immediately if you experience sharp pain, numbness, tingling, or dizziness during any routine.</li>
         </ul>
 
-        <h2>5. Software Updates</h2>
-        <p>Your Pro Lifetime License includes complimentary access to standard feature and maintenance updates distributed through our signed OTA update channels (Cloudflare R2 and GitHub Releases). Automatic update checks can be toggled at any time in Settings.</p>
+        <h2>3. Official Builds &amp; Software Updates</h2>
+        <p>Official prebuilt installers and signed OTA updates are distributed free of charge via GitHub Releases and our Cloudflare R2 mirror. Automatic update checks can be toggled on or off at any time in Settings.</p>
 
-        <h2>6. Disclaimer of Warranties &amp; Limitation of Liability</h2>
-        <p>The Software is provided "AS IS" without warranties of any kind, express or implied. To the maximum extent permitted by applicable law, we shall not be liable for any indirect, incidental, or consequential damages arising out of your use of the Software. Our total cumulative liability shall never exceed the actual amount paid by you for your DeskPulse Pro license.</p>
+        <h2>4. Disclaimer of Warranties &amp; Limitation of Liability</h2>
+        <p>Consistent with Sections 15 and 16 of the GNU GPL v3.0, the Software is provided "AS IS" without warranties of any kind, express or implied. To the maximum extent permitted by applicable law, the authors and contributors shall not be liable for any direct, indirect, incidental, or consequential damages or data loss arising out of your use of the Software.</p>
 
-        <h2>7. Refunds &amp; Policy Updates</h2>
-        <p>Digital delivery details and our 7-day refund policy are governed by our <a href="./refund.html">Refund &amp; Delivery Policy</a>. We may revise these Terms periodically by posting an updated version with a new effective date on this page.</p>
+        <h2>5. Contact Information</h2>
+        <p>For bug reports, feature requests, or questions, please visit <a href="https://github.com/maxmeng93/deskpulse/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.</p>
+      </article>
 
-        <h2>8. Contact Information</h2>
-        <p>For questions regarding these Terms or licensing support, please contact us at <a href="mailto:maxmeng93@gmail.com">maxmeng93@gmail.com</a>.</p>
+      <!-- Japanese Terms -->
+      <article class="legal-card" data-lang="ja">
+        <h1>利用規約およびオープンソースライセンス</h1>
+        <div class="legal-updated">最終更新日：2026年12月18日 · 対象製品：DeskPulse デスクトップアプリ（macOS &amp; Windows）および公式サイト</div>
+
+        <p><strong>DeskPulse</strong>（以下「本ソフトウェア」）は MaxMeng によって開発され、オープンソースとして無償配布されています（GitHub: <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer">github.com/maxmeng93/deskpulse</a>）。本ソフトウェアをダウンロード、インストール、または使用することで、以下の規約に同意したものとみなされます。</p>
+
+        <h2>1. GNU 一般公衆利用許諾契約書 v3.0（GPL-3.0）</h2>
+        <div class="legal-callout">
+          DeskPulse は <strong>GNU General Public License Version 3（GPL-3.0）</strong> のもとで公開されている<strong>完全無料のフリー・オープンソースソフトウェア</strong>です。サブスクリプションや機能制限は一切なく、GPL-3.0 の条件に従って自由に使用・研究・改変・再配布することができます。
+        </div>
+        <ul>
+          <li><strong>コピーレフト義務</strong>：GPL-3.0 に基づき、改変版または派生作品を配布する場合は、著作権表示を保持し、対応する完全なソースコードを同じ <strong>GPL-3.0</strong> ライセンスで公開する必要があります（クローズドソースでの商用再販は禁止されています）；</li>
+          <li>正式なライセンス全文はリポジトリ直下の <a href="https://github.com/maxmeng93/deskpulse/blob/main/LICENSE" target="_blank" rel="noopener noreferrer"><code>LICENSE</code></a> ファイルをご参照ください。</li>
+        </ul>
+
+        <h2>2. 健康・医療に関する免責事項</h2>
+        <p>DeskPulse は<strong>日常のデスクワーク習慣リマインダーおよび低強度のリフレッシュ補助ツール</strong>であり、<strong>医療機器ではありません</strong>。医学的診断や治療・リハビリ指導を提供するものではありません：</p>
+        <ul>
+          <li>内蔵されているストレッチ、アイケア、呼吸ガイドは健康なデスクワーカーの日常的な予防ケアのみを目的としています；</li>
+          <li>椎間板ヘルニア、神経圧迫、急性の腱鞘炎、深部静脈血栓症（DVT）リスク、心血管疾患、または術後のリハビリ中の方は、事前に医師または理学療法士にご相談ください；</li>
+          <li>運動中に鋭い痛み、しびれ、めまい等の異常を感じた場合は<strong>直ちに中止</strong>し、医療機関を受診してください。</li>
+        </ul>
+
+        <h2>3. 公式ビルドの配布とアップデート</h2>
+        <p>公式インストーラーおよび署名付きアップデートは GitHub Releases と Cloudflare R2 ミラーから無料配布されます。自動更新チェックは「設定」からいつでもオン・オフを切り替えられます。</p>
+
+        <h2>4. 無保証および責任の制限</h2>
+        <p>GNU GPL v3.0 第15条および第16条に基づき、本ソフトウェアは「現状有姿（AS IS）」で提供され、明示または黙示を問わず一切の保証を伴いません。適用法で認められる最大限の範囲において、作者および貢献者は本ソフトウェアの使用に起因するいかなる損害やデータ消失に対しても責任を負いません。</p>
+
+        <h2>5. お問い合わせ</h2>
+        <p>不具合報告やご要望は <a href="https://github.com/maxmeng93/deskpulse/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> までお寄せください。</p>
+      </article>
+
+      <!-- Korean Terms -->
+      <article class="legal-card" data-lang="ko">
+        <h1>이용약관 및 오픈소스 라이선스 안내</h1>
+        <div class="legal-updated">최종 업데이트: 2026년 12월 18일 · 적용 제품: DeskPulse 데스크톱 앱(macOS &amp; Windows) 및 공식 웹사이트</div>
+
+        <p><strong>DeskPulse</strong>(이하 '본 소프트웨어')는 MaxMeng이 개발하여 오픈소스로 무료 배포하는 소프트웨어입니다(GitHub: <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer">github.com/maxmeng93/deskpulse</a>). 본 소프트웨어를 다운로드, 설치 또는 사용함으로써 귀하는 아래 약관에 동의하게 됩니다.</p>
+
+        <h2>1. GNU 일반 공중 사용 허가서 v3.0 (GPL-3.0)</h2>
+        <div class="legal-callout">
+          DeskPulse는 <strong>GNU General Public License Version 3 (GPL-3.0)</strong> 라이선스에 따라 배포되는 <strong>완전 무료 오픈소스 자유 소프트웨어</strong>입니다. 기기 제한, 구독, 유료 잠금 없이 모든 기능을 무료로 사용할 수 있으며, GPL-3.0 조건에 따라 소스 코드를 자유롭게 연구·수정·재배포할 수 있습니다.
+        </div>
+        <ul>
+          <li><strong>카피레프트(Copyleft) 의무</strong>: GPL-3.0에 따라 본 소프트웨어를 수정하거나 파생 저작물을 배포할 경우 기존 저작권 고지를 유지하고 동일한 <strong>GPL-3.0</strong> 라이선스로 전체 소스 코드를 공개해야 합니다(독점 비공개 재판매 금지);</li>
+          <li>정식 라이선스 전문은 저장소 루트의 <a href="https://github.com/maxmeng93/deskpulse/blob/main/LICENSE" target="_blank" rel="noopener noreferrer"><code>LICENSE</code></a> 파일을 참조하세요.</li>
+        </ul>
+
+        <h2>2. 건강 및 의료 면책 고지</h2>
+        <p>DeskPulse는 <strong>일상 업무 건강 습관 알림 및 저강도 스트레칭 보조 도구</strong>이며, <strong>의료기기가 아닙니다</strong>. 의학적 진단, 재활 처방 또는 임상 치료를 대체하지 않습니다:</p>
+        <ul>
+          <li>내장된 목·어깨·손목·허리·골반저근·눈 휴식 및 호흡 가이드는 일반적인 건강한 사무직 사용자의 일상 예방 케어만을 목적으로 합니다;</li>
+          <li>급성 디스크 탈출증, 신경 압박, 급성 건초염, 심부정맥혈전증(DVT) 위험, 심혈관 질환 또는 수술 후 회복 중인 경우 반드시 전문의나 물리치료사와 상담 후 이용하세요;</li>
+          <li>가이드를 따라 하는 중 방사통, 저림, 어지럼증 등 불편함이 느껴지면 <strong>즉시 중단</strong>하고 의료 전문가의 도움을 받으세요.</li>
+        </ul>
+
+        <h2>3. 공식 빌드 배포 및 업데이트</h2>
+        <p>공식 설치 파일과 서명된 업데이트는 GitHub Releases 및 Cloudflare R2 미러를 통해 무료 배포됩니다. 자동 업데이트 확인 기능은 앱 '설정'에서 언제든 켜거나 끌 수 있습니다。</p>
+
+        <h2>4. 보증의 부인 및 책임 제한</h2>
+        <p>GNU GPL v3.0 제15조 및 제16조에 따라 본 소프트웨어는 어떠한 명시적·묵시적 보증 없이 '있는 그대로(AS IS)' 무료 제공됩니다. 관련 법률이 허용하는 최대 범위 내에서 저작자와 기여자는 소프트웨어 사용으로 인해 발생하는 직·간접적 손해나 데이터 손실에 대해 책임을 지지 않습니다.</p>
+
+        <h2>5. 문의처</h2>
+        <p>버그 제보 및 문의는 <a href="https://github.com/maxmeng93/deskpulse/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>를 이용해 주세요.</p>
+      </article>
+
+      <!-- Russian Terms -->
+      <article class="legal-card" data-lang="ru">
+        <h1>Условия использования и открытая лицензия</h1>
+        <div class="legal-updated">Обновлено: 18 декабря 2026 г. · Продукт: настольное приложение DeskPulse (macOS и Windows) и веб-сайт</div>
+
+        <p>Добро пожаловать в <strong>DeskPulse</strong> («Программное обеспечение») — бесплатный проект с открытым исходным кодом, созданный MaxMeng (GitHub: <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer">github.com/maxmeng93/deskpulse</a>). Скачивая, устанавливая или используя DeskPulse, вы соглашаетесь с настоящими Условиями.</p>
+
+        <h2>1. Лицензия GNU General Public License v3.0 (GPL-3.0)</h2>
+        <div class="legal-callout">
+          DeskPulse является <strong>полностью бесплатным свободным программным обеспечением</strong> и распространяется по лицензии <strong>GNU General Public License версии 3 (GPL-3.0)</strong>. Все функции доступны бесплатно без подписок и ключей активации; вы вправе использовать, изучать, изменять и распространять программу в соответствии с условиями GPL-3.0.
+        </div>
+        <ul>
+          <li><strong>Требование Copyleft</strong>: согласно GPL-3.0, при распространении модифицированных версий DeskPulse вы обязаны сохранять уведомления об авторских правах и открывать полный исходный код под той же лицензией <strong>GPL-3.0</strong> (закрытая проприетарная перепродажа запрещена);</li>
+          <li>Полный официальный текст лицензии приведён в файле <a href="https://github.com/maxmeng93/deskpulse/blob/main/LICENSE" target="_blank" rel="noopener noreferrer"><code>LICENSE</code></a> в корне репозитория.</li>
+        </ul>
+
+        <h2>2. Медицинская оговорка</h2>
+        <p>DeskPulse — это <strong>вспомогательный инструмент для напоминаний о перерывах и лёгкой офисной разминки</strong>. Программа <strong>не является медицинским изделием</strong> и не заменяет консультацию врача или физиотерапевта:</p>
+        <ul>
+          <li>Все упражнения для шеи, спины, запястий, ног, глаз и дыхания предназначены исключительно для общей профилактики у здоровых пользователей при сидячей работе;</li>
+          <li>При наличии грыж межпозвонковых дисков, компрессии нервов, острого тендовагинита, риска тромбоза глубоких вен (ТГВ), сердечно-сосудистых заболеваний или после операций проконсультируйтесь с врачом перед выполнением упражнений;</li>
+          <li>При возникновении острой боли, онемения, покалывания или головокружения <strong>немедленно прекратите упражнение</strong> и обратитесь к специалисту.</li>
+        </ul>
+
+        <h2>3. Сборки и обновления</h2>
+        <p>Официальные установщики и подписанные обновления бесплатно распространяются через GitHub Releases и зеркало Cloudflare R2. Автоматическую проверку обновлений можно в любой момент включить или отключить в «Настройках».</p>
+
+        <h2>4. Отказ от гарантий и ограничение ответственности</h2>
+        <p>В соответствии с разделами 15 и 16 лицензии GNU GPL v3.0 программа предоставляется «КАК ЕСТЬ» (AS IS) без каких-либо явных или подразумеваемых гарантий. В максимальной степени, допустимой применимым законодательством, авторы и участники проекта не несут ответственности за любые убытки или потерю данных, связанные с использованием программы.</p>
+
+        <h2>5. Контакты</h2>
+        <p>Сообщения об ошибках и предложения направляйте в <a href="https://github.com/maxmeng93/deskpulse/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.</p>
       </article>
     </div>
   </main>
@@ -174,15 +320,15 @@
   <footer class="site-footer">
     <div class="container">
       <div class="footer-bottom" style="margin-top:0;">
-        <span>&copy; 2026 DeskPulse (MaxMeng). All rights reserved.</span>
+        <span>&copy; 2026 DeskPulse (MaxMeng). Released under GNU GPL v3.0.</span>
         <span>
-          <a href="./index.html"><span data-lang="zh">首页</span><span data-lang="en">Home</span></a>
+          <a href="./index.html"><span data-lang="zh">首页</span><span data-lang="zh-TW">首頁</span><span data-lang="en">Home</span><span data-lang="ja">ホーム</span><span data-lang="ko">홈</span><span data-lang="ru">Главная</span></a>
           &nbsp;·&nbsp;
-          <a href="./terms.html"><span data-lang="zh">服务条款</span><span data-lang="en">Terms</span></a>
+          <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer">GitHub</a>
           &nbsp;·&nbsp;
-          <a href="./privacy.html"><span data-lang="zh">隐私政策</span><span data-lang="en">Privacy</span></a>
+          <a href="./terms.html"><span data-lang="zh">服务条款</span><span data-lang="zh-TW">服務條款</span><span data-lang="en">Terms</span><span data-lang="ja">利用規約</span><span data-lang="ko">이용약관</span><span data-lang="ru">Условия</span></a>
           &nbsp;·&nbsp;
-          <a href="./refund.html"><span data-lang="zh">退款政策</span><span data-lang="en">Refunds</span></a>
+          <a href="./privacy.html"><span data-lang="zh">隐私政策</span><span data-lang="zh-TW">隱私權政策</span><span data-lang="en">Privacy</span><span data-lang="ja">プライバシー</span><span data-lang="ko">개인정보</span><span data-lang="ru">Конфиденциальность</span></a>
         </span>
       </div>
     </div>

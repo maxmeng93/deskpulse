@@ -1,9 +1,8 @@
 import React, { useMemo, useState } from "react";
-import { Check, Download, Lock, Play, Plus, X } from "lucide-react";
+import { Check, Download, Play, Plus, X } from "lucide-react";
 import {
   AppLocale,
   DailyStats,
-  LicenseView,
   StatsHistory,
   TaskKind,
 } from "../../types";
@@ -14,6 +13,7 @@ import {
   getModuleShortName,
   resolveTaskCopy,
 } from "../../i18n";
+import { getWeekdayLabels } from "../../lib/builtinTemplates";
 import { ModuleIcon } from "../../components/icons/DeskPulseIcons";
 
 interface Props {
@@ -21,9 +21,7 @@ interface Props {
   todayStats: DailyStats;
   history: StatsHistory;
   dailyWaterGoalMl: number;
-  license: LicenseView;
   onRefresh: () => void;
-  onGoUpgrade: () => void;
   onOpenWorkoutKind?: (kind: TaskKind) => void;
 }
 
@@ -147,9 +145,7 @@ export const StatsView: React.FC<Props> = ({
   todayStats,
   history,
   dailyWaterGoalMl,
-  license,
   onRefresh,
-  onGoUpgrade,
   onOpenWorkoutKind,
 }) => {
   const t = getDict(locale);
@@ -463,20 +459,28 @@ export const StatsView: React.FC<Props> = ({
   }, [mergedHistory, range, dailyWaterGoalMl, todayStats, locale]);
 
   const handleSelectRange = (nextRange: RangeKey) => {
-    if ((nextRange === "30d" || nextRange === "all") && !license.is_pro) {
-      onGoUpgrade();
-      return;
-    }
     setHoveredBarIdx(null);
     setRange(nextRange);
   };
 
   const handleManualSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const manualModeLabel =
+      locale === "zh-TW"
+        ? "手動補記"
+        : locale === "en"
+          ? "Manual"
+          : locale === "ja"
+            ? "手動記録"
+            : locale === "ko"
+              ? "수동 기록"
+              : locale === "ru"
+                ? "Вручную"
+                : "手动补记";
     await api.logManualWorkout({
       kind: manualKind,
       title: getModuleShortName(manualKind, locale),
-      modeName: locale === "en" ? "Manual" : "手动补记",
+      modeName: manualModeLabel,
       durationSecs: Math.max(5, manualSecs),
     });
     setShowManualModal(false);
@@ -484,52 +488,36 @@ export const StatsView: React.FC<Props> = ({
   };
 
   const handleExportCsv = () => {
-    if (!license.is_pro) {
-      onGoUpgrade();
-      return;
-    }
-    const headers =
-      locale === "en"
-        ? [
-            "Date",
-            "Total",
-            "Seconds",
-            "Water(ml)",
-            "Cervical",
-            "Pelvic",
-            "Soleus",
-            "Wrist",
-            "Thoracic",
-            "Lumbar",
-            "Sigh",
-            "EyeRest",
-            "BlinkJaw",
-            "ChairSquat",
-            "HipFlexor",
-            "ThoracicTwist",
-            "AnklePump",
-            "Custom",
-          ]
-        : [
-            "日期",
-            "总打卡",
-            "时长(秒)",
-            "饮水(ml)",
-            "颈椎",
-            "凯格尔",
-            "提踵",
-            "手腕",
-            "肩背",
-            "腰椎",
-            "呼吸",
-            "护眼",
-            "润眼松颌",
-            "椅式起坐",
-            "髂腰肌",
-            "胸椎旋转",
-            "桌下踝泵",
-            "自定义",
-          ];
+    const firstCols: Record<AppLocale, [string, string, string, string]> = {
+      "zh-CN": ["日期", "总打卡", "时长(秒)", "饮水(ml)"],
+      "zh-TW": ["日期", "總打卡", "時長(秒)", "飲水(ml)"],
+      en: ["Date", "Total", "Seconds", "Water(ml)"],
+      ja: ["日付", "合計回数", "時間(秒)", "水分(ml)"],
+      ko: ["날짜", "총 체크인", "시간(초)", "수분(ml)"],
+      ru: ["Дата", "Всего", "Секунды", "Вода(мл)"],
+    };
+    const [colDate, colTotal, colSecs, colWater] =
+      firstCols[locale] ?? firstCols["zh-CN"];
+    const headers = [
+      colDate,
+      colTotal,
+      colSecs,
+      colWater,
+      getModuleShortName("cervical", locale),
+      getModuleShortName("kegel", locale),
+      getModuleShortName("calf_raise", locale),
+      getModuleShortName("wrist", locale),
+      getModuleShortName("upper_back", locale),
+      getModuleShortName("standing", locale),
+      getModuleShortName("breathing", locale),
+      getModuleShortName("eye_rest", locale),
+      getModuleShortName("micro_check", locale),
+      getModuleShortName("chair_squat", locale),
+      getModuleShortName("hip_flexor", locale),
+      getModuleShortName("thoracic_rotation", locale),
+      getModuleShortName("ankle_pump", locale),
+      getModuleShortName("custom", locale),
+    ];
     const rows = Object.keys(mergedHistory)
       .sort()
       .map((k) => {
@@ -643,26 +631,22 @@ export const StatsView: React.FC<Props> = ({
           <div className="dp-segmented">
             {(
               [
-                { key: "today", label: t.stats.rangeToday, pro: false },
-                { key: "7d", label: t.stats.range7d, pro: false },
-                { key: "30d", label: t.stats.range30d, pro: true },
-                { key: "all", label: t.stats.rangeAll, pro: true },
+                { key: "today", label: t.stats.rangeToday },
+                { key: "7d", label: t.stats.range7d },
+                { key: "30d", label: t.stats.range30d },
+                { key: "all", label: t.stats.rangeAll },
               ] as const
-            ).map((item) => {
-              const locked = item.pro && !license.is_pro;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  data-active={range === item.key}
-                  onClick={() => handleSelectRange(item.key)}
-                  className="dp-segmented-item tabular-nums"
-                >
-                  {locked && <Lock className="w-2.5 h-2.5 opacity-60" />}
-                  {item.label}
-                </button>
-              );
-            })}
+            ).map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                data-active={range === item.key}
+                onClick={() => handleSelectRange(item.key)}
+                className="dp-segmented-item tabular-nums"
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
 
           <button
@@ -677,7 +661,6 @@ export const StatsView: React.FC<Props> = ({
             onClick={handleExportCsv}
             className="dp-btn-secondary px-3 py-1.5 text-[12px]"
           >
-            {!license.is_pro && <Lock className="w-3 h-3 opacity-60" />}
             <Download className="w-3.5 h-3.5" />
             {t.stats.exportCsv}
           </button>
@@ -1162,20 +1145,21 @@ export const StatsView: React.FC<Props> = ({
             </div>
           </div>
 
-          <div
-            className={`flex items-center gap-2 overflow-x-auto py-2 ${
-              !license.is_pro ? "blur-[2px] opacity-50 pointer-events-none" : ""
-            }`}
-          >
-            <div className="grid grid-rows-7 gap-1.5 text-[9.5px] text-[var(--dp-ink-muted)] pr-1 select-none">
-              <span>{locale === "en" ? "M" : "一"}</span>
-              <span />
-              <span>{locale === "en" ? "W" : "三"}</span>
-              <span />
-              <span>{locale === "en" ? "F" : "五"}</span>
-              <span />
-              <span>{locale === "en" ? "S" : "日"}</span>
-            </div>
+          <div className="flex items-center gap-2 overflow-x-auto py-2">
+            {(() => {
+              const wk = getWeekdayLabels(locale);
+              return (
+                <div className="grid grid-rows-7 gap-1.5 text-[9.5px] text-[var(--dp-ink-muted)] pr-1 select-none">
+                  <span>{wk[0]?.short ?? "M"}</span>
+                  <span />
+                  <span>{wk[2]?.short ?? "W"}</span>
+                  <span />
+                  <span>{wk[4]?.short ?? "F"}</span>
+                  <span />
+                  <span>{wk[6]?.short ?? "S"}</span>
+                </div>
+              );
+            })()}
             <div className="grid grid-flow-col grid-rows-7 gap-1.5 justify-start">
               {analytics.heatmapCells.map((c) => {
                 const op = heatOpacity(c.count);
@@ -1197,26 +1181,6 @@ export const StatsView: React.FC<Props> = ({
               })}
             </div>
           </div>
-
-          {!license.is_pro && (
-            <div className="absolute inset-0 bg-[var(--dp-bg)]/60 backdrop-blur-[1.5px] flex items-center justify-center p-4 text-center">
-              <div className="dp-card px-5 py-4 max-w-xs space-y-2.5 shadow-lg">
-                <div className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold">
-                  <Lock className="w-3.5 h-3.5" />
-                  {t.stats.heatmapProTitle}
-                </div>
-                <p className="text-[11.5px] text-[var(--dp-ink-secondary)] leading-relaxed">
-                  {t.stats.heatmapProDesc}
-                </p>
-                <button
-                  onClick={onGoUpgrade}
-                  className="w-full dp-btn-primary py-1.5 text-[12px]"
-                >
-                  {t.reminders.upgradeAction}
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       </section>
 

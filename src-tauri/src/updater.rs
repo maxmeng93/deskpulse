@@ -48,11 +48,15 @@ fn build_configured_updater(
             }
             builder = builder.endpoints(endpoints).map_err(|e| e.to_string())?;
         } else {
-            return Err(if lang == "en" {
-                "Invalid mirror URL (must start with https://).".to_string()
-            } else {
-                "更新镜像地址格式无效（需以 https:// 开头）。".to_string()
-            });
+            return Err(match crate::models::normalize_lang(lang) {
+                "zh-TW" => "更新鏡像位址格式無效（需以 https:// 開頭）。",
+                "en" => "Invalid mirror URL (must start with https://).",
+                "ja" => "ミラーURLの形式が無効です（https:// で始まる必要があります）。",
+                "ko" => "유효하지 않은 미러 URL입니다(https://로 시작해야 합니다).",
+                "ru" => "Некорректный URL зеркала (должен начинаться с https://).",
+                _ => "更新镜像地址格式无效（需以 https:// 开头）。",
+            }
+            .to_string());
         }
     }
 
@@ -61,23 +65,34 @@ fn build_configured_updater(
 
 fn friendly_update_error(raw: &str, lang: &str) -> String {
     let lower = raw.to_lowercase();
-    let en = lang == "en";
+    let norm = crate::models::normalize_lang(lang);
     if lower.contains("404") || lower.contains("not found") || lower.contains("release") && lower.contains("valid") {
-        if en {
-            "Update manifest unavailable.".to_string()
-        } else {
-            "暂未获取到远端更新清单。".to_string()
+        match norm {
+            "zh-TW" => "暫未取得遠端更新清單。".to_string(),
+            "en" => "Update manifest unavailable.".to_string(),
+            "ja" => "更新マニフェストを取得できません。".to_string(),
+            "ko" => "업데이트 매니페스트를 가져올 수 없습니다.".to_string(),
+            "ru" => "Манифест обновлений недоступен.".to_string(),
+            _ => "暂未获取到远端更新清单。".to_string(),
         }
     } else if lower.contains("timed out") || lower.contains("connect") || lower.contains("dns") {
-        if en {
-            "Update server timed out.".to_string()
-        } else {
-            "连接更新源超时。".to_string()
+        match norm {
+            "zh-TW" => "連線更新來源逾時。".to_string(),
+            "en" => "Update server timed out.".to_string(),
+            "ja" => "更新サーバーへの接続がタイムアウトしました。".to_string(),
+            "ko" => "업데이트 서버 연결 시간이 초과되었습니다.".to_string(),
+            "ru" => "Превышено время ожидания сервера обновлений.".to_string(),
+            _ => "连接更新源超时。".to_string(),
         }
-    } else if en {
-        format!("Update check failed: {raw}")
     } else {
-        format!("检查更新失败：{raw}")
+        match norm {
+            "zh-TW" => format!("檢查更新失敗：{raw}"),
+            "en" => format!("Update check failed: {raw}"),
+            "ja" => format!("更新の確認に失敗しました: {raw}"),
+            "ko" => format!("업데이트 확인 실패: {raw}"),
+            "ru" => format!("Ошибка проверки обновлений: {raw}"),
+            _ => format!("检查更新失败：{raw}"),
+        }
     }
 }
 
@@ -146,11 +161,15 @@ pub async fn download_and_install_remote_update(
         .await
         .map_err(|e| friendly_update_error(&e.to_string(), lang))?
     else {
-        return Err(if lang == "en" {
-            "Already up to date.".to_string()
-        } else {
-            "当前已是最新版本。".to_string()
-        });
+        return Err(match crate::models::normalize_lang(lang) {
+            "zh-TW" => "目前已是最新版本。",
+            "en" => "Already up to date.",
+            "ja" => "すでに最新のバージョンです。",
+            "ko" => "이미 최신 버전입니다.",
+            "ru" => "Установлена актуальная версия.",
+            _ => "当前已是最新版本。",
+        }
+        .to_string());
     };
 
     let target_ver = update.version.clone();
@@ -188,12 +207,13 @@ pub async fn download_and_install_remote_update(
             },
         )
         .await
-        .map_err(|e| {
-            if lang == "en" {
-                format!("Package verification failed: {e}")
-            } else {
-                format!("更新包校验失败：{e}")
-            }
+        .map_err(|e| match crate::models::normalize_lang(lang) {
+            "zh-TW" => format!("更新套件驗證失敗：{e}"),
+            "en" => format!("Package verification failed: {e}"),
+            "ja" => format!("更新パッケージの検証に失敗しました: {e}"),
+            "ko" => format!("업데이트 패키지 검증 실패: {e}"),
+            "ru" => format!("Ошибка проверки пакета обновления: {e}"),
+            _ => format!("更新包校验失败：{e}"),
         })?;
 
     let _ = app.emit(

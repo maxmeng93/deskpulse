@@ -243,13 +243,29 @@ export const TrainingVisualStage: React.FC<TrainingVisualStageProps> = ({
               setVideoMuted((m) => !m);
             }}
             title={
-              locale === "en"
+              locale === "zh-TW"
                 ? videoMuted
-                  ? "Unmute video"
-                  : "Mute video"
-                : videoMuted
-                  ? "开启视频原声"
-                  : "静音视频"
+                  ? "開啟影片原聲"
+                  : "靜音影片"
+                : locale === "en"
+                  ? videoMuted
+                    ? "Unmute video"
+                    : "Mute video"
+                  : locale === "ja"
+                    ? videoMuted
+                      ? "動画の音声をオン"
+                      : "動画の音声をミュート"
+                    : locale === "ko"
+                      ? videoMuted
+                        ? "동영상 소리 켜기"
+                        : "동영상 음소거"
+                      : locale === "ru"
+                        ? videoMuted
+                          ? "Включить звук видео"
+                          : "Выключить звук видео"
+                        : videoMuted
+                          ? "开启视频原声"
+                          : "静音视频"
             }
             className="absolute top-2 right-2 p-1.5 rounded-[7px] border transition cursor-pointer backdrop-blur-md"
             style={{

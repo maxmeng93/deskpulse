@@ -4,24 +4,57 @@ import { api, isTauriRuntime } from "./ipc";
 export function getSoundPresets(locale: AppLocale = "zh-CN"): {
   id: SoundPreset;
   name: string;
-  proOnly?: boolean;
 }[] {
-  if (locale === "en") {
-    return [
-      { id: "drop", name: "Water Drop" },
-      { id: "bowl", name: "Singing Bowl" },
-      { id: "woodblock", name: "Woodblock", proOnly: true },
-      { id: "chime", name: "Wind Chime", proOnly: true },
-      { id: "mute", name: "Silent" },
-    ];
+  switch (locale) {
+    case "zh-TW":
+      return [
+        { id: "drop", name: "清脆水滴" },
+        { id: "bowl", name: "頌缽泛音" },
+        { id: "woodblock", name: "木魚節拍" },
+        { id: "chime", name: "晨露風鈴" },
+        { id: "mute", name: "靜音" },
+      ];
+    case "en":
+      return [
+        { id: "drop", name: "Water Drop" },
+        { id: "bowl", name: "Singing Bowl" },
+        { id: "woodblock", name: "Woodblock" },
+        { id: "chime", name: "Wind Chime" },
+        { id: "mute", name: "Silent" },
+      ];
+    case "ja":
+      return [
+        { id: "drop", name: "水滴" },
+        { id: "bowl", name: "シンギングボウル" },
+        { id: "woodblock", name: "ウッドブロック" },
+        { id: "chime", name: "風鈴チャイム" },
+        { id: "mute", name: "ミュート" },
+      ];
+    case "ko":
+      return [
+        { id: "drop", name: "물방울" },
+        { id: "bowl", name: "싱잉볼" },
+        { id: "woodblock", name: "우드블록" },
+        { id: "chime", name: "풍경 차임" },
+        { id: "mute", name: "무음" },
+      ];
+    case "ru":
+      return [
+        { id: "drop", name: "Капля воды" },
+        { id: "bowl", name: "Поющая чаша" },
+        { id: "woodblock", name: "Деревянный блок" },
+        { id: "chime", name: "Колокольчик" },
+        { id: "mute", name: "Без звука" },
+      ];
+    default:
+      return [
+        { id: "drop", name: "清脆水滴" },
+        { id: "bowl", name: "颂钵泛音" },
+        { id: "woodblock", name: "木鱼节拍" },
+        { id: "chime", name: "晨露风铃" },
+        { id: "mute", name: "静音" },
+      ];
   }
-  return [
-    { id: "drop", name: "清脆水滴" },
-    { id: "bowl", name: "颂钵泛音" },
-    { id: "woodblock", name: "木鱼节拍", proOnly: true },
-    { id: "chime", name: "晨露风铃", proOnly: true },
-    { id: "mute", name: "静音" },
-  ];
 }
 
 let sharedCtx: AudioContext | null = null;
@@ -75,12 +108,11 @@ export const SOUND_PRESETS: {
   id: SoundPreset;
   name: string;
   desc: string;
-  proOnly?: boolean;
 }[] = [
   { id: "drop", name: "清脆水滴", desc: "轻盈自然，适合喝水与护眼轻提醒" },
   { id: "bowl", name: "颂钵余韵", desc: "温润低频泛音，不惊扰心流" },
-  { id: "woodblock", name: "禅意木鱼", desc: "适合提踵节拍与久坐起身提醒", proOnly: true },
-  { id: "chime", name: "晨露风铃", desc: "双音和弦，适合专项训练开启", proOnly: true },
+  { id: "woodblock", name: "禅意木鱼", desc: "适合提踵节拍与久坐起身提醒" },
+  { id: "chime", name: "晨露风铃", desc: "双音和弦，适合专项训练开启" },
   { id: "mute", name: "静默无声", desc: "仅视觉卡片提醒，零声音输出" },
 ];
 

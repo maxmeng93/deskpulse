@@ -248,14 +248,198 @@ pub struct SchedulerSnapshot {
     pub fullscreen_busy: bool,
 }
 
-fn default_language() -> String {
-    if let Ok(lang) = std::env::var("LANG") {
-        let lower = lang.to_lowercase();
-        if lower.starts_with("en") {
-            return "en".to_string();
+pub fn match_supported_lang(raw: &str) -> Option<&'static str> {
+    // Handle colon-separated LANGUAGE lists (e.g. "zh_TW:zh:en") by taking the first non-empty tag
+    let first = raw
+        .split(':')
+        .map(str::trim)
+        .find(|s| !s.is_empty())?;
+    let base = first
+        .split(['.', '@'])
+        .next()
+        .unwrap_or("")
+        .trim()
+        .replace('_', "-")
+        .to_lowercase();
+
+    if base.is_empty() || base == "c" || base == "posix" {
+        return None;
+    }
+
+    if base == "zh" || base.starts_with("zh-") {
+        let is_traditional = base.contains("-hant")
+            || base == "zh-tw"
+            || base.starts_with("zh-tw-")
+            || base == "zh-hk"
+            || base.starts_with("zh-hk-")
+            || base == "zh-mo"
+            || base.starts_with("zh-mo-");
+        if is_traditional {
+            Some("zh-TW")
+        } else {
+            Some("zh-CN")
+        }
+    } else if base == "en" || base.starts_with("en-") {
+        Some("en")
+    } else if base == "ja" || base.starts_with("ja-") {
+        Some("ja")
+    } else if base == "ko" || base.starts_with("ko-") {
+        Some("ko")
+    } else if base == "ru" || base.starts_with("ru-") {
+        Some("ru")
+    } else {
+        None
+    }
+}
+
+pub fn normalize_lang(raw: &str) -> &'static str {
+    match_supported_lang(raw).unwrap_or("zh-CN")
+}
+
+pub fn localized_brand_title(lang: &str) -> &'static str {
+    match normalize_lang(lang) {
+        "zh-CN" => "轻刻 DeskPulse",
+        "zh-TW" => "輕刻 DeskPulse",
+        _ => "DeskPulse",
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn platform_primary_locale() -> Option<String> {
+    use std::ffi::{c_char, c_void, CStr};
+    type CFArrayRef = *const c_void;
+    type CFStringRef = *const c_void;
+    type CFIndex = isize;
+    type CFStringEncoding = u32;
+    const K_CF_STRING_ENCODING_UTF8: CFStringEncoding = 0x0800_0100;
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFLocaleCopyPreferredLanguages() -> CFArrayRef;
+        fn CFArrayGetCount(the_array: CFArrayRef) -> CFIndex;
+        fn CFArrayGetValueAtIndex(the_array: CFArrayRef, idx: CFIndex) -> *const c_void;
+        fn CFStringGetCString(
+            the_string: CFStringRef,
+            buffer: *mut c_char,
+            buffer_size: CFIndex,
+            encoding: CFStringEncoding,
+        ) -> u8;
+        fn CFRelease(cf: *const c_void);
+    }
+
+    unsafe {
+        let arr = CFLocaleCopyPreferredLanguages();
+        if arr.is_null() {
+            return None;
+        }
+        let mut primary = None;
+        let count = CFArrayGetCount(arr);
+        let mut buf = [0 as c_char; 128];
+        for i in 0..count {
+            let item = CFArrayGetValueAtIndex(arr, i);
+            if !item.is_null()
+                && CFStringGetCString(
+                    item,
+                    buf.as_mut_ptr(),
+                    buf.len() as CFIndex,
+                    K_CF_STRING_ENCODING_UTF8,
+                ) != 0
+            {
+                if let Ok(s) = CStr::from_ptr(buf.as_ptr()).to_str() {
+                    let trimmed = s.trim();
+                    if !trimmed.is_empty() {
+                        primary = Some(trimmed.to_string());
+                        break;
+                    }
+                }
+            }
+        }
+        CFRelease(arr);
+        primary
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn platform_primary_locale() -> Option<String> {
+    const MUI_LANGUAGE_NAME: u32 = 0x8;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetUserPreferredUILanguages(
+            dw_flags: u32,
+            pul_num_languages: *mut u32,
+            pwsz_languages_buffer: *mut u16,
+            pcch_languages_buffer: *mut u32,
+        ) -> i32;
+        fn GetUserDefaultLocaleName(lp_locale_name: *mut u16, cch_locale_name: i32) -> i32;
+    }
+
+    unsafe {
+        let mut num_langs: u32 = 0;
+        let mut cch_buf: u32 = 0;
+        if GetUserPreferredUILanguages(
+            MUI_LANGUAGE_NAME,
+            &mut num_langs,
+            std::ptr::null_mut(),
+            &mut cch_buf,
+        ) != 0
+            && cch_buf > 0
+        {
+            let mut buf = vec![0u16; cch_buf as usize];
+            if GetUserPreferredUILanguages(
+                MUI_LANGUAGE_NAME,
+                &mut num_langs,
+                buf.as_mut_ptr(),
+                &mut cch_buf,
+            ) != 0
+            {
+                for part in buf.split(|&ch| ch == 0) {
+                    if part.is_empty() {
+                        continue;
+                    }
+                    let s = String::from_utf16_lossy(part);
+                    let trimmed = s.trim();
+                    if !trimmed.is_empty() {
+                        return Some(trimmed.to_string());
+                    }
+                }
+            }
+        }
+
+        let mut loc_buf = [0u16; 85];
+        let len = GetUserDefaultLocaleName(loc_buf.as_mut_ptr(), loc_buf.len() as i32);
+        if len > 1 {
+            let s = String::from_utf16_lossy(&loc_buf[..(len as usize - 1)]);
+            let trimmed = s.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
         }
     }
-    "zh-CN".to_string()
+    None
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn platform_primary_locale() -> Option<String> {
+    None
+}
+
+pub fn detect_system_language() -> &'static str {
+    if let Some(os_locale) = platform_primary_locale() {
+        return match_supported_lang(&os_locale).unwrap_or("zh-CN");
+    }
+    for key in ["LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG"] {
+        if let Ok(val) = std::env::var(key) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("C") && !trimmed.eq_ignore_ascii_case("POSIX") {
+                return match_supported_lang(trimmed).unwrap_or("zh-CN");
+            }
+        }
+    }
+    "zh-CN"
+}
+
+fn default_language() -> String {
+    detect_system_language().to_string()
 }
 
 fn default_anim_style() -> String {
@@ -270,19 +454,11 @@ fn default_sound_volume() -> f32 {
     0.72
 }
 
-pub fn default_purchase_url() -> String {
-    "https://deskpulse.maxmeng.top/?buy=1#pricing".to_string()
-}
-
-pub fn default_license_api_url() -> String {
-    "https://api.maxmeng.top".to_string()
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
     #[serde(default = "default_language")]
-    pub language: String, // "zh-CN" | "en"
+    pub language: String, // "zh-CN" | "zh-TW" | "en" | "ja" | "ko" | "ru"
     pub daily_water_goal_ml: u32,
     pub idle_threshold_secs: u32,
     pub smart_idle_reset: bool,
@@ -299,15 +475,11 @@ pub struct AppSettings {
     pub autostart: bool,
     pub theme: String,
     #[serde(default = "default_anim_style")]
-    pub animation_style: String, // "svg" | "gif"
+    pub animation_style: String, // "svg"
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
     #[serde(default)]
     pub update_endpoint_override: String,
-    #[serde(default = "default_purchase_url")]
-    pub purchase_url: String,
-    #[serde(default = "default_license_api_url")]
-    pub license_api_url: String,
 }
 
 impl Default for AppSettings {
@@ -329,32 +501,21 @@ impl Default for AppSettings {
             animation_style: "svg".to_string(),
             auto_check_updates: true,
             update_endpoint_override: String::new(),
-            purchase_url: default_purchase_url(),
-            license_api_url: default_license_api_url(),
         }
     }
 }
 
 impl AppSettings {
-    /// Release builds pin purchase page, license API and update source to production values;
-    /// custom endpoints are only honored in debug/test builds. Returns true if anything changed.
+    /// Release builds pin the update source to official endpoints; custom mirror overrides are
+    /// only honored in debug/test builds. Returns true if anything changed.
     pub fn enforce_release_endpoints(&mut self) -> bool {
         #[cfg(not(any(debug_assertions, test)))]
         {
-            let mut changed = false;
-            if self.purchase_url != default_purchase_url() {
-                self.purchase_url = default_purchase_url();
-                changed = true;
-            }
-            if self.license_api_url != default_license_api_url() {
-                self.license_api_url = default_license_api_url();
-                changed = true;
-            }
             if !self.update_endpoint_override.is_empty() {
                 self.update_endpoint_override.clear();
-                changed = true;
+                return true;
             }
-            changed
+            false
         }
         #[cfg(any(debug_assertions, test))]
         {
@@ -420,32 +581,6 @@ pub struct DailyStats {
 pub type StatsHistory = BTreeMap<String, DailyStats>;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PersistedLicense {
-    pub is_pro: bool,
-    pub license_key: Option<String>,
-    pub instance_id: Option<String>,
-    pub customer_email: Option<String>,
-    pub device_name: String,
-    pub activated_at: Option<String>,
-    pub last_validated_at: Option<String>,
-    pub signature_mac: Option<String>,
-    pub free_pro_trials_used: u32,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct LicenseView {
-    pub is_pro: bool,
-    pub license_key_masked: Option<String>,
-    pub instance_id: Option<String>,
-    pub customer_email: Option<String>,
-    pub device_name: String,
-    pub activated_at: Option<String>,
-    pub last_validated_at: Option<String>,
-    pub free_pro_trials_remaining: u32,
-    pub max_devices: u32,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ActivePopupPayload {
     #[serde(default)]
     pub session_id: String,
@@ -459,8 +594,6 @@ pub struct ActivePopupPayload {
     pub sound_enabled: bool,
     #[serde(default = "default_sound_volume")]
     pub sound_volume: f32,
-    pub is_pro: bool,
-    pub free_pro_trials_remaining: u32,
     pub today_water_ml: u32,
     pub daily_water_goal_ml: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -508,13 +641,19 @@ pub fn canonical_quota_unit(raw_unit: &str) -> String {
     }
     let lower = trimmed.to_lowercase();
     match lower.as_str() {
-        "ml" | "毫升" => "ml".to_string(),
-        "set" | "sets" | "组" => "set".to_string(),
-        "rep" | "reps" | "个" => "rep".to_string(),
-        "min" | "mins" | "minute" | "minutes" | "分钟" | "分" => "min".to_string(),
-        "sec" | "secs" | "second" | "seconds" | "秒" => "sec".to_string(),
-        "cup" | "cups" | "杯" => "cup".to_string(),
-        "time" | "times" | "session" | "sessions" | "x" | "次" => "checkin".to_string(),
+        "ml" | "毫升" | "мл" => "ml".to_string(),
+        "set" | "sets" | "组" | "組" | "セット" | "세트" | "подх" | "подх." | "подход" | "подхода" | "подходов" => {
+            "set".to_string()
+        }
+        "rep" | "reps" | "个" | "個" | "回" | "회" | "повтор" | "повтора" | "повторов" | "повторений" => {
+            "rep".to_string()
+        }
+        "min" | "mins" | "minute" | "minutes" | "分钟" | "分鐘" | "分" | "분" | "мин" | "мин." => {
+            "min".to_string()
+        }
+        "sec" | "secs" | "second" | "seconds" | "秒" | "초" | "сек" | "сек." => "sec".to_string(),
+        "cup" | "cups" | "杯" | "잔" | "стакан" | "стакана" | "чашка" => "cup".to_string(),
+        "time" | "times" | "session" | "sessions" | "x" | "次" | "раз" => "checkin".to_string(),
         _ => lower,
     }
 }
@@ -606,7 +745,7 @@ pub fn evaluate_task_daily_goal(
     };
 
     let key = canonical_ledger_key(task);
-    let en = lang == "en";
+    let norm_lang = normalize_lang(lang);
 
     match goal {
         DailyGoalSpec::Quota {
@@ -637,11 +776,14 @@ pub fn evaluate_task_daily_goal(
                 DailyTaskState::GoalMetContinuing
             };
             let unit_label = if unit.trim().is_empty() {
-                if en {
-                    "units".to_string()
-                } else {
-                    "次".to_string()
+                match norm_lang {
+                    "en" => "units",
+                    "ja" => "回",
+                    "ko" => "회",
+                    "ru" => "ед.",
+                    _ => "次",
                 }
+                .to_string()
             } else {
                 unit.trim().to_string()
             };
@@ -671,7 +813,14 @@ pub fn evaluate_task_daily_goal(
                 })
                 .unwrap_or(0);
             let cur = ledger_cnt.max(fallback_cnt);
-            let unit_label = if en { "x".to_string() } else { "次".to_string() };
+            let unit_label = match norm_lang {
+                "en" => "x",
+                "ja" => "回",
+                "ko" => "회",
+                "ru" => "раз",
+                _ => "次",
+            }
+            .to_string();
 
             if let Some(raw_tgt) = target_count {
                 let tgt = (*raw_tgt).max(1);
@@ -702,8 +851,8 @@ pub fn evaluate_task_daily_goal(
 }
 
 pub fn localized_builtin_title<'a>(task_id: &str, fallback: &'a str, lang: &str) -> &'a str {
-    if lang == "en" {
-        match task_id {
+    match normalize_lang(lang) {
+        "en" => match task_id {
             "builtin-eye-rest" => "20-20-20 Eye Rest",
             "builtin-hydration" => "Hydration",
             "builtin-cervical" => "Cervical Reset",
@@ -723,9 +872,92 @@ pub fn localized_builtin_title<'a>(task_id: &str, fallback: &'a str, lang: &str)
             "preset-posture-legs" => "Posture Alignment",
             "preset-walk-restroom" => "Step Away Break",
             _ => fallback,
-        }
-    } else {
-        match task_id {
+        },
+        "ja" => match task_id {
+            "builtin-eye-rest" => "20-20-20 遠望アイケア",
+            "builtin-hydration" => "水分補給",
+            "builtin-cervical" => "頸椎リセット",
+            "builtin-kegel" => "骨盤底筋トレーニング",
+            "builtin-calf-raise" => "ヒラメ筋かかと上げ",
+            "builtin-standing" => "腰椎減圧ストレッチ",
+            "builtin-wrist" => "手首・腱グライド",
+            "builtin-upper-back" => "肩甲骨Wオープン",
+            "builtin-breathing" => "生理的ため息",
+            "builtin-micro-check" => "まばたき・顎リラックス",
+            "builtin-chair-squat" => "食後の椅子スクワット",
+            "builtin-hip-flexor" => "腸腰筋ストレッチ",
+            "builtin-thoracic-rotation" => "胸椎ローテーション",
+            "builtin-ankle-pump" => "足首ポンプ・神経グライド",
+            "preset-sit-stand-desk" => "昇降デスク切り替え",
+            "preset-post-lunch-glucose" => "食後血糖ケアスクワット",
+            "preset-posture-legs" => "座り姿勢リセット",
+            "preset-walk-restroom" => "離席ウォーキング",
+            _ => fallback,
+        },
+        "ko" => match task_id {
+            "builtin-eye-rest" => "20-20-20 눈 휴식",
+            "builtin-hydration" => "수분 보충",
+            "builtin-cervical" => "경추 리셋",
+            "builtin-kegel" => "케겔 골반저근 운동",
+            "builtin-calf-raise" => "가자미근 뒤꿈치 들기",
+            "builtin-standing" => "요추 감압 스트레칭",
+            "builtin-wrist" => "손목·힘줄 글라이드",
+            "builtin-upper-back" => "등·어깨 W 오픈",
+            "builtin-breathing" => "생리적 한숨 호흡",
+            "builtin-micro-check" => "눈 깜빡임·턱 이완",
+            "builtin-chair-squat" => "식후 의자 스쿼트",
+            "builtin-hip-flexor" => "장요근 이완 스트레칭",
+            "builtin-thoracic-rotation" => "흉추 회전 스트레칭",
+            "builtin-ankle-pump" => "책상 아래 발목 펌프",
+            "preset-sit-stand-desk" => "모션데스크 교대",
+            "preset-post-lunch-glucose" => "식후 혈당 스쿼트",
+            "preset-posture-legs" => "바른 착석 자세",
+            "preset-walk-restroom" => "자리 비우기 걸음",
+            _ => fallback,
+        },
+        "ru" => match task_id {
+            "builtin-eye-rest" => "Отдых для глаз 20-20-20",
+            "builtin-hydration" => "Водный баланс",
+            "builtin-cervical" => "Разгрузка шеи",
+            "builtin-kegel" => "Ритм мышц тазового дна",
+            "builtin-calf-raise" => "Подъём на носки (камбаловидная)",
+            "builtin-standing" => "Декомпрессия поясницы",
+            "builtin-wrist" => "Разминка запястий и сухожилий",
+            "builtin-upper-back" => "W-раскрытие плеч и лопаток",
+            "builtin-breathing" => "Физиологический вздох",
+            "builtin-micro-check" => "Моргание и расслабление челюсти",
+            "builtin-chair-squat" => "Приседания со стулом",
+            "builtin-hip-flexor" => "Растяжка сгибателей бедра",
+            "builtin-thoracic-rotation" => "Ротация грудного отдела",
+            "builtin-ankle-pump" => "Голеностопный насос",
+            "preset-sit-stand-desk" => "Чередование сидя / стоя",
+            "preset-post-lunch-glucose" => "Разминка после обеда",
+            "preset-posture-legs" => "Проверка осанки",
+            "preset-walk-restroom" => "Короткая прогулка",
+            _ => fallback,
+        },
+        "zh-TW" => match task_id {
+            "builtin-eye-rest" => "20-20-20 遠眺護眼",
+            "builtin-hydration" => "飲水補給",
+            "builtin-cervical" => "頸椎復位",
+            "builtin-kegel" => "凱格爾訓練",
+            "builtin-calf-raise" => "比目魚肌提踵",
+            "builtin-standing" => "腰椎減壓",
+            "builtin-wrist" => "腕指舒緩",
+            "builtin-upper-back" => "肩背展開",
+            "builtin-breathing" => "生理嘆息",
+            "builtin-micro-check" => "潤眼鬆頜",
+            "builtin-chair-squat" => "餐後椅式起坐",
+            "builtin-hip-flexor" => "髂腰肌鬆解",
+            "builtin-thoracic-rotation" => "胸椎旋轉開胸",
+            "builtin-ankle-pump" => "桌下踝泵滑動",
+            "preset-sit-stand-desk" => "升降桌交替",
+            "preset-post-lunch-glucose" => "餐後控糖起坐",
+            "preset-posture-legs" => "坐姿歸正",
+            "preset-walk-restroom" => "離座走動",
+            _ => fallback,
+        },
+        _ => match task_id {
             "builtin-eye-rest" => "20-20-20 远眺护眼",
             "builtin-hydration" => "饮水补给",
             "builtin-cervical" => "颈椎复位",
@@ -745,7 +977,7 @@ pub fn localized_builtin_title<'a>(task_id: &str, fallback: &'a str, lang: &str)
             "preset-posture-legs" => "坐姿归正",
             "preset-walk-restroom" => "离座走动",
             _ => fallback,
-        }
+        },
     }
 }
 
@@ -1046,4 +1278,57 @@ pub fn default_builtin_tasks() -> Vec<ReminderTask> {
             daily_goal: None,
         },
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn match_and_normalize_lang_distinguishes_simp_and_trad_chinese_with_zh_cn_fallback() {
+        // Simplified Chinese variants
+        assert_eq!(match_supported_lang("zh"), Some("zh-CN"));
+        assert_eq!(match_supported_lang("zh-CN"), Some("zh-CN"));
+        assert_eq!(match_supported_lang("zh_CN.UTF-8"), Some("zh-CN"));
+        assert_eq!(match_supported_lang("zh-Hans"), Some("zh-CN"));
+        assert_eq!(match_supported_lang("zh-Hans-CN"), Some("zh-CN"));
+        assert_eq!(match_supported_lang("zh-SG"), Some("zh-CN"));
+
+        // Traditional Chinese variants
+        assert_eq!(match_supported_lang("zh-TW"), Some("zh-TW"));
+        assert_eq!(match_supported_lang("zh_TW.UTF-8"), Some("zh-TW"));
+        assert_eq!(match_supported_lang("zh-Hant"), Some("zh-TW"));
+        assert_eq!(match_supported_lang("zh-Hant-TW"), Some("zh-TW"));
+        assert_eq!(match_supported_lang("zh-Hant-HK"), Some("zh-TW"));
+        assert_eq!(match_supported_lang("zh-HK"), Some("zh-TW"));
+        assert_eq!(match_supported_lang("zh_MO"), Some("zh-TW"));
+
+        // Other supported locales
+        assert_eq!(match_supported_lang("en-US"), Some("en"));
+        assert_eq!(match_supported_lang("ja_JP.UTF-8"), Some("ja"));
+        assert_eq!(match_supported_lang("ko-KR"), Some("ko"));
+        assert_eq!(match_supported_lang("ru_RU.UTF-8"), Some("ru"));
+
+        // Unmatched / C / empty fall back to Simplified Chinese (zh-CN)
+        assert_eq!(match_supported_lang("fr-FR"), None);
+        assert_eq!(match_supported_lang("de_DE.UTF-8"), None);
+        assert_eq!(match_supported_lang("C"), None);
+        assert_eq!(match_supported_lang(""), None);
+        assert_eq!(normalize_lang("fr-FR"), "zh-CN");
+        assert_eq!(normalize_lang(""), "zh-CN");
+        assert_eq!(normalize_lang("zh-Hant-HK"), "zh-TW");
+    }
+
+    #[test]
+    fn localized_titles_and_units_support_traditional_chinese() {
+        assert_eq!(localized_brand_title("zh-CN"), "轻刻 DeskPulse");
+        assert_eq!(localized_brand_title("zh-TW"), "輕刻 DeskPulse");
+        assert_eq!(localized_brand_title("en"), "DeskPulse");
+        assert_eq!(
+            localized_builtin_title("builtin-eye-rest", "fallback", "zh-TW"),
+            "20-20-20 遠眺護眼"
+        );
+        assert_eq!(canonical_quota_unit("組"), "set");
+        assert_eq!(canonical_quota_unit("分鐘"), "min");
+    }
 }

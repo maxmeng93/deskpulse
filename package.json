@@ -1,8 +1,13 @@
 {
   "name": "deskpulse",
   "private": true,
-  "version": "0.1.19",
-  "description": "轻刻 DeskPulse — 久坐健康提醒与引导式微运动桌面助手",
+  "version": "0.2.0",
+  "license": "GPL-3.0-only",
+  "description": "轻刻 DeskPulse — 免费开源的久坐健康提醒与引导式微运动桌面助手",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/maxmeng93/deskpulse.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

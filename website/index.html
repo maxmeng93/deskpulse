@@ -4,22 +4,37 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>轻刻 DeskPulse — 不打断心流的久坐自救与工位微运动助手 (macOS &amp; Windows)</title>
-  <meta name="description" content="轻刻 DeskPulse 是一款常驻 macOS 与 Windows 菜单栏的无打扰久坐自救与微运动引导工具。不锁死屏幕、不抢打字光标，用每次 30–90 秒的工位微运动缓解颈肩僵硬、干眼疲劳与腰背受压。" />
+  <meta name="description" content="轻刻 DeskPulse 是一款免费开源（GPL-3.0）、常驻 macOS 与 Windows 菜单栏的无打扰久坐自救与微运动引导工具。内置 6 种语言（简中/繁中/英/日/韩/俄），不锁死屏幕、不抢打字光标，用每次 30–90 秒的工位微运动缓解颈肩僵硬、干眼疲劳与腰背受压。" />
   <meta name="dp-title-zh" content="轻刻 DeskPulse — 不打断心流的久坐自救与工位微运动助手 (macOS & Windows)" />
+  <meta name="dp-title-zh-TW" content="輕刻 DeskPulse — 不打斷心流的久坐自救與辦公微運動助手 (macOS & Windows)" />
   <meta name="dp-title-en" content="DeskPulse — Non-Intrusive Sedentary Relief & Deskside Micro-Workouts (macOS & Windows)" />
+  <meta name="dp-title-ja" content="DeskPulse — 集中を妨げないデスクワーク休憩＆マイクロ運動アシスタント (macOS & Windows)" />
+  <meta name="dp-title-ko" content="DeskPulse — 몰입을 방해하지 않는 좌식 케어 & 데스크 마이크로 운동 도우미 (macOS & Windows)" />
+  <meta name="dp-title-ru" content="DeskPulse — Ненавязчивые разминки за рабочим столом без потери фокуса (macOS и Windows)" />
   <link rel="canonical" href="https://deskpulse.maxmeng.top/" />
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
   <link rel="stylesheet" href="./styles.css" />
   <script>
     (function () {
       try {
+        var map = { zh: "zh-CN", "zh-TW": "zh-TW", en: "en", ja: "ja", ko: "ko", ru: "ru" };
+        function norm(v) {
+          if (!v) return "";
+          var s = String(v).trim().split(/[.,@:]/)[0].replace(/_/g, "-").toLowerCase();
+          if (!s || s === "c" || s === "posix") return "";
+          if (s === "zh" || s.indexOf("zh-") === 0) {
+            return (s.indexOf("-hant") !== -1 || s === "zh-tw" || s.indexOf("zh-tw-") === 0 || s === "zh-hk" || s.indexOf("zh-hk-") === 0 || s === "zh-mo" || s.indexOf("zh-mo-") === 0) ? "zh-TW" : "zh";
+          }
+          if (s === "ja" || s.indexOf("ja-") === 0) return "ja";
+          if (s === "ko" || s.indexOf("ko-") === 0) return "ko";
+          if (s === "ru" || s.indexOf("ru-") === 0) return "ru";
+          if (s === "en" || s.indexOf("en-") === 0) return "en";
+          return "";
+        }
         var params = new URLSearchParams(window.location.search);
-        var q = params.get("lang");
-        var saved = localStorage.getItem("dp_site_lang");
-        var nav = (navigator.language || "").toLowerCase();
-        var lang = q === "en" || q === "zh" ? q : (saved === "en" || saved === "zh" ? saved : (nav.indexOf("zh") === 0 ? "zh" : "en"));
+        var lang = norm(params.get("lang")) || norm(localStorage.getItem("dp_site_lang")) || norm(navigator.language) || "zh";
         document.documentElement.setAttribute("data-site-lang", lang);
-        document.documentElement.setAttribute("lang", lang === "en" ? "en" : "zh-CN");
+        document.documentElement.setAttribute("lang", map[lang] || "zh-CN");
         var ua = (navigator.userAgent || "").toLowerCase();
         var plat = (navigator.platform || "").toLowerCase();
         var isMobile = /iphone|ipad|ipod|android/.test(ua);
@@ -49,41 +64,82 @@
       <a href="./index.html" class="brand-link" aria-label="DeskPulse Home">
         <img src="./assets/favicon.svg" alt="DeskPulse Logo" width="30" height="30" />
         <span data-lang="zh">轻刻 DeskPulse</span>
+        <span data-lang="zh-TW">輕刻 DeskPulse</span>
         <span data-lang="en">DeskPulse</span>
-        <span class="brand-version">v0.1.18</span>
+        <span data-lang="ja">DeskPulse</span>
+        <span data-lang="ko">DeskPulse</span>
+        <span data-lang="ru">DeskPulse</span>
+        <span class="brand-version">v0.2.0</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
         <a href="#highlights">
           <span data-lang="zh">核心亮点</span>
+          <span data-lang="zh-TW">核心亮點</span>
           <span data-lang="en">Highlights</span>
+          <span data-lang="ja">特長</span>
+          <span data-lang="ko">핵심 특징</span>
+          <span data-lang="ru">Преимущества</span>
         </a>
         <a href="#what">
           <span data-lang="zh">动作库</span>
+          <span data-lang="zh-TW">動作庫</span>
           <span data-lang="en">Workouts</span>
+          <span data-lang="ja">エクササイズ</span>
+          <span data-lang="ko">운동 라이브러리</span>
+          <span data-lang="ru">Упражнения</span>
         </a>
         <a href="#download">
           <span data-lang="zh">免费下载</span>
+          <span data-lang="zh-TW">免費下載</span>
           <span data-lang="en">Download</span>
+          <span data-lang="ja">ダウンロード</span>
+          <span data-lang="ko">무료 다운로드</span>
+          <span data-lang="ru">Скачать</span>
         </a>
-        <a href="#pricing">
-          <span data-lang="zh">买断定价</span>
-          <span data-lang="en">Pricing</span>
+        <a href="#opensource">
+          <span data-lang="zh">免费开源</span>
+          <span data-lang="zh-TW">免費開源</span>
+          <span data-lang="en">Open Source</span>
+          <span data-lang="ja">オープンソース</span>
+          <span data-lang="ko">무료 오픈소스</span>
+          <span data-lang="ru">Open Source</span>
         </a>
         <a href="#faq">
           <span data-lang="zh">常见问题</span>
+          <span data-lang="zh-TW">常見問題</span>
           <span data-lang="en">FAQ</span>
+          <span data-lang="ja">FAQ</span>
+          <span data-lang="ko">FAQ</span>
+          <span data-lang="ru">FAQ</span>
         </a>
       </nav>
 
       <div class="header-actions">
-        <div class="lang-switch" role="group" aria-label="Language switcher">
-          <button type="button" class="lang-btn" data-set-lang="zh" data-active="true">中文</button>
-          <button type="button" class="lang-btn" data-set-lang="en" data-active="false">EN</button>
+        <div class="lang-select-wrap">
+          <svg class="lang-select-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14.5 14.5 0 0 1 0 18M12 3a14.5 14.5 0 0 0 0 18"/>
+          </svg>
+          <select class="lang-select" data-lang-select aria-label="Language">
+            <option value="zh">简体中文</option>
+            <option value="zh-TW">繁體中文</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+            <option value="ru">Русский</option>
+          </select>
+          <svg class="lang-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
         </div>
         <a href="#download" class="btn btn-primary btn-sm">
           <span data-lang="zh">免费下载</span>
+          <span data-lang="zh-TW">免費下載</span>
           <span data-lang="en">Download</span>
+          <span data-lang="ja">無料ダウンロード</span>
+          <span data-lang="ko">무료 다운로드</span>
+          <span data-lang="ru">Скачать</span>
         </a>
       </div>
     </div>
@@ -96,17 +152,37 @@
         <span class="eyebrow">
           <span class="eyebrow-dot"></span>
           <span data-lang="zh">macOS 11+ &amp; Windows 10/11 · 常驻菜单栏的久坐自救伙伴</span>
+          <span data-lang="zh-TW">macOS 11+ &amp; Windows 10/11 · 常駐選單列的久坐自救夥伴</span>
           <span data-lang="en">macOS 11+ &amp; Windows 10/11 · Menu-Bar Sedentary Relief Companion</span>
+          <span data-lang="ja">macOS 11+ &amp; Windows 10/11 · メニューバー常駐の座りすぎケア相棒</span>
+          <span data-lang="ko">macOS 11+ &amp; Windows 10/11 · 메뉴 막대에 상주하는 장시간 착석 케어 파트너</span>
+          <span data-lang="ru">macOS 11+ и Windows 10/11 · Помощник в трее для профилактики сидячей работы</span>
         </span>
 
         <h1 class="hero-title" data-lang="zh">别让每天 8 小时的专注，<br />变成颈肩腰眼的慢性透支</h1>
+        <h1 class="hero-title" data-lang="zh-TW">別讓每天 8 小時的專注，<br />變成頸肩腰眼的慢性透支</h1>
         <h1 class="hero-title" data-lang="en">Don't Let 8 Hours of Deep Focus<br />Quietly Drain Your Body</h1>
+        <h1 class="hero-title" data-lang="ja">毎日 8 時間の深い集中を、<br />首・肩・腰・目の慢性疲労に変えない</h1>
+        <h1 class="hero-title" data-lang="ko">하루 8시간의 깊은 몰입이<br />목·어깨·허리·눈의 만성 피로가 되지 않도록</h1>
+        <h1 class="hero-title" data-lang="ru">Не позволяйте 8 часам глубокого фокуса<br />незаметно истощать шею, спину и глаза</h1>
 
         <p class="hero-sub" data-lang="zh">
           不锁屏、不抢打字光标。在工作间隙用 30–90 秒，原地放松紧绷的颈肩、双眼与腰背。
         </p>
+        <p class="hero-sub" data-lang="zh-TW">
+          不鎖定螢幕、不搶打字游標。在工作空檔用 30–90 秒，原地放鬆緊繃的頸肩、雙眼與腰背。
+        </p>
         <p class="hero-sub" data-lang="en">
           Never locks your screen or steals cursor focus. Guided 30–90s micro-resets right at your desk.
+        </p>
+        <p class="hero-sub" data-lang="ja">
+          画面ロックなし・入力フォーカスを奪わない。仕事の合間の 30〜90 秒で、デスクのまま首・肩・目・腰をリセット。
+        </p>
+        <p class="hero-sub" data-lang="ko">
+          화면 잠금도, 타이핑 커서 빼앗기도 없습니다. 업무 틈틈이 30–90초 만에 자리에서 목·어깨·눈·허리를 풀어보세요.
+        </p>
+        <p class="hero-sub" data-lang="ru">
+          Без блокировки экрана и перехвата курсора. Короткие разминки по 30–90 секунд прямо у рабочего стола.
         </p>
 
         <div class="hero-cta-row">
@@ -115,7 +191,11 @@
               <path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/>
             </svg>
             <span data-lang="zh">下载 macOS 版 (.dmg)</span>
+            <span data-lang="zh-TW">下載 macOS 版 (.dmg)</span>
             <span data-lang="en">Download for macOS (.dmg)</span>
+            <span data-lang="ja">macOS 版をダウンロード (.dmg)</span>
+            <span data-lang="ko">macOS용 다운로드 (.dmg)</span>
+            <span data-lang="ru">Скачать для macOS (.dmg)</span>
           </a>
 
           <a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-Windows-Setup.exe" class="btn btn-secondary btn-lg" data-hero-dl="windows" data-os-btn="windows">
@@ -126,12 +206,26 @@
               <rect x="13" y="13" width="8" height="7" rx="1"/>
             </svg>
             <span data-lang="zh">下载 Windows 版 (.exe)</span>
+            <span data-lang="zh-TW">下載 Windows 版 (.exe)</span>
             <span data-lang="en">Download for Windows (.exe)</span>
+            <span data-lang="ja">Windows 版をダウンロード (.exe)</span>
+            <span data-lang="ko">Windows용 다운로드 (.exe)</span>
+            <span data-lang="ru">Скачать для Windows (.exe)</span>
           </a>
 
-          <a href="#pricing" class="btn btn-secondary btn-lg">
-            <span data-lang="zh">Pro 终身版 · ¥68</span>
-            <span data-lang="en">Pro Lifetime · CN¥68</span>
+          <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-lg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="6.5" cy="6.5" r="2.2"/>
+              <circle cx="6.5" cy="17.5" r="2.2"/>
+              <circle cx="17.5" cy="9.5" r="2.2"/>
+              <path d="M6.5 8.7v6.6M15.3 9.5H11c-2.5 0-4.5 2-4.5 4.5"/>
+            </svg>
+            <span data-lang="zh">GitHub 开源仓库</span>
+            <span data-lang="zh-TW">GitHub 開源儲存庫</span>
+            <span data-lang="en">GitHub Repository</span>
+            <span data-lang="ja">GitHub リポジトリ</span>
+            <span data-lang="ko">GitHub 저장소</span>
+            <span data-lang="ru">Репозиторий GitHub</span>
           </a>
         </div>
 
@@ -143,18 +237,30 @@
             </svg>
             <div class="hero-dl-tip-text" data-hero-tip-os="macos">
               <span data-lang="zh"><strong>下载已开始：</strong>拖入「应用程序」首次打开若提示无法验证开发者，前往<strong>「系统设置 → 隐私与安全性」</strong>点击<strong>「仍要打开」</strong>即可。<a href="#download">查看详情</a></span>
+              <span data-lang="zh-TW"><strong>下載已開始：</strong>拖入「應用程式」首次開啟若提示無法驗證開發者，請前往<strong>「系統設定 → 隱私權與安全性」</strong>點擊<strong>「強制打開」</strong>即可。<a href="#download">查看詳情</a></span>
               <span data-lang="en"><strong>Download started:</strong> If macOS blocks first launch, open <strong>System Settings → Privacy &amp; Security</strong> and click <strong>Open Anyway</strong>. <a href="#download">Details</a></span>
+              <span data-lang="ja"><strong>ダウンロード開始：</strong>初回起動時に開発元を検証できないと表示された場合は、<strong>「システム設定 → プライバシーとセキュリティ」</strong>で<strong>「このまま開く」</strong>をクリックしてください。<a href="#download">詳細</a></span>
+              <span data-lang="ko"><strong>다운로드 시작됨:</strong> 첫 실행 시 개발자를 확인할 수 없다는 안내가 뜨면 <strong>시스템 설정 → 개인정보 보호 및 보안</strong>에서 <strong>확인 없이 열기</strong>를 클릭하세요. <a href="#download">자세히</a></span>
+              <span data-lang="ru"><strong>Загрузка началась:</strong> если macOS блокирует первый запуск, откройте <strong>Системные настройки → Конфиденциальность и безопасность</strong> и нажмите <strong>Всё равно открыть</strong>. <a href="#download">Подробнее</a></span>
             </div>
             <div class="hero-dl-tip-text" data-hero-tip-os="windows">
               <span data-lang="zh"><strong>下载已开始：</strong>首次运行安装器若提示「Windows 已保护你的电脑」，点击弹窗内<strong>「更多信息」→「仍要运行」</strong>（或右下角<strong>「仍要运行」</strong>）即可。</span>
+              <span data-lang="zh-TW"><strong>下載已開始：</strong>首次執行安裝程式若提示「Windows 已保護您的電腦」，請點擊視窗內<strong>「其他資訊」→「仍要執行」</strong>即可。</span>
               <span data-lang="en"><strong>Download started:</strong> If SmartScreen shows "Windows protected your PC", click <strong>More info → Run anyway</strong> (or <strong>Run anyway</strong>) to install.</span>
+              <span data-lang="ja"><strong>ダウンロード開始：</strong>初回インストール時に「Windows によって PC が保護されました」と表示された場合は、<strong>「詳細情報」→「実行」</strong>をクリックしてください。</span>
+              <span data-lang="ko"><strong>다운로드 시작됨:</strong> 설치 시 'Windows의 PC 보호' 창이 나타나면 <strong>추가 정보 → 실행</strong>을 클릭해 설치를 진행하세요.</span>
+              <span data-lang="ru"><strong>Загрузка началась:</strong> если SmartScreen покажет окно «Система Windows защитила ваш компьютер», нажмите <strong>Подробнее → Выполнить в любом случае</strong>.</span>
             </div>
           </div>
         </div>
 
         <div class="hero-meta">
-          <span data-lang="zh">无需注册登录 · 核心功能免费 · 数据仅存本机 · <a href="#download" class="hero-meta-link">首次安装安全提示放行指南</a></span>
-          <span data-lang="en">No account required · Core features free · 100% local data · <a href="#download" class="hero-meta-link">First-install security prompt guide</a></span>
+          <span data-lang="zh">GPL-3.0 免费开源 · 全功能无锁 · 100% 数据仅存本机 · <a href="#download" class="hero-meta-link">首次安装安全提示放行指南</a></span>
+          <span data-lang="zh-TW">GPL-3.0 免費開源 · 全功能無鎖 · 100% 資料僅存本機 · <a href="#download" class="hero-meta-link">首次安裝安全提示放行指南</a></span>
+          <span data-lang="en">Free &amp; Open Source (GPL-3.0) · All features unlocked · 100% local data · <a href="#download" class="hero-meta-link">First-install security prompt guide</a></span>
+          <span data-lang="ja">GPL-3.0 無料オープンソース · 全機能制限なし · データ 100% ローカル保存 · <a href="#download" class="hero-meta-link">初回インストールのセキュリティ許可手順</a></span>
+          <span data-lang="ko">GPL-3.0 무료 오픈소스 · 모든 기능 잠금 없음 · 데이터 100% 로컬 저장 · <a href="#download" class="hero-meta-link">첫 설치 보안 안내 허용 가이드</a></span>
+          <span data-lang="ru">Бесплатно и с открытым кодом (GPL-3.0) · Все функции открыты · 100% локальные данные · <a href="#download" class="hero-meta-link">Инструкция по первому запуску</a></span>
         </div>
       </div>
     </section>
@@ -165,23 +271,43 @@
         <div class="showcase-tabs" role="tablist">
           <button type="button" class="showcase-tab" data-showcase-tab="studio" data-active="true">
             <span data-lang="zh">六大部位训练库</span>
+            <span data-lang="zh-TW">六大部位訓練庫</span>
             <span data-lang="en">6-Zone Studio</span>
+            <span data-lang="ja">6部位スタジオ</span>
+            <span data-lang="ko">6대 부위 훈련소</span>
+            <span data-lang="ru">6 зон тела</span>
           </button>
           <button type="button" class="showcase-tab" data-showcase-tab="overview" data-active="false">
             <span data-lang="zh">按部位即时自救</span>
+            <span data-lang="zh-TW">依部位即時自救</span>
             <span data-lang="en">Instant Relief</span>
+            <span data-lang="ja">部位別すぐケア</span>
+            <span data-lang="ko">부위별 즉시 케어</span>
+            <span data-lang="ru">Быстрая разминка</span>
           </button>
           <button type="button" class="showcase-tab" data-showcase-tab="schedule" data-active="false">
             <span data-lang="zh">一键痛点方案</span>
+            <span data-lang="zh-TW">一鍵痛點方案</span>
             <span data-lang="en">1-Click Plans</span>
+            <span data-lang="ja">ワンクリックプラン</span>
+            <span data-lang="ko">원클릭 케어 플랜</span>
+            <span data-lang="ru">Готовые планы</span>
           </button>
           <button type="button" class="showcase-tab" data-showcase-tab="hud" data-active="false">
             <span data-lang="zh">不抢焦角落提醒</span>
+            <span data-lang="zh-TW">不搶焦角落提醒</span>
             <span data-lang="en">Corner HUD</span>
+            <span data-lang="ja">非干渉コーナー通知</span>
+            <span data-lang="ko">비간섭 코너 알림</span>
+            <span data-lang="ru">Угловой HUD</span>
           </button>
           <button type="button" class="showcase-tab" data-showcase-tab="analytics" data-active="false">
             <span data-lang="zh">身体均衡雷达</span>
+            <span data-lang="zh-TW">身體均衡雷達</span>
             <span data-lang="en">Balance Radar</span>
+            <span data-lang="ja">身体バランスレーダー</span>
+            <span data-lang="ko">신체 균형 레이더</span>
+            <span data-lang="ru">Радар баланса</span>
           </button>
         </div>
 
@@ -208,25 +334,46 @@
         <div class="showcase-caption">
           <div class="showcase-caption-item" data-showcase-caption="studio" data-active="true">
             <span data-lang="zh">按六大身体部位归类，支持一键筛选“坐姿隐蔽”动作。</span>
+            <span data-lang="zh-TW">依六大身體部位歸類，支援一鍵篩選「坐姿隱蔽」動作。</span>
             <span data-lang="en">Organized by 6 body zones with one-click filtering for seated discreet routines.</span>
+            <span data-lang="ja">6つの身体部位ごとに整理され、「座ったまま目立たない」動作をワンクリックで絞り込み可能。</span>
+            <span data-lang="ko">6대 신체 부위별로 분류되며, '앉아서 은밀히' 가능한 동작만 원클릭으로 필터링할 수 있습니다.</span>
+            <span data-lang="ru">Упражнения по 6 зонам тела с фильтром незаметных разминок сидя в один клик.</span>
           </div>
           <div class="showcase-caption-item" data-showcase-caption="overview" data-active="false">
             <span data-lang="zh">不必等倒计时，哪里酸胀点哪里，立刻开始 30–90 秒跟练。</span>
+            <span data-lang="zh-TW">不必等倒數計時，哪裡痠脹點哪裡，立刻開始 30–90 秒跟練。</span>
             <span data-lang="en">Tap whichever area feels tight for an immediate 30–90s guided reset.</span>
+            <span data-lang="ja">タイマーを待たず、こわばりを感じる部位を選んで即座に 30〜90 秒のガイドを開始。</span>
+            <span data-lang="ko">타이머를 기다릴 필요 없이 뻐근한 부위를 눌러 즉시 30–90초 가이드를 시작하세요.</span>
+            <span data-lang="ru">Не ждите таймера — выберите уставшую зону и сразу начните разминку на 30–90 секунд.</span>
           </div>
           <div class="showcase-caption-item" data-showcase-caption="schedule" data-active="false">
             <span data-lang="zh">一键套用办公痛点方案，实时评估每小时提醒频率。</span>
+            <span data-lang="zh-TW">一鍵套用辦公痛點方案，即時評估每小時提醒頻率。</span>
             <span data-lang="en">Apply 1-click schedules with a live hourly reminder frequency meter.</span>
+            <span data-lang="ja">デスクワークの悩み別プランをワンクリック適用し、1時間あたりの通知頻度をリアルタイム表示。</span>
+            <span data-lang="ko">업무 통증별 플랜을 원클릭 적용하고 시간당 알림 빈도를 실시간으로 확인하세요.</span>
+            <span data-lang="ru">Применяйте готовые расписания в один клик с живой оценкой частоты напоминаний в час.</span>
           </div>
           <div class="showcase-caption-item" data-showcase-caption="hud" data-active="false">
             <span data-lang="zh">右上角安静滑出不抢键盘光标，支持一键切换防窥光圈。</span>
+            <span data-lang="zh-TW">右上角安靜滑出不搶鍵盤游標，支援一鍵切換防窺光圈。</span>
             <span data-lang="en">Slides into the corner without stealing focus, with 1-click Privacy Orb mode.</span>
+            <span data-lang="ja">画面右上に静かに表示され入力フォーカスを奪わず、ワンクリックでプライバシーオーブに切替可能。</span>
+            <span data-lang="ko">오른쪽 상단에 조용히 나타나 커서를 빼앗지 않으며, 원클릭 프라이버시 오브 모드를 지원합니다.</span>
+            <span data-lang="ru">Плавно появляется в углу без потери фокуса ввода и переключается в приватную сферу.</span>
           </div>
           <div class="showcase-caption-item" data-showcase-caption="analytics" data-active="false">
             <span data-lang="zh">六维雷达直观呈现近期哪处身体部位缺乏照顾。</span>
+            <span data-lang="zh-TW">六維雷達直觀呈現近期哪處身體部位缺乏照顧。</span>
             <span data-lang="en">Spot neglected body zones at a glance with the 6-axis balance radar.</span>
+            <span data-lang="ja">6軸バランスレーダーで、最近ケアが不足している部位がひと目でわかります。</span>
+            <span data-lang="ko">6축 균형 레이더로 최근 케어가 부족했던 신체 부위를 한눈에 파악할 수 있습니다.</span>
+            <span data-lang="ru">Шестиосевой радар наглядно показывает, каким зонам тела не хватает внимания.</span>
           </div>
         </div>
+
       </div>
     </section>
 
@@ -236,10 +383,18 @@
         <div class="section-header">
           <div class="section-kicker">
             <span data-lang="zh">核心亮点</span>
+            <span data-lang="zh-TW">核心亮點</span>
             <span data-lang="en">Highlights</span>
+            <span data-lang="ja">特長</span>
+            <span data-lang="ko">핵심 특징</span>
+            <span data-lang="ru">Преимущества</span>
           </div>
           <h2 class="section-title" data-lang="zh">顺应你的工作节奏，而不是打断它</h2>
+          <h2 class="section-title" data-lang="zh-TW">順應你的工作節奏，而不是打斷它</h2>
           <h2 class="section-title" data-lang="en">Adapts to Your Workday Instead of Interrupting It</h2>
+          <h2 class="section-title" data-lang="ja">仕事のフローを遮らず、リズムに寄り添う</h2>
+          <h2 class="section-title" data-lang="ko">업무 흐름을 끊지 않고 리듬에 자연스럽게 맞춥니다</h2>
+          <h2 class="section-title" data-lang="ru">Подстраивается под ваш рабочий ритм, а не прерывает его</h2>
         </div>
 
         <div class="scenario-grid">
@@ -248,9 +403,17 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M13 8h5v4h-5z"/></svg>
             </span>
             <h3 data-lang="zh">不抢光标，全屏自动免打扰</h3>
+            <h3 data-lang="zh-TW">不搶游標，全螢幕自動免打擾</h3>
             <h3 data-lang="en">Focus-Safe &amp; Fullscreen Silent</h3>
+            <h3 data-lang="ja">入力邪魔なし・全画面時は自動消音</h3>
+            <h3 data-lang="ko">커서 보호 &amp; 전체 화면 자동 방해 금지</h3>
+            <h3 data-lang="ru">Без потери фокуса и тишина в полном экране</h3>
             <p data-lang="zh">右上角无焦点滑出不影响打字；锁屏自动暂停计时，全屏看视频、游戏或投屏汇报时默认静默。</p>
+            <p data-lang="zh-TW">右上角無焦點滑出不影響打字；鎖定螢幕自動暫停計時，全螢幕看影片、遊戲或投影簡報時預設靜默。</p>
             <p data-lang="en">Glides in without interrupting active typing, pauses on screen lock, and stays silent during fullscreen apps.</p>
+            <p data-lang="ja">タイピング中もフォーカスを奪わず右上に表示。画面ロックで自動一時停止し、動画・ゲーム・画面共有の全画面時は自動で静かに待機します。</p>
+            <p data-lang="ko">타이핑 중에도 포커스를 빼앗지 않고 부드럽게 슬라이드되며, 화면 잠금 시 일시정지하고 전체 화면 영상·게임·발표 중에는 자동으로 조용히 대기합니다.</p>
+            <p data-lang="ru">Уведомление появляется в углу, не мешая набору текста, ставится на паузу при блокировке экрана и молчит во время полноэкранных презентаций и игр.</p>
           </article>
 
           <article class="scenario-card">
@@ -258,9 +421,17 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/></svg>
             </span>
             <h3 data-lang="zh">每次 1 分钟，不离工位不出汗</h3>
+            <h3 data-lang="zh-TW">每次 1 分鐘，不離座位不出汗</h3>
             <h3 data-lang="en">60-Second Deskside Resets</h3>
+            <h3 data-lang="ja">1回 1 分、デスクのままで汗をかかない</h3>
+            <h3 data-lang="ko">1회 1분, 자리에서 땀 흘리지 않고 가볍게</h3>
+            <h3 data-lang="ru">1 минута прямо у стола и без лишних усилий</h3>
             <p data-lang="zh">无需器械与运动场地，坐着或站在椅边跟着节拍做 30–90 秒即可松开紧绷肌群。</p>
+            <p data-lang="zh-TW">無需器材與運動場地，坐著或站在椅邊跟著節拍做 30–90 秒即可鬆開緊繃肌群。</p>
             <p data-lang="en">Zero gear and zero sweat—follow clear 30–90s visual cues seated or right beside your chair.</p>
+            <p data-lang="ja">器具もスペースも不要。椅子に座ったまま、またはデスク脇に立って 30〜90 秒ガイドに合わせるだけでこわばりをほぐせます。</p>
+            <p data-lang="ko">도구나 운동 공간 없이 의자에 앉거나 옆에 서서 30–90초 시각 가이드를 따라 하는 것만으로 긴장된 근육을 풀어줍니다.</p>
+            <p data-lang="ru">Никакого инвентаря: выполняйте наглядные разминки по 30–90 секунд сидя в кресле или стоя рядом со столом.</p>
           </article>
 
           <article class="scenario-card">
@@ -268,9 +439,17 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2.5 7.5 2.8v5.7c0 4.8-3.8 7.6-7.5 10.5-3.7-2.9-7.5-5.7-7.5-10.5V5.3z"/><path d="m8.8 11.8 2.2 2.2 4.2-4.4"/></svg>
             </span>
             <h3 data-lang="zh">开放工位也不尴尬</h3>
+            <h3 data-lang="zh-TW">開放辦公室也不尷尬</h3>
             <h3 data-lang="en">Discreet in Open Offices</h3>
+            <h3 data-lang="ja">オープンオフィスでも目立たない</h3>
+            <h3 data-lang="ko">오픈 오피스에서도 부담 없이</h3>
+            <h3 data-lang="ru">Деликатно даже в открытом офисе</h3>
             <p data-lang="zh">多款坐姿隐蔽动作旁人几乎无感；支持一键开启「防窥光圈」，将引导界面化为极简几何图形。</p>
+            <p data-lang="zh-TW">多款坐姿隱蔽動作旁人幾乎無感；支援一鍵開啟「防窺光圈」，將引導介面化為極簡幾何圖形。</p>
             <p data-lang="en">Subtle under-desk and eye resets go unnoticed, plus a 1-click Privacy Orb for shared workspaces.</p>
+            <p data-lang="ja">周囲に気づかれない着席エクササイズを多数収録。「プライバシーオーブ」に切り替えれば、ガイド画面をミニマルな幾何学リングに隠せます。</p>
+            <p data-lang="ko">주변에서 눈치채기 어려운 착석 동작이 다수 포함되어 있으며, 원클릭 '프라이버시 오브'로 가이드 화면을 미니멀한 도형으로 전환할 수 있습니다.</p>
+            <p data-lang="ru">Незаметные упражнения под столом и для глаз не привлекают внимания, а режим «Приватная сфера» скрывает текст за минималистичным кольцом.</p>
           </article>
 
           <article class="scenario-card">
@@ -278,9 +457,17 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.5v15h16M8.5 15.5v-4m4.5 4V7.5m4.5 8v-5.5"/></svg>
             </span>
             <h3 data-lang="zh">零账号，数据 100% 留在本机</h3>
+            <h3 data-lang="zh-TW">零帳號，資料 100% 留在本機</h3>
             <h3 data-lang="en">Zero Account, 100% Local</h3>
+            <h3 data-lang="ja">アカウント不要・データ 100% ローカル保存</h3>
+            <h3 data-lang="ko">무계정 · 데이터 100% 로컬 보관</h3>
+            <h3 data-lang="ru">Без аккаунта, 100% данных на устройстве</h3>
             <p data-lang="zh">无需登录，不索取键盘监听或辅助功能权限；所有提醒、饮水与跟练统计仅保存在本地电脑。</p>
+            <p data-lang="zh-TW">無需登入，不索取鍵盤監聽或輔助使用權限；所有提醒、飲水與跟練統計僅保存在本機電腦。</p>
             <p data-lang="en">No sign-up or input-monitoring permissions required—every record stays locally on your computer.</p>
+            <p data-lang="ja">ログイン不要で、入力監視やアクセシビリティ権限も一切要求しません。すべての通知・水分・運動記録はお使いの PC 内にのみ保存されます。</p>
+            <p data-lang="ko">로그인도, 키보드 모니터링이나 손쉬운 사용 권한도 요구하지 않습니다. 모든 알림·수분·운동 통계는 오직 내 컴퓨터에만 저장됩니다.</p>
+            <p data-lang="ru">Регистрация и доступ к перехвату ввода не требуются — все расписания, учёт воды и статистика хранятся только на вашем компьютере.</p>
           </article>
         </div>
       </div>
@@ -292,10 +479,18 @@
         <div class="section-header">
           <div class="section-kicker">
             <span data-lang="zh">内置动作库</span>
+            <span data-lang="zh-TW">內建動作庫</span>
             <span data-lang="en">Workout Library</span>
+            <span data-lang="ja">内蔵エクササイズ</span>
+            <span data-lang="ko">내장 운동 라이브러리</span>
+            <span data-lang="ru">Библиотека разминок</span>
           </div>
           <h2 class="section-title" data-lang="zh">六大部位 13 项工位微运动 + 日常饮水</h2>
+          <h2 class="section-title" data-lang="zh-TW">六大部位 13 項辦公微運動 + 日常飲水</h2>
           <h2 class="section-title" data-lang="en">13 Guided Micro-Workouts Across 6 Body Zones + Hydration</h2>
+          <h2 class="section-title" data-lang="ja">6つの身体部位・13種のデスク微運動 + 水分補給</h2>
+          <h2 class="section-title" data-lang="ko">6대 신체 부위 13종 데스크 마이크로 운동 + 수분 보충</h2>
+          <h2 class="section-title" data-lang="ru">13 микро-разминок для 6 зон тела + водный баланс</h2>
         </div>
 
         <div class="symptom-groups">
@@ -303,9 +498,17 @@
           <div class="symptom-group">
             <div class="symptom-group-head">
               <h3 data-lang="zh">颈肩与上背</h3>
+              <h3 data-lang="zh-TW">頸肩與上背</h3>
               <h3 data-lang="en">Neck &amp; Upper Back</h3>
+              <h3 data-lang="ja">首・肩・上背部</h3>
+              <h3 data-lang="ko">목·어깨·상부 등</h3>
+              <h3 data-lang="ru">Шея, плечи и верх спины</h3>
               <span data-lang="zh">低头脖子僵 · 圆肩驼背</span>
+              <span data-lang="zh-TW">低頭脖子僵 · 圓肩駝背</span>
               <span data-lang="en">Stiff neck · Rounded shoulders</span>
+              <span data-lang="ja">首筋のこり · 巻き肩・猫背</span>
+              <span data-lang="ko">거북목 뻐근함 · 라운드 숄더</span>
+              <span data-lang="ru">Скованность шеи · сутулость</span>
             </div>
             <div class="modules-grid">
               <div class="module-tile">
@@ -315,12 +518,24 @@
                 <div>
                   <div class="module-title-row">
                     <h4 data-lang="zh">颈椎复位</h4>
+                    <h4 data-lang="zh-TW">頸椎復位</h4>
                     <h4 data-lang="en">Cervical Reset</h4>
+                    <h4 data-lang="ja">頸椎リセット</h4>
+                    <h4 data-lang="ko">경추 리셋</h4>
+                    <h4 data-lang="ru">Разгрузка шеи</h4>
                     <span class="posture-pill discreet" data-lang="zh">坐姿隐蔽</span>
+                    <span class="posture-pill discreet" data-lang="zh-TW">坐姿隱蔽</span>
                     <span class="posture-pill discreet" data-lang="en">Seated · Discreet</span>
+                    <span class="posture-pill discreet" data-lang="ja">着席・静音</span>
+                    <span class="posture-pill discreet" data-lang="ko">착석 · 조용함</span>
+                    <span class="posture-pill discreet" data-lang="ru">Сидя · незаметно</span>
                   </div>
                   <p data-lang="zh">缓解低头探颈与后颈酸僵</p>
+                  <p data-lang="zh-TW">緩解低頭探頸與後頸痠僵</p>
                   <p data-lang="en">Relieve forward-head neck stiffness</p>
+                  <p data-lang="ja">ストレートネックや首筋のこわばりを緩和</p>
+                  <p data-lang="ko">거북목과 뒷목 뻐근함 완화</p>
+                  <p data-lang="ru">Снимает скованность шеи от наклона головы</p>
                 </div>
               </div>
 
@@ -331,12 +546,24 @@
                 <div>
                   <div class="module-title-row">
                     <h4 data-lang="zh">肩背展开</h4>
+                    <h4 data-lang="zh-TW">肩背展開</h4>
                     <h4 data-lang="en">Shoulder Open</h4>
+                    <h4 data-lang="ja">肩甲骨Wオープン</h4>
+                    <h4 data-lang="ko">등·어깨 W 오픈</h4>
+                    <h4 data-lang="ru">Раскрытие плеч</h4>
                     <span class="posture-pill" data-lang="zh">坐姿舒展</span>
+                    <span class="posture-pill" data-lang="zh-TW">坐姿舒展</span>
                     <span class="posture-pill" data-lang="en">Seated</span>
+                    <span class="posture-pill" data-lang="ja">着席ストレッチ</span>
+                    <span class="posture-pill" data-lang="ko">착석 스트레칭</span>
+                    <span class="posture-pill" data-lang="ru">Сидя</span>
                   </div>
                   <p data-lang="zh">打开圆肩，放松耸紧的肩颈</p>
+                  <p data-lang="zh-TW">打開圓肩，放鬆聳緊的肩頸</p>
                   <p data-lang="en">Open rounded shoulders &amp; upper back</p>
+                  <p data-lang="ja">巻き肩を開き、すくんだ肩まわりをほぐす</p>
+                  <p data-lang="ko">라운드 숄더를 펴고 긴장된 어깨·등 이완</p>
+                  <p data-lang="ru">Расправляет плечи и верхнюю часть спины</p>
                 </div>
               </div>
 
@@ -347,12 +574,24 @@
                 <div>
                   <div class="module-title-row">
                     <h4 data-lang="zh">胸椎开胸</h4>
+                    <h4 data-lang="zh-TW">胸椎開胸</h4>
                     <h4 data-lang="en">Mid-Back Twist</h4>
+                    <h4 data-lang="ja">胸椎ローテーション</h4>
+                    <h4 data-lang="ko">흉추 회전</h4>
+                    <h4 data-lang="ru">Ротация спины</h4>
                     <span class="posture-pill" data-lang="zh">坐姿舒展</span>
+                    <span class="posture-pill" data-lang="zh-TW">坐姿舒展</span>
                     <span class="posture-pill" data-lang="en">Seated</span>
+                    <span class="posture-pill" data-lang="ja">着席ストレッチ</span>
+                    <span class="posture-pill" data-lang="ko">착석 스트레칭</span>
+                    <span class="posture-pill" data-lang="ru">Сидя</span>
                   </div>
                   <p data-lang="zh">坐姿转体，活动发紧的中背</p>
+                  <p data-lang="zh-TW">坐姿轉體，活動發緊的中背</p>
                   <p data-lang="en">Seated twists to loosen stiff mid-back</p>
+                  <p data-lang="ja">座ったまま胸郭を回旋し、固まった背中を動かす</p>
+                  <p data-lang="ko">앉아서 상체를 회전해 굳은 등 중앙 풀기</p>
+                  <p data-lang="ru">Мягкие скручивания для подвижности грудного отдела</p>
                 </div>
               </div>
             </div>
@@ -362,9 +601,17 @@
           <div class="symptom-group">
             <div class="symptom-group-head">
               <h3 data-lang="zh">手腕与腰髋</h3>
+              <h3 data-lang="zh-TW">手腕與腰髖</h3>
               <h3 data-lang="en">Wrists, Lower Back &amp; Hips</h3>
+              <h3 data-lang="ja">手首・腰椎・股関節</h3>
+              <h3 data-lang="ko">손목·요추·고관절</h3>
+              <h3 data-lang="ru">Запястья, поясница и таз</h3>
               <span data-lang="zh">鼠标手酸麻 · 久坐腰酸</span>
+              <span data-lang="zh-TW">滑鼠手痠麻 · 久坐腰痠</span>
               <span data-lang="en">Typing strain · Lower-back ache</span>
+              <span data-lang="ja">キーボード疲れ · 長時間の腰の重さ</span>
+              <span data-lang="ko">타이핑 손목 피로 · 장시간 착석 허리 통증</span>
+              <span data-lang="ru">Нагрузка от клавиатуры · тяжесть в пояснице</span>
             </div>
             <div class="modules-grid">
               <div class="module-tile">
@@ -374,12 +621,24 @@
                 <div>
                   <div class="module-title-row">
                     <h4 data-lang="zh">腕指舒缓</h4>
+                    <h4 data-lang="zh-TW">腕指舒緩</h4>
                     <h4 data-lang="en">Wrist &amp; Finger Relief</h4>
+                    <h4 data-lang="ja">手首・腱グライド</h4>
+                    <h4 data-lang="ko">손목·힘줄 글라이드</h4>
+                    <h4 data-lang="ru">Запястья и пальцы</h4>
                     <span class="posture-pill" data-lang="zh">坐姿舒展</span>
+                    <span class="posture-pill" data-lang="zh-TW">坐姿舒展</span>
                     <span class="posture-pill" data-lang="en">Seated</span>
+                    <span class="posture-pill" data-lang="ja">着席ストレッチ</span>
+                    <span class="posture-pill" data-lang="ko">착석 스트레칭</span>
+                    <span class="posture-pill" data-lang="ru">Сидя</span>
                   </div>
                   <p data-lang="zh">缓解长时间敲字、握鼠手腕酸麻</p>
+                  <p data-lang="zh-TW">緩解長時間打字、握滑鼠手腕痠麻</p>
                   <p data-lang="en">Ease typing &amp; mouse wrist tightness</p>
+                  <p data-lang="ja">長時間のタイピングやマウス操作による手首の張りを緩和</p>
+                  <p data-lang="ko">장시간 키보드·마우스 사용으로 뻐근한 손목 완화</p>
+                  <p data-lang="ru">Снимает зажим в запястьях от клавиатуры и мыши</p>
                 </div>
               </div>
 
@@ -390,12 +649,24 @@
                 <div>
                   <div class="module-title-row">
                     <h4 data-lang="zh">腰椎减压</h4>
+                    <h4 data-lang="zh-TW">腰椎減壓</h4>
                     <h4 data-lang="en">Lumbar Relief</h4>
+                    <h4 data-lang="ja">腰椎減圧ストレッチ</h4>
+                    <h4 data-lang="ko">요추 감압</h4>
+                    <h4 data-lang="ru">Декомпрессия поясницы</h4>
                     <span class="posture-pill" data-lang="zh">起身舒展</span>
+                    <span class="posture-pill" data-lang="zh-TW">起身舒展</span>
                     <span class="posture-pill" data-lang="en">Stand Up</span>
+                    <span class="posture-pill" data-lang="ja">立位ストレッチ</span>
+                    <span class="posture-pill" data-lang="ko">일어서서 수행</span>
+                    <span class="posture-pill" data-lang="ru">Стоя</span>
                   </div>
                   <p data-lang="zh">起身伸展，卸下久坐腰部压力</p>
+                  <p data-lang="zh-TW">起身伸展，卸下久坐腰部壓力</p>
                   <p data-lang="en">Stand and unload lower-back pressure</p>
+                  <p data-lang="ja">立ち上がって腰を伸ばし、椎間板への負担を解放</p>
+                  <p data-lang="ko">자리에서 일어나 오래 앉아 눌린 허리 압박 해소</p>
+                  <p data-lang="ru">Встаньте и снимите компрессию с поясничного отдела</p>
                 </div>
               </div>
 
@@ -406,12 +677,24 @@
                 <div>
                   <div class="module-title-row">
                     <h4 data-lang="zh">髋部松解</h4>
+                    <h4 data-lang="zh-TW">髖部鬆解</h4>
                     <h4 data-lang="en">Hip Stretch</h4>
+                    <h4 data-lang="ja">腸腰筋ストレッチ</h4>
+                    <h4 data-lang="ko">장요근 이완</h4>
+                    <h4 data-lang="ru">Сгибатели бедра</h4>
                     <span class="posture-pill" data-lang="zh">起身舒展</span>
+                    <span class="posture-pill" data-lang="zh-TW">起身舒展</span>
                     <span class="posture-pill" data-lang="en">Stand Up</span>
+                    <span class="posture-pill" data-lang="ja">立位ストレッチ</span>
+                    <span class="posture-pill" data-lang="ko">일어서서 수행</span>
+                    <span class="posture-pill" data-lang="ru">Стоя</span>
                   </div>
                   <p data-lang="zh">拉开紧绷前胯，改善久坐腰紧</p>
+                  <p data-lang="zh-TW">拉開緊繃前胯，改善久坐腰緊</p>
                   <p data-lang="en">Stretch tight hips from long sitting</p>
+                  <p data-lang="ja">縮んだ股関節前面を伸ばし、反り腰の張りを軽減</p>
+                  <p data-lang="ko">짧아진 고관절 앞쪽을 늘려 허리 당김 개선</p>
+                  <p data-lang="ru">Растягивает мышцы бедра после долгого сидения</p>
                 </div>
               </div>
             </div>
@@ -421,9 +704,17 @@
           <div class="symptom-group">
             <div class="symptom-group-head">
               <h3 data-lang="zh">下肢与活力</h3>
+              <h3 data-lang="zh-TW">下肢與活力</h3>
               <h3 data-lang="en">Legs &amp; Energy</h3>
+              <h3 data-lang="ja">脚の血流・食後代謝</h3>
+              <h3 data-lang="ko">하체 순환 및 활력</h3>
+              <h3 data-lang="ru">Ноги и бодрость</h3>
               <span data-lang="zh">小腿沉胀 · 饭后犯困</span>
+              <span data-lang="zh-TW">小腿腫脹 · 飯後犯睏</span>
               <span data-lang="en">Heavy legs · Post-meal slump</span>
+              <span data-lang="ja">ふくらはぎのむくみ · 食後の眠気</span>
+              <span data-lang="ko">종아리 부종 · 점심 식곤증</span>
+              <span data-lang="ru">Тяжесть в ногах · сонливость после обеда</span>
             </div>
             <div class="modules-grid">
               <div class="module-tile">
@@ -433,12 +724,24 @@
                 <div>
                   <div class="module-title-row">
                     <h4 data-lang="zh">坐姿提踵</h4>
+                    <h4 data-lang="zh-TW">坐姿提踵</h4>
                     <h4 data-lang="en">Seated Calf Raise</h4>
+                    <h4 data-lang="ja">ヒラメ筋かかと上げ</h4>
+                    <h4 data-lang="ko">앉아서 뒤꿈치 들기</h4>
+                    <h4 data-lang="ru">Подъём на носки</h4>
                     <span class="posture-pill discreet" data-lang="zh">坐姿隐蔽</span>
+                    <span class="posture-pill discreet" data-lang="zh-TW">坐姿隱蔽</span>
                     <span class="posture-pill discreet" data-lang="en">Seated · Discreet</span>
+                    <span class="posture-pill discreet" data-lang="ja">着席・静音</span>
+                    <span class="posture-pill discreet" data-lang="ko">착석 · 조용함</span>
+                    <span class="posture-pill discreet" data-lang="ru">Сидя · незаметно</span>
                   </div>
                   <p data-lang="zh">桌下踮脚促循环，减轻小腿发胀</p>
+                  <p data-lang="zh-TW">桌下踮腳促循環，減輕小腿發脹</p>
                   <p data-lang="en">Under-desk calf raises for circulation</p>
+                  <p data-lang="ja">デスク下でかかとを上下し、静脈還流を促進</p>
+                  <p data-lang="ko">책상 아래 뒤꿈치 들기로 하체 혈액 순환 촉진</p>
+                  <p data-lang="ru">Работа икр под столом для венозного оттока</p>
                 </div>
               </div>
 
@@ -449,12 +752,24 @@
                 <div>
                   <div class="module-title-row">
                     <h4 data-lang="zh">桌下踝泵</h4>
+                    <h4 data-lang="zh-TW">桌下踝泵</h4>
                     <h4 data-lang="en">Ankle Pumps</h4>
+                    <h4 data-lang="ja">足首ポンプ</h4>
+                    <h4 data-lang="ko">책상 아래 발목 펌프</h4>
+                    <h4 data-lang="ru">Голеностопный насос</h4>
                     <span class="posture-pill discreet" data-lang="zh">坐姿隐蔽</span>
+                    <span class="posture-pill discreet" data-lang="zh-TW">坐姿隱蔽</span>
                     <span class="posture-pill discreet" data-lang="en">Seated · Discreet</span>
+                    <span class="posture-pill discreet" data-lang="ja">着席・静音</span>
+                    <span class="posture-pill discreet" data-lang="ko">착석 · 조용함</span>
+                    <span class="posture-pill discreet" data-lang="ru">Сидя · незаметно</span>
                   </div>
                   <p data-lang="zh">勾绷脚踝，预防久坐腿脚发麻</p>
+                  <p data-lang="zh-TW">勾繃腳踝，預防久坐腿腳發麻</p>
                   <p data-lang="en">Subtle ankle pumps to prevent numbness</p>
+                  <p data-lang="ja">足首の曲げ伸ばしで脚のむくみ・しびれを予防</p>
+                  <p data-lang="ko">발목을 당기고 펴며 다리 저림·부종 예방</p>
+                  <p data-lang="ru">Движения стопами под столом против затекания ног</p>
                 </div>
               </div>
 
@@ -465,12 +780,24 @@
                 <div>
                   <div class="module-title-row">
                     <h4 data-lang="zh">餐后起坐</h4>
+                    <h4 data-lang="zh-TW">餐後起坐</h4>
                     <h4 data-lang="en">Chair Sit-to-Stand</h4>
+                    <h4 data-lang="ja">食後の椅子スクワット</h4>
+                    <h4 data-lang="ko">식후 의자 스쿼트</h4>
+                    <h4 data-lang="ru">Приседания со стулом</h4>
                     <span class="posture-pill" data-lang="zh">起身舒展</span>
+                    <span class="posture-pill" data-lang="zh-TW">起身舒展</span>
                     <span class="posture-pill" data-lang="en">Stand Up</span>
+                    <span class="posture-pill" data-lang="ja">立位ストレッチ</span>
+                    <span class="posture-pill" data-lang="ko">일어서서 수행</span>
+                    <span class="posture-pill" data-lang="ru">Стоя</span>
                   </div>
                   <p data-lang="zh">激活臀腿，赶走午饭后犯困昏沉</p>
+                  <p data-lang="zh-TW">啟動臀腿，趕走午飯後犯睏昏沉</p>
                   <p data-lang="en">Quick sit-to-stands to beat afternoon fog</p>
+                  <p data-lang="ja">下半身を動かし、昼食後の眠気やだるさを防ぐ</p>
+                  <p data-lang="ko">하체 근육을 깨워 점심 식사 후 식곤증 완화</p>
+                  <p data-lang="ru">Активация ног и ягодиц против дневной сонливости</p>
                 </div>
               </div>
             </div>
@@ -480,9 +807,17 @@
           <div class="symptom-group">
             <div class="symptom-group-head">
               <h3 data-lang="zh">护眼、呼吸与饮水</h3>
+              <h3 data-lang="zh-TW">護眼、呼吸與飲水</h3>
               <h3 data-lang="en">Eyes, Breath &amp; Hydration</h3>
+              <h3 data-lang="ja">アイケア・呼吸・水分補給</h3>
+              <h3 data-lang="ko">눈 휴식·호흡·수분 보충</h3>
+              <h3 data-lang="ru">Глаза, дыхание и вода</h3>
               <span data-lang="zh">全程坐姿隐蔽完成</span>
+              <span data-lang="zh-TW">全程坐姿隱蔽完成</span>
               <span data-lang="en">100% seated &amp; discreet</span>
+              <span data-lang="ja">すべて座ったまま静かに完了</span>
+              <span data-lang="ko">전 과정 착석 상태로 조용히 수행</span>
+              <span data-lang="ru">Полностью сидя и незаметно</span>
             </div>
             <div class="modules-grid">
               <div class="module-tile">
@@ -492,12 +827,24 @@
                 <div>
                   <div class="module-title-row">
                     <h4 data-lang="zh">20-20-20 护眼</h4>
+                    <h4 data-lang="zh-TW">20-20-20 護眼</h4>
                     <h4 data-lang="en">20-20-20 Eye Rest</h4>
+                    <h4 data-lang="ja">20-20-20 遠望アイケア</h4>
+                    <h4 data-lang="ko">20-20-20 눈 휴식</h4>
+                    <h4 data-lang="ru">Отдых глаз 20-20-20</h4>
                     <span class="posture-pill discreet" data-lang="zh">坐姿隐蔽</span>
+                    <span class="posture-pill discreet" data-lang="zh-TW">坐姿隱蔽</span>
                     <span class="posture-pill discreet" data-lang="en">Seated · Discreet</span>
+                    <span class="posture-pill discreet" data-lang="ja">着席・静音</span>
+                    <span class="posture-pill discreet" data-lang="ko">착석 · 조용함</span>
+                    <span class="posture-pill discreet" data-lang="ru">Сидя · незаметно</span>
                   </div>
                   <p data-lang="zh">远眺放松，缓解盯屏干涩视疲劳</p>
+                  <p data-lang="zh-TW">遠眺放鬆，緩解盯螢幕乾澀視疲勞</p>
                   <p data-lang="en">Distant gaze to rest dry, tired eyes</p>
+                  <p data-lang="ja">遠くを眺めてピント筋を休め、乾き・眼精疲労を緩和</p>
+                  <p data-lang="ko">먼 곳을 바라보며 건조하고 피로한 눈 휴식</p>
+                  <p data-lang="ru">Взгляд вдаль для отдыха сухих и уставших глаз</p>
                 </div>
               </div>
 
@@ -508,12 +855,24 @@
                 <div>
                   <div class="module-title-row">
                     <h4 data-lang="zh">润眼松颌</h4>
+                    <h4 data-lang="zh-TW">潤眼鬆頜</h4>
                     <h4 data-lang="en">Blink &amp; Jaw Relax</h4>
+                    <h4 data-lang="ja">まばたき・顎リラックス</h4>
+                    <h4 data-lang="ko">눈 깜빡임·턱 이완</h4>
+                    <h4 data-lang="ru">Моргание и челюсть</h4>
                     <span class="posture-pill discreet" data-lang="zh">坐姿隐蔽</span>
+                    <span class="posture-pill discreet" data-lang="zh-TW">坐姿隱蔽</span>
                     <span class="posture-pill discreet" data-lang="en">Seated · Discreet</span>
+                    <span class="posture-pill discreet" data-lang="ja">着席・静音</span>
+                    <span class="posture-pill discreet" data-lang="ko">착석 · 조용함</span>
+                    <span class="posture-pill discreet" data-lang="ru">Сидя · незаметно</span>
                   </div>
                   <p data-lang="zh">闭眼润目，松开下意识紧咬的牙关</p>
+                  <p data-lang="zh-TW">閉眼潤目，鬆開下意識緊咬的牙關</p>
                   <p data-lang="en">Full blink &amp; unclench a tight jaw</p>
+                  <p data-lang="ja">目を閉じて涙膜を潤し、無意識の食いしばりを解く</p>
+                  <p data-lang="ko">눈을 감아 눈물막을 적시고 무의식적 어금니 긴장 해소</p>
+                  <p data-lang="ru">Полное моргание и снятие зажима челюсти</p>
                 </div>
               </div>
 
@@ -524,12 +883,24 @@
                 <div>
                   <div class="module-title-row">
                     <h4 data-lang="zh">凯格尔训练</h4>
+                    <h4 data-lang="zh-TW">凱格爾訓練</h4>
                     <h4 data-lang="en">Pelvic Floor</h4>
+                    <h4 data-lang="ja">骨盤底筋トレーニング</h4>
+                    <h4 data-lang="ko">케겔 골반저근 운동</h4>
+                    <h4 data-lang="ru">Мышцы тазового дна</h4>
                     <span class="posture-pill discreet" data-lang="zh">坐姿隐蔽</span>
+                    <span class="posture-pill discreet" data-lang="zh-TW">坐姿隱蔽</span>
                     <span class="posture-pill discreet" data-lang="en">Seated · Discreet</span>
+                    <span class="posture-pill discreet" data-lang="ja">着席・静音</span>
+                    <span class="posture-pill discreet" data-lang="ko">착석 · 조용함</span>
+                    <span class="posture-pill discreet" data-lang="ru">Сидя · незаметно</span>
                   </div>
                   <p data-lang="zh">配合防窥光圈静默锻炼核心盆底</p>
+                  <p data-lang="zh-TW">配合防窺光圈靜默鍛鍊核心骨盆底</p>
                   <p data-lang="en">Discreet guided rhythms with Privacy Orb</p>
+                  <p data-lang="ja">プライバシーオーブで周囲に気づかれず体幹深層を強化</p>
+                  <p data-lang="ko">프라이버시 오브와 함께 조용히 골반 코어 강화</p>
+                  <p data-lang="ru">Незаметные ритмичные циклы с приватной сферой</p>
                 </div>
               </div>
 
@@ -540,12 +911,24 @@
                 <div>
                   <div class="module-title-row">
                     <h4 data-lang="zh">减压深呼吸</h4>
+                    <h4 data-lang="zh-TW">減壓深呼吸</h4>
                     <h4 data-lang="en">Calm Breathing</h4>
+                    <h4 data-lang="ja">生理的ため息呼吸</h4>
+                    <h4 data-lang="ko">생리적 한숨 호흡</h4>
+                    <h4 data-lang="ru">Спокойное дыхание</h4>
                     <span class="posture-pill discreet" data-lang="zh">坐姿隐蔽</span>
+                    <span class="posture-pill discreet" data-lang="zh-TW">坐姿隱蔽</span>
                     <span class="posture-pill discreet" data-lang="en">Seated · Discreet</span>
+                    <span class="posture-pill discreet" data-lang="ja">着席・静音</span>
+                    <span class="posture-pill discreet" data-lang="ko">착석 · 조용함</span>
+                    <span class="posture-pill discreet" data-lang="ru">Сидя · незаметно</span>
                   </div>
                   <p data-lang="zh">平复高压专注时的屏气与紧绷</p>
+                  <p data-lang="zh-TW">平復高壓專注時的憋氣與緊繃</p>
                   <p data-lang="en">Reset shallow breathing under stress</p>
+                  <p data-lang="ja">集中時の浅い呼吸や心拍の緊張を穏やかに整える</p>
+                  <p data-lang="ko">고도의 집중 속 얕아진 호흡과 긴장 진정</p>
+                  <p data-lang="ru">Снимает задержку дыхания и напряжение при стрессе</p>
                 </div>
               </div>
 
@@ -556,12 +939,24 @@
                 <div>
                   <div class="module-title-row">
                     <h4 data-lang="zh">饮水提醒</h4>
+                    <h4 data-lang="zh-TW">飲水提醒</h4>
                     <h4 data-lang="en">Hydration</h4>
+                    <h4 data-lang="ja">水分補給</h4>
+                    <h4 data-lang="ko">수분 보충</h4>
+                    <h4 data-lang="ru">Водный баланс</h4>
                     <span class="posture-pill discreet" data-lang="zh">一键记杯</span>
+                    <span class="posture-pill discreet" data-lang="zh-TW">一鍵記杯</span>
                     <span class="posture-pill discreet" data-lang="en">1-Click Log</span>
+                    <span class="posture-pill discreet" data-lang="ja">ワンクリック記録</span>
+                    <span class="posture-pill discreet" data-lang="ko">원클릭 기록</span>
+                    <span class="posture-pill discreet" data-lang="ru">Учёт в 1 клик</span>
                   </div>
                   <p data-lang="zh">温和提醒喝水，悬浮卡顺手记一杯</p>
+                  <p data-lang="zh-TW">溫和提醒喝水，懸浮卡順手記一杯</p>
                   <p data-lang="en">Gentle water cues &amp; 1-click cup log</p>
+                  <p data-lang="ja">やさしく水分補給を促し、通知カードでその場で記録</p>
+                  <p data-lang="ko">부드러운 물 마시기 알림과 원클릭 컵 기록</p>
+                  <p data-lang="ru">Мягкие напоминания о воде и отметка стакана в 1 клик</p>
                 </div>
               </div>
             </div>
@@ -576,10 +971,18 @@
         <div class="section-header">
           <div class="section-kicker">
             <span data-lang="zh">免费下载</span>
+            <span data-lang="zh-TW">免費下載</span>
             <span data-lang="en">Download</span>
+            <span data-lang="ja">無料ダウンロード</span>
+            <span data-lang="ko">무료 다운로드</span>
+            <span data-lang="ru">Скачать бесплатно</span>
           </div>
           <h2 class="section-title" data-lang="zh">下载客户端，无需登录即刻使用</h2>
+          <h2 class="section-title" data-lang="zh-TW">下載用戶端，無需登入即刻使用</h2>
           <h2 class="section-title" data-lang="en">Download Free &amp; Start Right Away</h2>
+          <h2 class="section-title" data-lang="ja">ログイン不要、ダウンロードしてすぐ使えます</h2>
+          <h2 class="section-title" data-lang="ko">로그인 없이 다운로드 후 즉시 시작하세요</h2>
+          <h2 class="section-title" data-lang="ru">Скачайте бесплатно и начните сразу без регистрации</h2>
         </div>
 
         <div class="download-grid">
@@ -592,19 +995,31 @@
                 <div>
                   <h3 style="margin:0;">macOS Universal</h3>
                   <span style="font-size:12.5px;color:var(--ink-muted);" data-lang="zh">支持 macOS 11.0+（Apple Silicon &amp; Intel）</span>
+                  <span style="font-size:12.5px;color:var(--ink-muted);" data-lang="zh-TW">支援 macOS 11.0+（Apple Silicon &amp; Intel）</span>
                   <span style="font-size:12.5px;color:var(--ink-muted);" data-lang="en">macOS 11.0+ (Apple Silicon &amp; Intel)</span>
+                  <span style="font-size:12.5px;color:var(--ink-muted);" data-lang="ja">macOS 11.0+ 対応（Apple Silicon &amp; Intel）</span>
+                  <span style="font-size:12.5px;color:var(--ink-muted);" data-lang="ko">macOS 11.0+ 지원 (Apple Silicon &amp; Intel)</span>
+                  <span style="font-size:12.5px;color:var(--ink-muted);" data-lang="ru">macOS 11.0+ (Apple Silicon и Intel)</span>
                 </div>
               </div>
               <span class="os-badge">
                 <span data-lang="zh">当前系统推荐</span>
+                <span data-lang="zh-TW">目前系統推薦</span>
                 <span data-lang="en">Detected OS</span>
+                <span data-lang="ja">現在のOSに推奨</span>
+                <span data-lang="ko">현재 OS 추천</span>
+                <span data-lang="ru">Ваша ОС</span>
               </span>
             </div>
 
             <a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-macOS.dmg" class="btn btn-primary btn-lg" data-os-btn="macos" style="width:100%;">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
               <span data-lang="zh">下载 macOS 版 (.dmg)</span>
+              <span data-lang="zh-TW">下載 macOS 版 (.dmg)</span>
               <span data-lang="en">Download for macOS (.dmg)</span>
+              <span data-lang="ja">macOS 版をダウンロード (.dmg)</span>
+              <span data-lang="ko">macOS용 다운로드 (.dmg)</span>
+              <span data-lang="ru">Скачать для macOS (.dmg)</span>
             </a>
 
             <div class="install-tip">
@@ -614,13 +1029,29 @@
                   <path d="M12 8v4m0 3.5h.01"/>
                 </svg>
                 <span data-lang="zh">首次打开提示「无法验证开发者」或「未打开」？</span>
+                <span data-lang="zh-TW">首次開啟提示「無法驗證開發者」或「未打開」？</span>
                 <span data-lang="en">macOS says "Apple could not verify DeskPulse"?</span>
+                <span data-lang="ja">初回起動時に「開発元を検証できません」と表示されますか？</span>
+                <span data-lang="ko">첫 실행 시 '개발자를 확인할 수 없음' 안내가 뜨나요?</span>
+                <span data-lang="ru">macOS сообщает, что не удаётся проверить разработчика?</span>
               </div>
               <p class="install-tip-body" data-lang="zh">
                 将应用拖入「应用程序」并尝试打开一次后，前往 <strong>系统设置 → 隐私与安全性</strong>，滑至底部点击 <strong>仍要打开</strong>；或在终端执行以下命令一键放行：
               </p>
+              <p class="install-tip-body" data-lang="zh-TW">
+                將應用拖入「應用程式」並嘗試開啟一次後，前往 <strong>系統設定 → 隱私權與安全性</strong>，滑至底部點擊 <strong>強制打開</strong>；或在終端機執行以下指令一鍵放行：
+              </p>
               <p class="install-tip-body" data-lang="en">
                 Drag DeskPulse to Applications and open it once, then go to <strong>System Settings → Privacy &amp; Security</strong> and click <strong>Open Anyway</strong>—or run in Terminal:
+              </p>
+              <p class="install-tip-body" data-lang="ja">
+                「アプリケーション」に移動して一度開いた後、<strong>システム設定 → プライバシーとセキュリティ</strong> から <strong>このまま開く</strong> をクリックするか、ターミナルで次を実行してください：
+              </p>
+              <p class="install-tip-body" data-lang="ko">
+                앱을 '응용 프로그램'으로 옮겨 한 번 실행한 뒤 <strong>시스템 설정 → 개인정보 보호 및 보안</strong>에서 <strong>확인 없이 열기</strong>를 누르거나 터미널에서 다음 명령을 실행하세요:
+              </p>
+              <p class="install-tip-body" data-lang="ru">
+                Перетащите DeskPulse в «Программы» и попробуйте открыть, затем перейдите в <strong>Системные настройки → Конфиденциальность и безопасность</strong> и нажмите <strong>Всё равно открыть</strong>, либо выполните в Терминале:
               </p>
               <div class="install-cmd-bar">
                 <code>xattr -cr /Applications/DeskPulse.app</code>
@@ -633,9 +1064,17 @@
                     <path d="m5 12 5 5L20 7"/>
                   </svg>
                   <span class="copy-label-idle" data-lang="zh">复制</span>
+                  <span class="copy-label-idle" data-lang="zh-TW">複製</span>
                   <span class="copy-label-idle" data-lang="en">Copy</span>
+                  <span class="copy-label-idle" data-lang="ja">コピー</span>
+                  <span class="copy-label-idle" data-lang="ko">복사</span>
+                  <span class="copy-label-idle" data-lang="ru">Копировать</span>
                   <span class="copy-label-done" data-lang="zh">已复制</span>
+                  <span class="copy-label-done" data-lang="zh-TW">已複製</span>
                   <span class="copy-label-done" data-lang="en">Copied</span>
+                  <span class="copy-label-done" data-lang="ja">コピー済み</span>
+                  <span class="copy-label-done" data-lang="ko">복사됨</span>
+                  <span class="copy-label-done" data-lang="ru">Скопировано</span>
                 </button>
               </div>
             </div>
@@ -650,19 +1089,31 @@
                 <div>
                   <h3 style="margin:0;">Windows 10 / 11</h3>
                   <span style="font-size:12.5px;color:var(--ink-muted);" data-lang="zh">支持 Windows 10 / 11（64 位安装程序）</span>
+                  <span style="font-size:12.5px;color:var(--ink-muted);" data-lang="zh-TW">支援 Windows 10 / 11（64 位元安裝程式）</span>
                   <span style="font-size:12.5px;color:var(--ink-muted);" data-lang="en">Windows 10 / 11 (64-bit Installer)</span>
+                  <span style="font-size:12.5px;color:var(--ink-muted);" data-lang="ja">Windows 10 / 11 対応（64 ビット版インストーラー）</span>
+                  <span style="font-size:12.5px;color:var(--ink-muted);" data-lang="ko">Windows 10 / 11 지원 (64비트 설치 프로그램)</span>
+                  <span style="font-size:12.5px;color:var(--ink-muted);" data-lang="ru">Windows 10 / 11 (64-разрядный установщик)</span>
                 </div>
               </div>
               <span class="os-badge">
                 <span data-lang="zh">当前系统推荐</span>
+                <span data-lang="zh-TW">目前系統推薦</span>
                 <span data-lang="en">Detected OS</span>
+                <span data-lang="ja">現在のOSに推奨</span>
+                <span data-lang="ko">현재 OS 추천</span>
+                <span data-lang="ru">Ваша ОС</span>
               </span>
             </div>
 
             <a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-Windows-Setup.exe" class="btn btn-secondary btn-lg" data-os-btn="windows" style="width:100%;">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
               <span data-lang="zh">下载 Windows 版 (.exe)</span>
+              <span data-lang="zh-TW">下載 Windows 版 (.exe)</span>
               <span data-lang="en">Download for Windows (.exe)</span>
+              <span data-lang="ja">Windows 版をダウンロード (.exe)</span>
+              <span data-lang="ko">Windows용 다운로드 (.exe)</span>
+              <span data-lang="ru">Скачать для Windows (.exe)</span>
             </a>
 
             <div class="install-tip">
@@ -672,20 +1123,44 @@
                   <path d="M12 8v4m0 3.5h.01"/>
                 </svg>
                 <span data-lang="zh">首次安装弹出「Windows 已保护你的电脑」？</span>
+                <span data-lang="zh-TW">首次安裝彈出「Windows 已保護您的電腦」？</span>
                 <span data-lang="en">Windows shows "Windows protected your PC"?</span>
+                <span data-lang="ja">「Windows によって PC が保護されました」と表示されますか？</span>
+                <span data-lang="ko">'Windows의 PC 보호' 팝업이 표시되나요?</span>
+                <span data-lang="ru">Появилось окно «Система Windows защитила ваш компьютер»?</span>
               </div>
               <p class="install-tip-body" data-lang="zh">
                 新发行的独立桌面安装包在积累微软证书信誉初期会触发 SmartScreen 提示。请在蓝色弹窗中点击 <strong>更多信息</strong> → <strong>仍要运行</strong>（或直接点击右下角 <strong>仍要运行</strong>）完成安装，此后日常启动与自启均不再弹出。
               </p>
+              <p class="install-tip-body" data-lang="zh-TW">
+                新發行的獨立桌面安裝程式在累積微軟憑證信譽初期會觸發 SmartScreen 提示。請在藍色視窗中點擊 <strong>其他資訊</strong> → <strong>仍要執行</strong> 完成安裝，此後日常啟動與開機自啟皆不再彈出。
+              </p>
               <p class="install-tip-body" data-lang="en">
                 SmartScreen may prompt on newly distributed desktop installers. Click <strong>More info</strong> → <strong>Run anyway</strong> (or <strong>Run anyway</strong> at the bottom-right) to finish setup. Daily launches open normally without prompts.
               </p>
+              <p class="install-tip-body" data-lang="ja">
+                オープンソースの独立デスクトップアプリでは初回のみ SmartScreen が表示される場合があります。<strong>詳細情報</strong> → <strong>実行</strong> をクリックしてインストールを完了してください。以降の起動では表示されません。
+              </p>
+              <p class="install-tip-body" data-lang="ko">
+                독립 배포 데스크톱 설치 파일은 초기 SmartScreen 안내가 표시될 수 있습니다. <strong>추가 정보</strong> → <strong>실행</strong>을 클릭해 설치를 완료하면 이후 실행 시에는 나타나지 않습니다.
+              </p>
+              <p class="install-tip-body" data-lang="ru">
+                При первой установке независимого приложения SmartScreen может показать предупреждение. Нажмите <strong>Подробнее</strong> → <strong>Выполнить в любом случае</strong>; при последующих запусках окно больше не появится.
+              </p>
               <div class="install-step-pills" aria-hidden="true">
                 <span class="install-step-pill" data-lang="zh">1. 点击「更多信息」</span>
+                <span class="install-step-pill" data-lang="zh-TW">1. 點擊「其他資訊」</span>
                 <span class="install-step-pill" data-lang="en">1. Click "More info"</span>
+                <span class="install-step-pill" data-lang="ja">1.「詳細情報」をクリック</span>
+                <span class="install-step-pill" data-lang="ko">1. '추가 정보' 클릭</span>
+                <span class="install-step-pill" data-lang="ru">1. «Подробнее»</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
                 <span class="install-step-pill accent" data-lang="zh">2. 点击「仍要运行」</span>
+                <span class="install-step-pill accent" data-lang="zh-TW">2. 點擊「仍要執行」</span>
                 <span class="install-step-pill accent" data-lang="en">2. Click "Run anyway"</span>
+                <span class="install-step-pill accent" data-lang="ja">2.「実行」をクリック</span>
+                <span class="install-step-pill accent" data-lang="ko">2. '실행' 클릭</span>
+                <span class="install-step-pill accent" data-lang="ru">2. «Выполнить в любом случае»</span>
               </div>
             </div>
           </div>
@@ -693,128 +1168,200 @@
       </div>
     </section>
 
-    <!-- 5. Pricing -->
-    <section id="pricing" class="section">
+    <!-- 5. Free & Open Source -->
+    <section id="opensource" class="section">
       <div class="container">
         <div class="section-header">
           <div class="section-kicker">
-            <span data-lang="zh">买断制定价</span>
-            <span data-lang="en">One-Time Pricing</span>
+            <span data-lang="zh">免费开源 · GPL-3.0</span>
+            <span data-lang="zh-TW">免費開源 · GPL-3.0</span>
+            <span data-lang="en">Free &amp; Open Source · GPL-3.0</span>
+            <span data-lang="ja">無料オープンソース · GPL-3.0</span>
+            <span data-lang="ko">무료 오픈소스 · GPL-3.0</span>
+            <span data-lang="ru">Бесплатно и Open Source · GPL-3.0</span>
           </div>
-          <h2 class="section-title" data-lang="zh">核心功能永久免费，Pro 一次买断无订阅</h2>
-          <h2 class="section-title" data-lang="en">Free Core Features, One-Time Lifetime Pro</h2>
+          <h2 class="section-title" data-lang="zh">全功能永久免费，源码透明且数据 100% 留在本机</h2>
+          <h2 class="section-title" data-lang="zh-TW">全功能永久免費，原始碼透明且資料 100% 留在本機</h2>
+          <h2 class="section-title" data-lang="en">Every Feature Free Forever, Transparent &amp; 100% Local-First</h2>
+          <h2 class="section-title" data-lang="ja">全機能が永久無料、透明なソースコードと 100% ローカル保存</h2>
+          <h2 class="section-title" data-lang="ko">모든 기능 평생 무료, 투명한 소스 코드와 100% 로컬 데이터</h2>
+          <h2 class="section-title" data-lang="ru">Все функции бесплатны навсегда, открытый код и 100% локальное хранение</h2>
         </div>
 
         <div class="pricing-grid">
-          <!-- Free Standard Tier -->
+          <!-- All Features Free -->
           <div class="pricing-card">
             <div>
               <div style="display:flex;align-items:center;justify-content:space-between;">
                 <h3 style="margin:0;font-size:17px;">
-                  <span data-lang="zh">标准版 Standard</span>
-                  <span data-lang="en">Standard Edition</span>
+                  <span data-lang="zh">全量完整版</span>
+                  <span data-lang="zh-TW">全功能完整版</span>
+                  <span data-lang="en">Full Desktop Edition</span>
+                  <span data-lang="ja">フル機能デスクトップ版</span>
+                  <span data-lang="ko">전체 기능 데스크톱 에디션</span>
+                  <span data-lang="ru">Полная версия для ПК</span>
                 </h3>
                 <span class="eyebrow" style="background:var(--surface-subtle);color:var(--ink-secondary);border-color:var(--border);">
-                  <span data-lang="zh">永久免费</span>
-                  <span data-lang="en">Free Forever</span>
+                  <span data-lang="zh">零内购 · 零广告</span>
+                  <span data-lang="zh-TW">零內購 · 零廣告</span>
+                  <span data-lang="en">No Paywalls · No Ads</span>
+                  <span data-lang="ja">課金なし · 広告なし</span>
+                  <span data-lang="ko">인앱 결제 없음 · 광고 없음</span>
+                  <span data-lang="ru">Без покупок · Без рекламы</span>
                 </span>
               </div>
 
               <div class="price-row">
-                <span class="price-amount">¥0</span>
+                <span class="price-amount" data-lang="zh">¥0</span>
+                <span class="price-amount" data-lang="zh-TW">NT$0</span>
+                <span class="price-amount" data-lang="en">$0</span>
+                <span class="price-amount" data-lang="ja">¥0</span>
+                <span class="price-amount" data-lang="ko">₩0</span>
+                <span class="price-amount" data-lang="ru">0 ₽</span>
                 <span class="price-term">
-                  <span data-lang="zh">/ 无需注册，下载即用</span>
-                  <span data-lang="en">/ No account required</span>
+                  <span data-lang="zh">/ 无需注册，开箱解锁全部特性</span>
+                  <span data-lang="zh-TW">/ 無需註冊，開箱解鎖全部特性</span>
+                  <span data-lang="en">/ No account · Every feature unlocked</span>
+                  <span data-lang="ja">/ 登録不要・最初からすべての機能が利用可能</span>
+                  <span data-lang="ko">/ 회원가입 불필요 · 설치 즉시 모든 기능 잠금 해제</span>
+                  <span data-lang="ru">/ Без регистрации · Все функции открыты сразу</span>
                 </span>
               </div>
 
               <ul class="check-list">
                 <li>
                   <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
-                  <span data-lang="zh">全部 13 项内置微运动基础跟练与饮水提醒</span>
-                  <span data-lang="en">All 13 built-in core micro-workouts &amp; hydration</span>
+                  <span data-lang="zh">全部 13 项微运动、30+ 跟练模式、一键痛点方案与 6 国语言支持</span>
+                  <span data-lang="zh-TW">全部 13 項微運動、30+ 跟練模式、一鍵痛點方案與 6 種語言支援</span>
+                  <span data-lang="en">All 13 micro-workouts, 30+ guided modes, 1-click plans &amp; 6 languages</span>
+                  <span data-lang="ja">全 13 種の微運動、30 以上のガイドモード、ワンクリックプラン、6言語対応</span>
+                  <span data-lang="ko">전체 13종 마이크로 운동, 30+ 가이드 모드, 원클릭 플랜 및 6개 국어 지원</span>
+                  <span data-lang="ru">Все 13 микро-разминок, 30+ режимов, готовые планы и 6 языков интерфейса</span>
                 </li>
                 <li>
                   <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
-                  <span data-lang="zh">无焦点角落提醒、锁屏暂停与全屏免打扰</span>
-                  <span data-lang="en">Focus-safe corner HUD, lock pause &amp; fullscreen DND</span>
+                  <span data-lang="zh">无限量自定义规则，支持<strong>上传本地图片、动图与视频跟练</strong></span>
+                  <span data-lang="zh-TW">無限量自訂規則，支援<strong>上傳本機圖片、動圖與影片跟練</strong></span>
+                  <span data-lang="en">Unlimited custom rules with <strong>local image, GIF &amp; video timers</strong></span>
+                  <span data-lang="ja">無制限のカスタムルール（<strong>ローカル画像・GIF・動画ガイド対応</strong>）</span>
+                  <span data-lang="ko">무제한 사용자 규칙 및 <strong>로컬 이미지·GIF·동영상 타이머 가이드</strong></span>
+                  <span data-lang="ru">Безлимитные свои правила с <strong>локальными фото, GIF и видео</strong></span>
                 </li>
                 <li>
                   <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
-                  <span data-lang="zh">最多 3 条自定义规则与近 7 天身体均衡统计</span>
-                  <span data-lang="en">Up to 3 custom rules &amp; 7-day balance stats</span>
+                  <span data-lang="zh">工位防窥光圈、离开自动重置计时、锁屏暂停与全屏免打扰</span>
+                  <span data-lang="zh-TW">座位防窺光圈、離開自動重置計時、鎖屏暫停與全螢幕免打擾</span>
+                  <span data-lang="en">Discreet Privacy Orb, smart idle reset, lock pause &amp; fullscreen DND</span>
+                  <span data-lang="ja">プライバシーオーブ、離席自動リセット、ロック一時停止、全画面DND</span>
+                  <span data-lang="ko">프라이버시 오브, 자리 비움 자동 리셋, 잠금 일시정지 및 전체 화면 DND</span>
+                  <span data-lang="ru">Приватная сфера, автосброс при отходе, пауза при блокировке и DND</span>
                 </li>
                 <li>
                   <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
-                  <span data-lang="zh">免费体验 3 次任意 Pro 进阶模式</span>
-                  <span data-lang="en">3 complimentary trials of any Pro mode</span>
+                  <span data-lang="zh">16 周打卡热力图、全量历史均衡统计与 CSV/JSON 本地导出</span>
+                  <span data-lang="zh-TW">16 週打卡熱力圖、完整歷史均衡統計與 CSV/JSON 本機匯出</span>
+                  <span data-lang="en">16-week consistency heatmap, full history &amp; CSV/JSON local export</span>
+                  <span data-lang="ja">16週間ヒートマップ、全期間の統計分析、CSV / JSON ローカル出力</span>
+                  <span data-lang="ko">16주 기록 히트맵, 전체 균형 통계 및 CSV/JSON 로컬 내보내기</span>
+                  <span data-lang="ru">Тепловая карта за 16 недель, полная аналитика и экспорт CSV/JSON</span>
                 </li>
               </ul>
             </div>
 
-            <a href="#download" class="btn btn-secondary btn-lg" style="width:100%;">
-              <span data-lang="zh">免费下载标准版</span>
-              <span data-lang="en">Download Free Standard</span>
+            <a href="#download" class="btn btn-primary btn-lg" style="width:100%;">
+              <span data-lang="zh">免费下载客户端</span>
+              <span data-lang="zh-TW">免費下載用戶端</span>
+              <span data-lang="en">Download Free Client</span>
+              <span data-lang="ja">無料クライアントをダウンロード</span>
+              <span data-lang="ko">무료 클라이언트 다운로드</span>
+              <span data-lang="ru">Скачать бесплатный клиент</span>
             </a>
           </div>
 
-          <!-- Pro Lifetime Tier -->
-          <div class="pricing-card pro-card">
+          <!-- Open Source & Privacy Architecture -->
+          <div class="pricing-card highlight-card">
             <div>
               <div style="display:flex;align-items:center;justify-content:space-between;">
                 <h3 style="margin:0;font-size:17px;">
-                  <span data-lang="zh">Pro 终身授权版</span>
-                  <span data-lang="en">DeskPulse Pro Lifetime</span>
+                  <span data-lang="zh">开源架构与隐私承诺</span>
+                  <span data-lang="zh-TW">開源架構與隱私承諾</span>
+                  <span data-lang="en">Open Source &amp; Privacy</span>
+                  <span data-lang="ja">オープンソースとプライバシー</span>
+                  <span data-lang="ko">오픈소스 아키텍처 &amp; 프라이버시</span>
+                  <span data-lang="ru">Открытый код и приватность</span>
                 </h3>
                 <span class="eyebrow">
-                  <span data-lang="zh">一次买断 · 3 台设备</span>
-                  <span data-lang="en">One-Time · 3 Devices</span>
+                  <span data-lang="zh">GPL-3.0 协议</span>
+                  <span data-lang="zh-TW">GPL-3.0 授權</span>
+                  <span data-lang="en">GPL-3.0 License</span>
+                  <span data-lang="ja">GPL-3.0 ライセンス</span>
+                  <span data-lang="ko">GPL-3.0 라이선스</span>
+                  <span data-lang="ru">Лицензия GPL-3.0</span>
                 </span>
               </div>
 
               <div class="price-row">
-                <span class="price-amount">CN¥68</span>
+                <span class="price-amount">100%</span>
                 <span class="price-term">
-                  <span data-lang="zh">/ 终身更新，无自动续费</span>
-                  <span data-lang="en">/ Lifetime updates · No subscription</span>
+                  <span data-lang="zh">/ 本地离线运行 · 源码公开可审计</span>
+                  <span data-lang="zh-TW">/ 本機離線執行 · 原始碼公開可稽核</span>
+                  <span data-lang="en">/ Local-first · Publicly auditable code</span>
+                  <span data-lang="ja">/ ローカル動作 · 公開・監査可能なコード</span>
+                  <span data-lang="ko">/ 로컬 오프라인 실행 · 누구나 검증 가능한 코드</span>
+                  <span data-lang="ru">/ Локальная работа · Открытый проверяемый код</span>
                 </span>
               </div>
 
               <ul class="check-list">
                 <li>
                   <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
-                  <span data-lang="zh">解锁全部 25+ 项进阶跟练模式与一键痛点方案</span>
-                  <span data-lang="en">All 25+ advanced sub-modes &amp; 1-click care plans</span>
+                  <span data-lang="zh">基于 Tauri v2 (Rust) + React 19 构建，完整源码托管于 GitHub</span>
+                  <span data-lang="zh-TW">基於 Tauri v2 (Rust) + React 19 建構，完整原始碼託管於 GitHub</span>
+                  <span data-lang="en">Built with Tauri v2 (Rust) + React 19, full source hosted on GitHub</span>
+                  <span data-lang="ja">Tauri v2 (Rust) + React 19 製、全ソースコードを GitHub で公開</span>
+                  <span data-lang="ko">Tauri v2 (Rust) + React 19 기반 제작, 전체 소스 코드 GitHub 공개</span>
+                  <span data-lang="ru">Создан на Tauri v2 (Rust) + React 19, весь исходный код на GitHub</span>
                 </li>
                 <li>
                   <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
-                  <span data-lang="zh">无限量提醒规则，支持<strong>自定义示范图片/视频</strong></span>
-                  <span data-lang="en">Unlimited schedules plus <strong>custom demo images &amp; videos</strong></span>
+                  <span data-lang="zh">零账号、零硬件指纹采集、零行为遥测，数据仅存本机 JSON</span>
+                  <span data-lang="zh-TW">零帳號、零硬體指紋採集、零行為遙測，資料僅存本機 JSON</span>
+                  <span data-lang="en">Zero accounts, zero hardware fingerprinting, zero telemetry</span>
+                  <span data-lang="ja">アカウント不要、端末フィンガープリントなし、テレメトリ送信ゼロ</span>
+                  <span data-lang="ko">계정 없음, 하드웨어 지문 수집 없음, 행동 원격 측정(Telemetry) 제로</span>
+                  <span data-lang="ru">Без аккаунтов, без сбора цифровых отпечатков и без телеметрии</span>
                 </li>
                 <li>
                   <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
-                  <span data-lang="zh">工位防窥光圈、16 周热力图与 CSV/JSON 本地导出</span>
-                  <span data-lang="en">Office Privacy Orb, 16-week heatmap &amp; CSV/JSON export</span>
+                  <span data-lang="zh">零辅助功能（Accessibility）或键盘监听权限，安心常驻菜单栏</span>
+                  <span data-lang="zh-TW">零輔助使用（Accessibility）或鍵盤監聽權限，安心常駐選單列</span>
+                  <span data-lang="en">Zero Accessibility or input-monitoring permissions required</span>
+                  <span data-lang="ja">アクセシビリティ権限やキーボード入力監視権限は一切不要</span>
+                  <span data-lang="ko">손쉬운 사용(Accessibility) 및 키보드 입력 감시 권한 요구 없음</span>
+                  <span data-lang="ru">Не требует прав универсального доступа или мониторинга клавиатуры</span>
                 </li>
                 <li>
                   <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
-                  <span data-lang="zh">支持 3 台设备跨平台激活（随时自助解绑）与 7 天可退</span>
-                  <span data-lang="en">Up to 3 Mac/Windows devices (self-unbind) · 7-day refund</span>
+                  <span data-lang="zh">欢迎点亮 Star、提交 Issue 反馈问题或发起 Pull Request 共建</span>
+                  <span data-lang="zh-TW">歡迎點亮 Star、提交 Issue 回報問題或發起 Pull Request 共建</span>
+                  <span data-lang="en">Star the repo, report issues, or contribute pull requests on GitHub</span>
+                  <span data-lang="ja">GitHub での Star、Issue 報告、Pull Request での貢献を歓迎します</span>
+                  <span data-lang="ko">GitHub Star, Issue 피드백 및 Pull Request 기여를 언제나 환영합니다</span>
+                  <span data-lang="ru">Будем рады звёздам на GitHub, отчётам об ошибках и Pull Request</span>
                 </li>
               </ul>
             </div>
 
-            <button type="button" class="btn btn-primary btn-lg" data-open-purchase style="width:100%;">
-              <span data-lang="zh">立即购买 Pro 许可证 (CN¥68)</span>
-              <span data-lang="en">Buy Pro License Now (CN¥68)</span>
-            </button>
+            <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-lg" style="width:100%;">
+              <span data-lang="zh">访问 GitHub 开源仓库</span>
+              <span data-lang="zh-TW">前往 GitHub 開源儲存庫</span>
+              <span data-lang="en">View Repository on GitHub</span>
+              <span data-lang="ja">GitHub リポジトリを見る</span>
+              <span data-lang="ko">GitHub 저장소 방문하기</span>
+              <span data-lang="ru">Открыть репозиторий на GitHub</span>
+            </a>
           </div>
         </div>
-
-        <p class="delivery-note">
-          <span data-lang="zh">即时数字交付：通过官网收银台（银行卡 / 支付宝 / 微信支付）付款后自动发送激活码至邮箱，在客户端「设置 → 授权激活」粘贴即可解锁。</span>
-          <span data-lang="en">Instant digital delivery: Your Pro License Key is sent to your email after checkout (Card / Alipay / WeChat Pay)—paste in App Settings → License to unlock.</span>
-        </p>
       </div>
     </section>
 
@@ -824,49 +1371,105 @@
         <div class="section-header">
           <div class="section-kicker">
             <span data-lang="zh">常见问题</span>
+            <span data-lang="zh-TW">常見問題</span>
             <span data-lang="en">FAQ</span>
+            <span data-lang="ja">よくある質問</span>
+            <span data-lang="ko">자주 묻는 질문</span>
+            <span data-lang="ru">Частые вопросы</span>
           </div>
           <h2 class="section-title" data-lang="zh">常见疑问</h2>
+          <h2 class="section-title" data-lang="zh-TW">常見疑問</h2>
           <h2 class="section-title" data-lang="en">Frequently Asked Questions</h2>
+          <h2 class="section-title" data-lang="ja">よくあるご質問</h2>
+          <h2 class="section-title" data-lang="ko">자주 묻는 질문</h2>
+          <h2 class="section-title" data-lang="ru">Часто задаваемые вопросы</h2>
         </div>
 
         <div class="faq-grid">
           <div class="faq-item">
             <h4 data-lang="zh">写代码、看视频或投屏汇报时会被弹窗打断吗？</h4>
+            <h4 data-lang="zh-TW">寫程式、看影片或投影簡報時會被彈窗打斷嗎？</h4>
             <h4 data-lang="en">Will popups interrupt typing, videos, or screen sharing?</h4>
+            <h4 data-lang="ja">コーディング中や動画視聴・画面共有中に邪魔されませんか？</h4>
+            <h4 data-lang="ko">코딩, 영상 시청 또는 화면 공유 발표 중에 알림이 방해하지 않나요?</h4>
+            <h4 data-lang="ru">Не помешают ли окна набору кода, просмотру видео или презентации?</h4>
             <p data-lang="zh">不会。日常提醒在右上角无焦点滑出，不抢键盘光标；全屏看视频、游戏或投屏演示时自动静默。</p>
+            <p data-lang="zh-TW">不會。日常提醒在右上角無焦點滑出，不搶鍵盤游標；全螢幕看影片、遊戲或投影簡報時自動靜默。</p>
             <p data-lang="en">No. Corner reminders never steal keyboard focus, and fullscreen videos, games, or presentations silence popups automatically.</p>
+            <p data-lang="ja">いいえ。通知はフォーカスを奪わずに右上に表示され、全画面の動画・ゲーム・プレゼン中は自動的に通知を控えます。</p>
+            <p data-lang="ko">아니요. 코너 알림은 키보드 포커스를 빼앗지 않으며, 전체 화면 영상·게임·발표 중에는 자동으로 알림을 보류합니다.</p>
+            <p data-lang="ru">Нет. Угловые уведомления не перехватывают фокус клавиатуры и автоматически отключаются в полноэкранных играх, видео и презентациях.</p>
           </div>
 
           <div class="faq-item">
             <h4 data-lang="zh">需要注册账号或开启键盘监听权限吗？</h4>
+            <h4 data-lang="zh-TW">需要註冊帳號或開啟鍵盤監聽權限嗎？</h4>
             <h4 data-lang="en">Does it require an account or keyboard-monitoring permissions?</h4>
+            <h4 data-lang="ja">アカウント登録やキーボード監視の権限は必要ですか？</h4>
+            <h4 data-lang="ko">계정 가입이나 키보드 감시 권한이 필요한가요?</h4>
+            <h4 data-lang="ru">Нужен ли аккаунт или доступ к отслеживанию клавиатуры?</h4>
             <p data-lang="zh">都不需要。零辅助功能或键盘监听权限，所有提醒与打卡记录 100% 保存在本机。</p>
+            <p data-lang="zh-TW">都不需要。零輔助使用或鍵盤監聽權限，所有提醒與打卡記錄 100% 保存在本機。</p>
             <p data-lang="en">Neither. DeskPulse requests zero Accessibility/input permissions and stores all schedules and stats locally on your machine.</p>
+            <p data-lang="ja">どちらも不要です。アクセシビリティや入力監視権限は一切求めず、すべての設定と記録はローカル PC にのみ保存されます。</p>
+            <p data-lang="ko">둘 다 필요하지 않습니다. 손쉬운 사용이나 입력 감시 권한을 요구하지 않으며, 모든 기록은 100% 내 컴퓨터에만 저장됩니다.</p>
+            <p data-lang="ru">Ни то ни другое. DeskPulse не запрашивает прав мониторинга ввода и хранит все расписания и статистику только локально.</p>
           </div>
 
           <div class="faq-item">
-            <h4 data-lang="zh">Pro 是订阅制吗？Mac 和 Windows 能共用吗？</h4>
-            <h4 data-lang="en">Is Pro a subscription? Can one key activate Mac &amp; Windows?</h4>
-            <p data-lang="zh">一次性买断（CN¥68），无自动续费。同一激活码可同时激活 3 台个人设备（Mac / Win 通用），换机可随时自助解绑。</p>
-            <p data-lang="en">One-time purchase (CN¥68) with zero recurring fees. One key covers up to 3 personal Mac/Windows devices with instant self-unbind.</p>
+            <h4 data-lang="zh">软件真的完全免费吗？有没有内购或广告？</h4>
+            <h4 data-lang="zh-TW">軟體真的完全免費嗎？有沒有內購或廣告？</h4>
+            <h4 data-lang="en">Is DeskPulse completely free? Any paid tiers or ads?</h4>
+            <h4 data-lang="ja">本当に完全無料ですか？課金要素や広告はありますか？</h4>
+            <h4 data-lang="ko">정말 완전히 무료인가요? 유료 결제나 광고는 없나요?</h4>
+            <h4 data-lang="ru">Приложение действительно полностью бесплатное? Есть ли реклама?</h4>
+            <p data-lang="zh">完全免费，无任何付费解锁、订阅或广告。全部 30+ 训练模式、自定义媒体跟练、防窥光圈、6 语切换与统计导出功能均基于 GPL-3.0 协议完整开放。</p>
+            <p data-lang="zh-TW">完全免費，無任何付費解鎖、訂閱或廣告。全部 30+ 訓練模式、自訂媒體跟練、防窺光圈、6 語切換與統計匯出功能均基於 GPL-3.0 授權完整開放。</p>
+            <p data-lang="en">Yes—100% free with zero in-app purchases, subscriptions, or ads. All 30+ routines, custom media timers, discreet orb, 6 languages, and data exports are unlocked under GPL-3.0.</p>
+            <p data-lang="ja">はい、アプリ内課金・サブスクリプション・広告なしの完全無料です。全 30 以上のモード、カスタムメディア、6言語切替、統計出力まで GPL-3.0 のもと開放されています。</p>
+            <p data-lang="ko">네, 인앱 결제·구독·광고가 전혀 없는 100% 무료 소프트웨어입니다. 30+ 루틴, 사용자 미디어 타이머, 6개 국어 전환, 통계 내보내기까지 모두 GPL-3.0으로 개방되어 있습니다.</p>
+            <p data-lang="ru">Да — 100% бесплатно, без подписок, встроенных покупок и рекламы. Все 30+ режимов, свои медиа-таймеры, 6 языков и экспорт открыты по лицензии GPL-3.0.</p>
           </div>
 
           <div class="faq-item">
-            <h4 data-lang="zh">购买后不满意可以退款吗？</h4>
-            <h4 data-lang="en">What is the refund policy?</h4>
-            <p data-lang="zh">可先无限期使用免费标准版；购买 Pro 后 7 天内发邮件至客服提供订单邮箱或激活码即可全额原路退款。详见<a href="./refund.html" style="color:var(--accent);text-decoration:underline;">《退款说明》</a>。</p>
-            <p data-lang="en">Try the free Standard Edition first; Pro purchases include a 7-day full refund guarantee via support email. See <a href="./refund.html" style="color:var(--accent);text-decoration:underline;">Refund Policy</a>.</p>
+            <h4 data-lang="zh">如何查看源码、反馈问题或参与贡献？</h4>
+            <h4 data-lang="zh-TW">如何查看原始碼、回報問題或參與貢獻？</h4>
+            <h4 data-lang="en">Where can I inspect the source code, report bugs, or contribute?</h4>
+            <h4 data-lang="ja">ソースコードの確認や不具合報告・開発参加はどこからできますか？</h4>
+            <h4 data-lang="ko">소스 코드 확인, 버그 제보 또는 기여는 어디서 할 수 있나요?</h4>
+            <h4 data-lang="ru">Где посмотреть исходный код, сообщить об ошибке или помочь проекту?</h4>
+            <p data-lang="zh">完整源码与双端构建工作流均公开在 <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:underline;">GitHub 仓库</a>，欢迎提交 Issue 反馈建议或发起 Pull Request。</p>
+            <p data-lang="zh-TW">完整原始碼與雙平台建構流程均公開在 <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:underline;">GitHub 儲存庫</a>，歡迎提交 Issue 回報建議或發起 Pull Request。</p>
+            <p data-lang="en">Full source code and cross-platform CI workflows live on <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:underline;">GitHub</a>. Feel free to star the repo, file an issue, or submit a pull request.</p>
+            <p data-lang="ja">全ソースコードとマルチプラットフォーム CI は <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:underline;">GitHub リポジトリ</a> で公開しています。Issue や Pull Request をぜひお寄せください。</p>
+            <p data-lang="ko">전체 소스 코드와 크로스 플랫폼 빌드 워크플로는 <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:underline;">GitHub 저장소</a>에 공개되어 있습니다. Issue 등록과 Pull Request를 환영합니다.</p>
+            <p data-lang="ru">Полный код и CI-сборки опубликованы на <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:underline;">GitHub</a>. Создавайте Issue с идеями или присылайте Pull Request.</p>
           </div>
 
           <div class="faq-item faq-item-wide">
             <h4 data-lang="zh">首次安装或打开时提示「未知发布者 / Windows 已保护你的电脑」或 macOS「无法验证开发者」怎么办？</h4>
+            <h4 data-lang="zh-TW">首次安裝或開啟時提示「未知發佈者 / Windows 已保護您的電腦」或 macOS「無法驗證開發者」怎麼辦？</h4>
             <h4 data-lang="en">How do I open DeskPulse if Windows SmartScreen or macOS Gatekeeper blocks first launch?</h4>
+            <h4 data-lang="ja">初回起動時に Windows SmartScreen や macOS Gatekeeper の警告が出た場合は？</h4>
+            <h4 data-lang="ko">첫 설치·실행 시 Windows SmartScreen이나 macOS Gatekeeper 보안 경고가 뜨면 어떻게 하나요?</h4>
+            <h4 data-lang="ru">Что делать, если Windows SmartScreen или macOS Gatekeeper блокирует первый запуск?</h4>
             <p data-lang="zh">
               这是独立桌面软件尚未接入平台商店签名通道时的常规系统安全提示，仅在首次安装时出现一次：<strong>Windows</strong> 请在蓝色弹窗中点击「更多信息」→「仍要运行」（或直接点击右下角「仍要运行」）；<strong>macOS</strong> 请在尝试打开一次后，前往「系统设置 → 隐私与安全性」底部点击「仍要打开」，或在终端运行 <code>xattr -cr /Applications/DeskPulse.app</code>。
             </p>
+            <p data-lang="zh-TW">
+              這是獨立開源桌面軟體未經平台商店簽章通道時的常規系統安全提示，僅在首次安裝時出現一次：<strong>Windows</strong> 請在藍色視窗點擊「其他資訊」→「仍要執行」；<strong>macOS</strong> 請在嘗試開啟一次後，前往「系統設定 → 隱私權與安全性」底部點擊「強制打開」，或在終端機執行 <code>xattr -cr /Applications/DeskPulse.app</code>。
+            </p>
             <p data-lang="en">
               This is a one-time OS prompt for independent desktop apps distributed outside OS app stores: on <strong>Windows</strong>, click "More info" → "Run anyway" (or "Run anyway" at the bottom-right) in the SmartScreen dialog; on <strong>macOS</strong>, go to System Settings → Privacy &amp; Security and click "Open Anyway", or run <code>xattr -cr /Applications/DeskPulse.app</code> in Terminal.
+            </p>
+            <p data-lang="ja">
+              ストア外で配布される独立オープンソースアプリに対する初回限りの OS 確認画面です。<strong>Windows</strong> は SmartScreen で「詳細情報」→「実行」をクリック、<strong>macOS</strong> は「システム設定 → プライバシーとセキュリティ」で「このまま開く」を押すか、ターミナルで <code>xattr -cr /Applications/DeskPulse.app</code> を実行してください。
+            </p>
+            <p data-lang="ko">
+              앱 스토어 외부에서 배포되는 독립 오픈소스 앱에서 첫 설치 시 한 번만 표시되는 OS 확인 절차입니다. <strong>Windows</strong>는 SmartScreen 창에서 '추가 정보' → '실행'을 클릭하고, <strong>macOS</strong>는 '시스템 설정 → 개인정보 보호 및 보안'에서 '확인 없이 열기'를 누르거나 터미널에서 <code>xattr -cr /Applications/DeskPulse.app</code>를 실행하세요.
+            </p>
+            <p data-lang="ru">
+              Это разовое системное предупреждение для независимых приложений вне магазинов ОС: в <strong>Windows</strong> нажмите «Подробнее» → «Выполнить в любом случае» в окне SmartScreen; в <strong>macOS</strong> откройте «Системные настройки → Конфиденциальность и безопасность» и нажмите «Всё равно открыть», либо выполните <code>xattr -cr /Applications/DeskPulse.app</code> в Терминале.
             </p>
           </div>
         </div>
@@ -874,7 +1477,7 @@
     </section>
   </main>
 
-  <!-- Footer with full MoR & Legal compliance links -->
+  <!-- Footer -->
   <footer class="site-footer">
     <div class="container">
       <div class="footer-grid">
@@ -882,210 +1485,87 @@
           <a href="./index.html" class="brand-link">
             <img src="./assets/favicon.svg" alt="DeskPulse Logo" width="26" height="26" />
             <span data-lang="zh">轻刻 DeskPulse</span>
+            <span data-lang="zh-TW">輕刻 DeskPulse</span>
             <span data-lang="en">DeskPulse</span>
+            <span data-lang="ja">DeskPulse</span>
+            <span data-lang="ko">DeskPulse</span>
+            <span data-lang="ru">DeskPulse</span>
           </a>
           <p data-lang="zh">
-            面向长期伏案工作者的无打扰久坐提醒与工位微运动桌面助手。支持 macOS 与 Windows 跨平台授权，一次买断享终身更新与 7 天退款保障。
+            面向长期伏案工作者的免费开源久坐提醒与工位微运动桌面助手（GPL-3.0）。支持 macOS 与 Windows，100% 本地离线运行、零隐私收集。
+          </p>
+          <p data-lang="zh-TW">
+            面向長期伏案工作者的免費開源久坐提醒與辦公微運動桌面助手（GPL-3.0）。支援 macOS 與 Windows，100% 本機離線執行、零隱私收集。
           </p>
           <p data-lang="en">
-            Non-intrusive sedentary relief and guided micro-workout desktop companion for macOS &amp; Windows. One-time lifetime license across up to 3 devices with a 7-day refund guarantee.
+            Free and open-source (GPL-3.0) sedentary relief and guided micro-workout desktop companion for macOS &amp; Windows. 100% local-first with zero telemetry.
+          </p>
+          <p data-lang="ja">
+            デスクワーカーのための無料オープンソース（GPL-3.0）座りすぎ防止＆ガイド付きマイクロ運動アシスタント。macOS・Windows 対応、100% ローカル動作・テレメトリゼロ。
+          </p>
+          <p data-lang="ko">
+            장시간 데스크 워커를 위한 무료 오픈소스(GPL-3.0) 착석 알림 및 마이크로 운동 데스크톱 도우미. macOS &amp; Windows 지원, 100% 로컬 실행·개인정보 수집 제로.
+          </p>
+          <p data-lang="ru">
+            Бесплатный помощник с открытым исходным кодом (GPL-3.0) для разминок за рабочим столом на macOS и Windows. 100% локальная работа без телеметрии.
           </p>
         </div>
 
         <div class="footer-cols">
           <div class="footer-col">
-            <h5 data-lang="zh">产品与下载</h5>
-            <h5 data-lang="en">Product</h5>
+            <h5 data-lang="zh">产品与开源</h5>
+            <h5 data-lang="zh-TW">產品與開源</h5>
+            <h5 data-lang="en">Product &amp; Source</h5>
+            <h5 data-lang="ja">製品・ソース</h5>
+            <h5 data-lang="ko">제품 및 오픈소스</h5>
+            <h5 data-lang="ru">Продукт и код</h5>
             <ul>
               <li><a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-macOS.dmg">macOS Universal (.dmg)</a></li>
               <li><a href="https://r2.maxmeng.top/deskpulse/download/DeskPulse-Windows-Setup.exe">Windows 10/11 (.exe)</a></li>
-              <li><a href="#pricing"><span data-lang="zh">Pro 终身许可证 (¥68)</span><span data-lang="en">Pro Lifetime License (CN¥68)</span></a></li>
+              <li><a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer">GitHub Repository</a></li>
             </ul>
           </div>
 
           <div class="footer-col">
-            <h5 data-lang="zh">法律条款与协议</h5>
-            <h5 data-lang="en">Legal &amp; Policies</h5>
+            <h5 data-lang="zh">开源许可与隐私</h5>
+            <h5 data-lang="zh-TW">開源授權與隱私</h5>
+            <h5 data-lang="en">License &amp; Privacy</h5>
+            <h5 data-lang="ja">ライセンス・規約</h5>
+            <h5 data-lang="ko">라이선스 및 개인정보</h5>
+            <h5 data-lang="ru">Лицензия и приватность</h5>
             <ul>
-              <li><a href="./terms.html"><span data-lang="zh">服务条款与许可协议</span><span data-lang="en">Terms of Service &amp; EULA</span></a></li>
-              <li><a href="./privacy.html"><span data-lang="zh">隐私政策</span><span data-lang="en">Privacy Policy</span></a></li>
-              <li><a href="./refund.html"><span data-lang="zh">退款政策与交付说明</span><span data-lang="en">Refund &amp; Delivery Policy</span></a></li>
+              <li><a href="./terms.html"><span data-lang="zh">服务条款与 GPL-3.0 许可</span><span data-lang="zh-TW">服務條款與 GPL-3.0 授權</span><span data-lang="en">Terms &amp; GPL-3.0 License</span><span data-lang="ja">利用規約と GPL-3.0</span><span data-lang="ko">이용약관 및 GPL-3.0</span><span data-lang="ru">Условия и GPL-3.0</span></a></li>
+              <li><a href="./privacy.html"><span data-lang="zh">隐私政策</span><span data-lang="zh-TW">隱私權政策</span><span data-lang="en">Privacy Policy</span><span data-lang="ja">プライバシーポリシー</span><span data-lang="ko">개인정보 처리방침</span><span data-lang="ru">Политика конфиденциальности</span></a></li>
             </ul>
           </div>
 
           <div class="footer-col">
-            <h5 data-lang="zh">联系与支持</h5>
-            <h5 data-lang="en">Contact &amp; Support</h5>
+            <h5 data-lang="zh">反馈与共建</h5>
+            <h5 data-lang="zh-TW">回饋與共建</h5>
+            <h5 data-lang="en">Feedback &amp; Community</h5>
+            <h5 data-lang="ja">フィードバック・開発参加</h5>
+            <h5 data-lang="ko">피드백 및 커뮤니티</h5>
+            <h5 data-lang="ru">Обратная связь</h5>
             <ul>
-              <li><a href="mailto:maxmeng93@gmail.com">maxmeng93@gmail.com</a></li>
-              <li><span data-lang="zh">工作日 24 小时内邮件响应</span><span data-lang="en">Response within 1 business day</span></li>
+              <li><a href="https://github.com/maxmeng93/deskpulse/issues" target="_blank" rel="noopener noreferrer"><span data-lang="zh">GitHub 问题反馈 (Issues)</span><span data-lang="zh-TW">GitHub 問題回報 (Issues)</span><span data-lang="en">GitHub Issues</span><span data-lang="ja">GitHub Issues</span><span data-lang="ko">GitHub Issues</span><span data-lang="ru">GitHub Issues</span></a></li>
+              <li><a href="https://github.com/maxmeng93/deskpulse/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a></li>
             </ul>
           </div>
         </div>
       </div>
 
       <div class="footer-bottom">
-        <span>&copy; 2026 DeskPulse (MaxMeng). All rights reserved.</span>
+        <span>&copy; 2026 DeskPulse (MaxMeng). Released under GNU GPL v3.0.</span>
         <span>
-          <a href="./terms.html"><span data-lang="zh">服务条款</span><span data-lang="en">Terms</span></a>
+          <a href="https://github.com/maxmeng93/deskpulse" target="_blank" rel="noopener noreferrer">GitHub</a>
           &nbsp;·&nbsp;
-          <a href="./privacy.html"><span data-lang="zh">隐私政策</span><span data-lang="en">Privacy</span></a>
+          <a href="./terms.html"><span data-lang="zh">服务条款</span><span data-lang="zh-TW">服務條款</span><span data-lang="en">Terms</span><span data-lang="ja">利用規約</span><span data-lang="ko">이용약관</span><span data-lang="ru">Условия</span></a>
           &nbsp;·&nbsp;
-          <a href="./refund.html"><span data-lang="zh">退款政策</span><span data-lang="en">Refunds</span></a>
+          <a href="./privacy.html"><span data-lang="zh">隐私政策</span><span data-lang="zh-TW">隱私權政策</span><span data-lang="en">Privacy</span><span data-lang="ja">プライバシー</span><span data-lang="ko">개인정보</span><span data-lang="ru">Конфиденциальность</span></a>
         </span>
       </div>
     </div>
   </footer>
-
-  <!-- QR Scan-to-Pay Purchase Modal -->
-  <div id="dp-purchase-modal" class="dp-modal-backdrop" data-open="false" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="dp-purchase-modal-title">
-    <div class="dp-modal-dialog">
-      <div class="dp-modal-header">
-        <h3 id="dp-purchase-modal-title" class="dp-modal-title">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m3 7 4.5 4L12 5l4.5 6L21 7l-2 11H5L3 7Z"/>
-            <path d="M5 21h14"/>
-          </svg>
-          <span data-lang="zh">购买轻刻 DeskPulse Pro</span>
-          <span data-lang="en">Buy DeskPulse Pro</span>
-        </h3>
-        <button type="button" class="dp-modal-close" data-close-purchase aria-label="Close">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M18 6 6 18M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
-
-      <div class="dp-modal-body">
-        <div class="dp-modal-plan">
-          <div>
-            <div class="dp-modal-plan-name">
-              <span data-lang="zh">Pro 终身授权版</span>
-              <span data-lang="en">DeskPulse Pro Lifetime</span>
-            </div>
-            <div class="dp-modal-plan-sub">
-              <span data-lang="zh">解锁全部 25+ 项进阶模式 · 支持 3 台设备激活</span>
-              <span data-lang="en">All 25+ clinical routines · Activate up to 3 devices</span>
-            </div>
-          </div>
-          <div class="dp-modal-plan-price">
-            <div class="dp-modal-plan-amount">¥68</div>
-            <span class="dp-modal-plan-badge">
-              <span data-lang="zh">一次买断 · 7 天可退</span>
-              <span data-lang="en">One-time · 7d refund</span>
-            </span>
-          </div>
-        </div>
-
-        <div class="dp-modal-pay-card">
-          <div id="dp-pay-tabs" class="dp-pay-tabs" style="display:none;" role="tablist">
-            <button type="button" class="dp-pay-tab" data-dp-pay-tab="qr" data-active="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="3" width="7" height="7" rx="1"/>
-                <rect x="14" y="3" width="7" height="7" rx="1"/>
-                <rect x="3" y="14" width="7" height="7" rx="1"/>
-                <path d="M14 14h3v3h-3zm4 4h3v3h-3zm0-4h3m-7 7h3"/>
-              </svg>
-              <span data-lang="zh">微信 / 支付宝扫码</span>
-              <span data-lang="en">WeChat / Alipay QR</span>
-            </button>
-            <button type="button" class="dp-pay-tab" data-dp-pay-tab="card" data-active="false">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="2" y="5" width="20" height="14" rx="2"/>
-                <path d="M2 10h20"/>
-              </svg>
-              <span data-lang="zh">银行卡在线支付（秒发码）</span>
-              <span data-lang="en">Pay with Card (Instant Key)</span>
-            </button>
-          </div>
-
-          <div id="dp-purchase-email-bar" class="dp-modal-email-bar" style="display:none;">
-            <label for="dp-purchase-email" class="dp-modal-email-label">
-              <span data-lang="zh">接收激活码邮箱：</span>
-              <span data-lang="en">Delivery email:</span>
-            </label>
-            <input
-              id="dp-purchase-email"
-              type="email"
-              class="dp-modal-email-input"
-              autocomplete="email"
-              placeholder="输入接收激活码的邮箱"
-              data-placeholder-zh="输入接收激活码的邮箱"
-              data-placeholder-en="Enter email for License Key"
-            />
-          </div>
-
-          <div id="dp-pay-pane-qr" class="dp-pay-pane">
-            <div class="dp-modal-qr-frame">
-              <img src="https://r2.maxmeng.top/images/deskpulse-pro.jpg" alt="WeChat Pay &amp; Alipay QR Code" loading="lazy" />
-            </div>
-
-            <p class="dp-modal-caption">
-              <span data-lang="zh">微信 / 支付宝扫码支付 <strong>¥68</strong>，付款时在备注中填写你的邮箱，<strong>Pro 激活码将发送至该邮箱</strong></span>
-              <span data-lang="en">Scan with WeChat Pay or Alipay to pay <strong>CN¥68</strong>. Add your email in the payment note, and your <strong>Pro License Key</strong> will be sent there.</span>
-            </p>
-          </div>
-
-          <div id="dp-pay-pane-card" class="dp-pay-pane" style="display:none;">
-            <div class="dp-card-checkout-box">
-              <p class="dp-card-checkout-desc">
-                <span data-lang="zh">支持 Visa / Mastercard / 银联信用卡及 Apple Pay（<strong data-dp-card-price>US$9.90</strong> 一次性在线结算）。支付成功后页面将<strong>立即展示你的专属 Pro 激活码</strong>，并同步发送至上方邮箱。</span>
-                <span data-lang="en">Pay securely online with Visa, Mastercard, UnionPay, or Apple Pay (one-time <strong data-dp-card-price>US$9.90</strong>). Your <strong>Pro License Key is displayed immediately</strong> on screen after payment and emailed to you.</span>
-              </p>
-
-              <div id="dp-card-pay-err" class="dp-card-pay-err" style="display:none;"></div>
-
-              <button id="dp-card-pay-btn" type="button" class="btn btn-primary btn-lg" style="width:100%;">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="2" y="5" width="20" height="14" rx="2"/>
-                  <path d="M2 10h20"/>
-                </svg>
-                <span data-card-btn-state="idle">
-                  <span data-lang="zh">前往安全收银台支付 <span data-dp-card-price>US$9.90</span>（即时发码）</span>
-                  <span data-lang="en">Pay <span data-dp-card-price>US$9.90</span> with Card (Instant Key)</span>
-                </span>
-                <span data-card-btn-state="busy" style="display:none;">
-                  <span data-lang="zh">正在创建安全结账会话…</span>
-                  <span data-lang="en">Creating secure checkout session…</span>
-                </span>
-              </button>
-            </div>
-          </div>
-
-          <div class="dp-modal-activate-tip">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="7.5" cy="15.5" r="4.5"/>
-              <path d="m10.7 12.3 9.3-9.3m-3 3 3 3m-5.5-.5 2.5 2.5"/>
-            </svg>
-            <span data-lang="zh">收到激活码后，在桌面端「设置 → 授权激活」粘贴即可解锁</span>
-            <span data-lang="en">Paste your License Key in App Settings → License Activation to unlock</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="dp-modal-footer">
-        <span class="dp-modal-guarantee">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m12 2.5 7.5 2.8v5.7c0 4.8-3.8 7.6-7.5 10.5-3.7-2.9-7.5-5.7-7.5-10.5V5.3z"/>
-            <path d="m8.8 11.8 2.2 2.2 4.2-4.4"/>
-          </svg>
-          <span data-lang="zh">不自动续费 · 无隐藏扣款</span>
-          <span data-lang="en">No recurring charges</span>
-        </span>
-        <span class="dp-modal-links">
-          <a href="./refund.html">
-            <span data-lang="zh">退款与交付说明</span>
-            <span data-lang="en">Refund Policy</span>
-          </a>
-          <span>·</span>
-          <a href="mailto:maxmeng93@gmail.com">
-            <span data-lang="zh">联系客服</span>
-            <span data-lang="en">Support</span>
-          </a>
-        </span>
-      </div>
-    </div>
-  </div>
 
   <script src="./site.js"></script>
 </body>
