@@ -1,5 +1,7 @@
 # 轻刻 DeskPulse
 
+**简体中文** | [English](./README.en.md)
+
 面向长期伏案办公人群的**免费开源**久坐健康提醒与引导式微运动桌面助手（支持 **macOS 11+** 与 **Windows 10/11**，遵循 **GPL-3.0** 协议）。
 
 - **官方网站**：https://deskpulse.maxmeng.top
@@ -60,3 +62,8 @@ pnpm tauri build
 ## 开源协议
 
 本项目基于 [GNU General Public License v3.0 (GPL-3.0)](./LICENSE) 免费开源。
+
+## 友情链接
+
+- [LINUX DO](https://linux.do/)
+- [MAX MENG](https://www.maxmeng.top/)
